@@ -1,0 +1,140 @@
+import Dexie, { type Table } from "dexie";
+import { formatReceiptNumber } from "@/lib/receipts";
+import { SETTINGS_DEFAULTS, withSettings } from "@/lib/settings";
+import { stockOf } from "@/lib/stock";
+import type { Movement, Party, Product, Settings } from "@/lib/types";
+
+class InventoryDB extends Dexie {
+  products!: Table<Product, string>;
+  movements!: Table<Movement, string>;
+  settings!: Table<Settings, string>;
+  parties!: Table<Party, string>;
+
+  constructor() {
+    super("comptoir-atelier");
+    this.version(1).stores({
+      products: "id, reference, category, archived, name",
+      movements: "id, productId, date, type, reason",
+      settings: "id",
+    });
+    this.version(2)
+      .stores({
+        products: "id, reference, category, archived, name, status",
+        movements: "id, productId, date, type, reason, partyId",
+        settings: "id",
+        parties: "id, kind, name",
+      })
+      .upgrade(async (tx) => {
+        const products = await tx.table("products").toArray();
+        const movements = await tx.table("movements").toArray();
+        for (const product of products) {
+          const available = stockOf(product as Product, movements as Movement[]).available;
+          let status = product.status || "en_stock";
+          if (available <= 0) status = "vendu";
+          else if (status === "vendu") status = "en_stock";
+          await tx.table("products").update(product.id, { status });
+        }
+      });
+    this.version(3)
+      .stores({
+        products: "id, &referenceNormalized, reference, category, archived, name, status",
+        movements: "id, productId, date, type, reason, partyId, receiptNumber, voidedAt",
+        settings: "id",
+        parties: "id, kind, name, [kind+nameNormalized]",
+      })
+      .upgrade(async (tx) => {
+        const products = (await tx.table("products").toArray()) as Product[];
+        const movements = (await tx.table("movements").toArray()) as Movement[];
+        const settings = (await tx.table("settings").get("main")) as Settings | undefined;
+        const parties = (await tx.table("parties").toArray()) as Party[];
+        const productById = new Map(products.map((product) => [product.id, product]));
+        const partyById = new Map(parties.map((party) => [party.id, party]));
+        const usedReferences = new Set<string>();
+
+        for (const product of products) {
+          const base = product.reference.trim().replace(/\s+/g, " ").toLocaleLowerCase("fr");
+          let normalized = base || product.id;
+          let suffix = 2;
+          while (usedReferences.has(normalized)) {
+            normalized = `${base}-${suffix}`;
+            suffix += 1;
+          }
+          usedReferences.add(normalized);
+          await tx.table("products").update(product.id, { referenceNormalized: normalized });
+        }
+
+        for (const party of parties) {
+          await tx.table("parties").update(party.id, {
+            nameNormalized: party.name.trim().replace(/\s+/g, " ").toLocaleLowerCase("fr"),
+          });
+        }
+
+        const sequenceByYear = new Map<number, number>();
+        for (const movement of [...movements].sort((a, b) => a.date.localeCompare(b.date))) {
+          const product = productById.get(movement.productId);
+          const party = movement.partyId ? partyById.get(movement.partyId) : undefined;
+          const sale = movement.type === "sortie" && movement.reason === "vente";
+          const year = new Date(movement.date).getFullYear();
+          const sequence = (sequenceByYear.get(year) ?? 0) + 1;
+          if (sale) sequenceByYear.set(year, sequence);
+          await tx.table("movements").update(movement.id, {
+            unitPriceCents: Math.round(movement.unitPrice * 100),
+            unitCost: sale ? product?.purchasePrice ?? 0 : 0,
+            unitCostCents: sale ? Math.round((product?.purchasePrice ?? 0) * 100) : 0,
+            vatRate: settings?.vatRate ?? 20,
+            pricesAreTtc: settings?.pricesAreTtc === 0 ? 0 : 1,
+            receiptNumber: sale ? formatReceiptNumber(year, sequence) : undefined,
+            productReference: product?.reference ?? "",
+            productName: product?.name ?? "Article archivé",
+            businessName: settings?.businessName ?? "",
+            businessOwnerName: settings?.ownerName ?? "",
+            businessAddress: settings?.address ?? "",
+            businessPhone: settings?.phone ?? "",
+            businessSiret: settings?.siret ?? "",
+            partyAddress: party?.address ?? "",
+            partyPhone: party?.phone ?? "",
+            partyEmail: party?.email ?? "",
+            updatedAt: movement.createdAt,
+            migrationQuality: "estimated",
+          });
+        }
+      });
+  }
+}
+
+export const db = new InventoryDB();
+
+export const inventoryBus = new EventTarget();
+
+export function bumpInventory() {
+  inventoryBus.dispatchEvent(new Event("change"));
+}
+
+export async function ensureSettings(): Promise<Settings> {
+  const current = await db.settings.get("main");
+  if (!current) {
+    await db.settings.put(SETTINGS_DEFAULTS);
+    return SETTINGS_DEFAULTS;
+  }
+  if (
+    current.vatRate == null ||
+    current.pricesAreTtc == null ||
+    current.theme == null ||
+    current.address == null ||
+    current.phone == null ||
+    current.siret == null
+  ) {
+    const next = withSettings({}, current);
+    await db.settings.put(next);
+    return next;
+  }
+  return withSettings({}, current);
+}
+
+export async function saveSettings(partial: Partial<Settings>) {
+  const current = await ensureSettings();
+  const next = withSettings(partial, current);
+  await db.settings.put(next);
+  bumpInventory();
+  return next;
+}

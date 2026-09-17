@@ -1,0 +1,25 @@
+export type BackupInfo = {
+  dir: string;
+  extraDir: string | null;
+  lastPath: string | null;
+  lastAt: string | null;
+};
+
+type StockatDesktop = {
+  saveBackup: (json: string) => Promise<{ path: string; dir: string }>;
+  chooseBackupDir: () => Promise<string | null>;
+  clearExtraDir: () => Promise<void>;
+  getBackupInfo: () => Promise<BackupInfo>;
+  openBackupFolder: () => Promise<string | null>;
+  saveFile: (filename: string, content: string) => Promise<string | null>;
+};
+
+declare global {
+  interface Window {
+    stockat?: StockatDesktop;
+  }
+}
+
+export function isDesktop() {
+  return typeof window !== "undefined" && Boolean(window.stockat);
+}

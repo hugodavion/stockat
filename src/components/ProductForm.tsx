@@ -1,0 +1,426 @@
+"use client";
+
+import { useState } from "react";
+import { Button, Field, Modal } from "@/components/ui";
+import { useInventoryContext } from "@/components/InventoryProvider";
+import { CATEGORIES, REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
+import { confirmAction } from "@/components/ConfirmHost";
+import { bumpInventory, db } from "@/lib/db";
+import { compressImage } from "@/lib/image";
+import { formatDate, money, newId, nowIso, parseAmount, parseQty, qty } from "@/lib/format";
+import { nextReference } from "@/lib/assistant/parse";
+import { useInventory } from "@/hooks/useInventory";
+import { buildRows, movementsOf } from "@/lib/stock";
+import { nextStatus, STATUS_LABEL, STATUSES } from "@/lib/status";
+import type { Product, ProductStatus } from "@/lib/types";
+
+const empty = {
+  reference: "",
+  name: "",
+  description: "",
+  category: "Autre",
+  purchasePrice: "",
+  salePrice: "",
+  initialStock: "1",
+  alertThreshold: "0",
+  notes: "",
+  photo: null as string | null,
+  status: "en_stock" as ProductStatus,
+};
+
+function formFrom(product?: Product) {
+  if (!product) return empty;
+  return {
+    reference: product.reference,
+    name: product.name,
+    description: product.description,
+    category: product.category,
+    purchasePrice: String(product.purchasePrice),
+    salePrice: String(product.salePrice),
+    initialStock: String(product.initialStock),
+    alertThreshold: String(product.alertThreshold),
+    notes: product.notes,
+    photo: product.photo,
+    status: product.status ?? "en_stock",
+  };
+}
+
+export function ProductForm() {
+  const { productOpen, productId, closeProduct, openMovement, openAdjust } = useInventoryContext();
+  const { products, movements, rows } = useInventory();
+  if (!productOpen) return null;
+  const existing = productId ? products.find((item) => item.id === productId) : undefined;
+  return (
+    <ProductFormInner
+      key={productId ?? "new"}
+      existing={existing}
+      closeProduct={closeProduct}
+      openMovement={openMovement}
+      openAdjust={openAdjust}
+      products={products}
+      history={productId ? movementsOf(productId, movements).slice(0, 8) : []}
+      row={
+        rows.find((item) => item.id === productId) ??
+        buildRows(products, movements, true).find((item) => item.id === productId)
+      }
+    />
+  );
+}
+
+function ProductFormInner({
+  existing,
+  closeProduct,
+  openMovement,
+  openAdjust,
+  products,
+  history,
+  row,
+}: {
+  existing?: Product;
+  closeProduct: () => void;
+  openMovement: ReturnType<typeof useInventoryContext>["openMovement"];
+  openAdjust: (id: string) => void;
+  products: Product[];
+  history: ReturnType<typeof movementsOf>;
+  row?: ReturnType<typeof useInventory>["rows"][number];
+}) {
+  const [form, setForm] = useState(() => formFrom(existing));
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function onPhoto(file: File | undefined) {
+    if (!file) return;
+    try {
+      const photo = await compressImage(file);
+      setForm((prev) => ({ ...prev, photo }));
+    } catch {
+      setError("Impossible de lire la photo.");
+    }
+  }
+
+  async function save() {
+    const name = form.name.trim();
+    if (!name) {
+      setError("Le nom est obligatoire.");
+      return;
+    }
+    const reference =
+      form.reference.trim().toUpperCase() ||
+      existing?.reference ||
+      nextReference(
+        form.category,
+        products.map((item) => item.reference),
+      );
+    const duplicate = products.some(
+      (item) => item.reference.trim().toLocaleUpperCase("fr") === reference.trim().toLocaleUpperCase("fr") && item.id !== existing?.id,
+    );
+    if (duplicate) {
+      setError("Cette reference existe deja.");
+      return;
+    }
+    const purchasePrice = parseAmount(form.purchasePrice);
+    const salePrice = parseAmount(form.salePrice);
+    if (purchasePrice < 0 || salePrice < 0 || (!form.purchasePrice.trim() && !form.salePrice.trim())) {
+      setError("Les prix doivent être des nombres positifs ou nuls.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const stamp = nowIso();
+      const payload: Product = {
+        id: existing?.id ?? newId(),
+        reference,
+        referenceNormalized: reference.trim().replace(/\s+/g, " ").toLocaleLowerCase("fr"),
+        name,
+        description: form.description.trim(),
+        category: form.category,
+        purchasePrice,
+        salePrice,
+        initialStock: existing && history.length > 0 ? existing.initialStock : Math.max(0, parseQty(form.initialStock)),
+        alertThreshold: Math.max(0, parseQty(form.alertThreshold)),
+        photo: form.photo,
+        notes: form.notes.trim(),
+        status: nextStatus(
+          form.status,
+          existing && history.length > 0
+            ? row?.available ?? existing.initialStock
+            : Math.max(0, parseQty(form.initialStock)),
+        ),
+        archived: existing?.archived ?? 0,
+        createdAt: existing?.createdAt ?? stamp,
+        updatedAt: stamp,
+      };
+      await db.products.put(payload);
+      bumpInventory();
+      closeProduct();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Impossible d’enregistrer l’article.");
+      setBusy(false);
+    }
+  }
+
+  async function toggleArchive() {
+    if (!existing) return;
+    const archiving = existing.archived !== 1;
+    if (
+      !(await confirmAction({
+        title: archiving ? "Archiver cet article" : "Restaurer cet article",
+        text: archiving
+          ? "Il disparaîtra du catalogue actif. Son historique restera conservé."
+          : "L’article réapparaîtra dans le catalogue actif.",
+        confirmLabel: archiving ? "Archiver" : "Restaurer",
+        danger: archiving,
+      }))
+    ) {
+      return;
+    }
+    await db.products.update(existing.id, { archived: archiving ? 1 : 0, updatedAt: nowIso() });
+    bumpInventory();
+    closeProduct();
+  }
+
+  return (
+    <Modal
+      open
+      onClose={closeProduct}
+      wide
+      title={existing ? existing.name : "Nouvel article"}
+      subtitle={
+        existing
+          ? "Le stock disponible se recalcule a partir du journal."
+          : "Combien vous en avez maintenant. Ensuite, les achats et les ventes mettent le stock a jour."
+      }
+    >
+      <form
+        className="form-grid"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <div className="photo-field">
+          {form.photo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={form.photo} alt="" className="photo-preview" />
+          ) : (
+            <div className="photo-placeholder">Pas de photo</div>
+          )}
+          <label className="btn btn-secondary photo-btn">
+            Ajouter une photo
+            <input
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(event) => void onPhoto(event.target.files?.[0])}
+            />
+          </label>
+        </div>
+
+        <div className="form-fields">
+          <div className="two-col">
+            <Field label="Reference" hint="Laissez vide : un code est cree tout seul (TBL-001, CHS-002...).">
+              <input
+                value={form.reference}
+                onChange={(e) => setForm({ ...form, reference: e.target.value })}
+                placeholder="Automatique"
+              />
+            </Field>
+            <Field label="Categorie">
+              <select
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+              >
+                {CATEGORIES.map((item) => (
+                  <option key={item}>{item}</option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <Field label="Nom / description">
+            <input
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              placeholder="Table de ferme en chene"
+              required
+            />
+          </Field>
+          <Field label="Details">
+            <textarea
+              rows={2}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              placeholder="Essence, dimensions, etat..."
+            />
+          </Field>
+          <div className="two-col">
+            <Field label="Prix d'achat">
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                value={form.purchasePrice}
+                onChange={(e) => setForm({ ...form, purchasePrice: e.target.value })}
+                placeholder="0"
+              />
+            </Field>
+            <Field label="Prix de vente">
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                value={form.salePrice}
+                onChange={(e) => setForm({ ...form, salePrice: e.target.value })}
+                placeholder="0"
+              />
+            </Field>
+          </div>
+          <div className="two-col">
+            <Field
+              label="Stock d’ouverture"
+              hint={
+                existing && history.length > 0
+                  ? "Verrouillé après le premier mouvement. Utilisez une correction d’inventaire."
+                  : "Quantité disponible avant le premier mouvement."
+              }
+            >
+              <input
+                type="number"
+                inputMode="numeric"
+                min="0"
+                step="1"
+                value={form.initialStock}
+                disabled={Boolean(existing && history.length > 0)}
+                onChange={(e) => setForm({ ...form, initialStock: e.target.value })}
+              />
+            </Field>
+            <Field
+              label="Seuil d'alerte"
+              hint="0 = pas d'alerte. Mettez 2 pour un lot, afin d'etre prevenu quand il n'en reste plus qu'un."
+            >
+              <input
+                type="number"
+                inputMode="numeric"
+                min="0"
+                step="1"
+                value={form.alertThreshold}
+                onChange={(e) => setForm({ ...form, alertThreshold: e.target.value })}
+              />
+            </Field>
+          </div>
+          <Field label="Statut" hint="Vendu se met tout seul quand le disponible passe a zero.">
+            <select
+              value={form.status}
+              onChange={(e) => setForm({ ...form, status: e.target.value as ProductStatus })}
+            >
+              {form.status === "vendu" ? <option value="vendu">Vendu, déterminé par le stock</option> : null}
+              {STATUSES.filter((item) => item !== "vendu").map((item) => (
+                <option key={item} value={item}>
+                  {STATUS_LABEL[item]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Notes internes">
+            <textarea
+              rows={2}
+              value={form.notes}
+              onChange={(e) => setForm({ ...form, notes: e.target.value })}
+            />
+          </Field>
+        </div>
+
+        {row ? (
+          <div className="stock-strip">
+            <div>
+              <span>Initial</span>
+              <strong>{qty(row.initialStock)}</strong>
+            </div>
+            <div>
+              <span>Entrées</span>
+              <strong>{qty(row.entries)}</strong>
+            </div>
+            <div>
+              <span>Sorties</span>
+              <strong>{qty(row.exits)}</strong>
+            </div>
+            <div className={row.isAlert ? "alert" : ""}>
+              <span>Disponible</span>
+              <strong>{qty(row.available)}</strong>
+            </div>
+          </div>
+        ) : null}
+
+        {history.length > 0 ? (
+          <div className="mini-journal">
+            <h3>Derniers mouvements</h3>
+            <ul>
+              {history.map((move) => (
+                <li key={move.id}>
+                  <span>{formatDate(move.date)}</span>
+                  <span>
+                    {TYPE_LABEL[move.type]} · {REASON_LABEL[move.reason]}
+                  </span>
+                  <span>
+                    {move.type === "entree" ? "+" : "-"}
+                    {qty(move.quantity)}
+                  </span>
+                  <span>{money(move.unitPrice * move.quantity)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {error ? <p className="form-error">{error}</p> : null}
+
+        <footer className="modal-actions">
+          {existing ? (
+            <>
+              <Button
+                type="button"
+                variant="entry"
+                onClick={() => {
+                  closeProduct();
+                  openMovement({ type: "entree", productId: existing.id, reason: "achat" });
+                }}
+              >
+                Entrée
+              </Button>
+              <Button
+                type="button"
+                variant="exit"
+                onClick={() => {
+                  closeProduct();
+                  openMovement({ type: "sortie", productId: existing.id, reason: "vente" });
+                }}
+              >
+                Vente
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  closeProduct();
+                  openAdjust(existing.id);
+                }}
+              >
+                Corriger le stock
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => void toggleArchive()}>
+                {existing.archived === 1 ? "Restaurer" : "Archiver"}
+              </Button>
+            </>
+          ) : (
+            <span />
+          )}
+          <Button type="submit" disabled={busy}>
+            Enregistrer
+          </Button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}

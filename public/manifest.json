@@ -1,0 +1,18 @@
+{
+  "name": "Stockat",
+  "short_name": "Stockat",
+  "description": "Stock, journal et chiffre d'affaires",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#efe6d8",
+  "theme_color": "#241c16",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,0 +1,499 @@
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, shell } = require("electron");
+const fs = require("fs");
+const path = require("path");
+const { pathToFileURL } = require("url");
+
+const KEEP = 30;
+const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
+const MAX_EXPORT_BYTES = 100 * 1024 * 1024;
+const MAX_FILENAME_LENGTH = 128;
+const CLOSE_BACKUP_TIMEOUT_MS = 4_000;
+const LOCAL_ORIGIN = "stockat://app";
+const CSP = [
+  "default-src 'self'",
+  "base-uri 'none'",
+  "connect-src 'self'",
+  "font-src 'self'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+  "img-src 'self' data: blob:",
+  "media-src 'none'",
+  "object-src 'none'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "worker-src 'self' blob:",
+].join("; ");
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "stockat",
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: false,
+      stream: true,
+    },
+  },
+]);
+
+let mainWindow = null;
+let closeRequested = false;
+let closeAllowed = false;
+let closeTimer = null;
+let latestBackupJson = null;
+
+function asErrorMessage(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function atomicWrite(file, content) {
+  const temp = `${file}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`;
+  let descriptor;
+  try {
+    descriptor = fs.openSync(temp, "wx", 0o600);
+    fs.writeFileSync(descriptor, content, "utf8");
+    fs.fsyncSync(descriptor);
+    fs.closeSync(descriptor);
+    descriptor = undefined;
+    fs.renameSync(temp, file);
+  } catch (error) {
+    if (descriptor !== undefined) fs.closeSync(descriptor);
+    try {
+      fs.unlinkSync(temp);
+    } catch {
+      // Le fichier temporaire peut ne pas avoir ete cree.
+    }
+    throw error;
+  }
+}
+
+function storePath() {
+  return path.join(app.getPath("userData"), "desktop.json");
+}
+
+function readStore() {
+  try {
+    return JSON.parse(fs.readFileSync(storePath(), "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+function writeStore(data) {
+  fs.mkdirSync(path.dirname(storePath()), { recursive: true });
+  atomicWrite(storePath(), JSON.stringify(data, null, 2));
+}
+
+function defaultBackupDir() {
+  return path.join(app.getPath("documents"), "Stockat", "sauvegardes");
+}
+
+function backupDirFrom(store) {
+  const previousDefaults = ["Comptoir", "Inventaire"].map((name) =>
+    path.resolve(app.getPath("documents"), name, "sauvegardes"),
+  );
+  if (!store.backupDir || previousDefaults.includes(path.resolve(store.backupDir))) {
+    return defaultBackupDir();
+  }
+  return store.backupDir;
+}
+
+function ensureDir(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+}
+
+function stampName() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const millis = String(d.getMilliseconds()).padStart(3, "0");
+  return `stockat-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}-${millis}`;
+}
+
+function uniqueBackupPath(dir) {
+  const base = stampName();
+  for (let suffix = 0; suffix < 1_000; suffix += 1) {
+    const candidate = path.join(dir, `${base}${suffix ? `-${String(suffix).padStart(3, "0")}` : ""}.json`);
+    if (!fs.existsSync(candidate)) return candidate;
+  }
+  throw new Error("Impossible de creer un nom de sauvegarde unique.");
+}
+
+function validateBackupJson(json) {
+  if (typeof json !== "string") throw new TypeError("La sauvegarde doit etre du texte JSON.");
+  if (Buffer.byteLength(json, "utf8") > MAX_BACKUP_BYTES) {
+    throw new RangeError("La sauvegarde depasse la taille maximale autorisee (100 Mo).");
+  }
+  let data;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    throw new TypeError("La sauvegarde contient un JSON invalide.");
+  }
+  if (
+    !data ||
+    (data.version !== 1 && data.version !== 2 && data.version !== 3) ||
+    !Array.isArray(data.products) ||
+    !Array.isArray(data.movements)
+  ) {
+    throw new TypeError("Le contenu de la sauvegarde est invalide.");
+  }
+  return json;
+}
+
+function verifyWrittenBackup(file, expected) {
+  const written = fs.readFileSync(file, "utf8");
+  validateBackupJson(written);
+  if (written !== expected) throw new Error(`La verification de ${path.basename(file)} a echoue.`);
+}
+
+function prune(dir) {
+  let files = [];
+  try {
+    files = fs
+      .readdirSync(dir)
+      .filter((name) => name.startsWith("stockat-") && name.endsWith(".json") && name !== "stockat-dernier.json")
+      .map((name) => ({ name, time: fs.statSync(path.join(dir, name)).mtimeMs }))
+      .sort((a, b) => b.time - a.time);
+  } catch {
+    return;
+  }
+  for (const extra of files.slice(KEEP)) {
+    try {
+      fs.unlinkSync(path.join(dir, extra.name));
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+function writeBackupFiles(dir, json) {
+  ensureDir(dir);
+  const dated = uniqueBackupPath(dir);
+  const latest = path.join(dir, "stockat-dernier.json");
+  atomicWrite(dated, json);
+  verifyWrittenBackup(dated, json);
+  atomicWrite(latest, json);
+  verifyWrittenBackup(latest, json);
+  prune(dir);
+  return dated;
+}
+
+function rendererRoot() {
+  return path.join(app.getAppPath(), "out");
+}
+
+function isInside(root, file) {
+  const rel = path.relative(root, file);
+  return Boolean(rel) && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+function resolveStatic(root, urlPath) {
+  let clean = "/";
+  try {
+    clean = decodeURIComponent((urlPath || "/").split("?")[0]);
+  } catch {
+    clean = "/";
+  }
+  const relative = clean.replace(/\\/g, "/").replace(/^\/+/, "");
+  if (relative.split("/").includes("..")) return null;
+  const candidates = relative
+    ? [path.join(root, relative), path.join(root, `${relative}.html`), path.join(root, relative, "index.html")]
+    : [path.join(root, "index.html")];
+  for (const file of candidates) {
+    const resolved = path.resolve(file);
+    if (isInside(root, resolved) && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+      return resolved;
+    }
+  }
+  const isAsset = relative.startsWith("_next/") || path.extname(relative) !== "";
+  if (isAsset) return null;
+  const fallback = path.join(root, "404.html");
+  if (fs.existsSync(fallback)) return fallback;
+  return path.join(root, "index.html");
+}
+
+function registerAppProtocol() {
+  const root = rendererRoot();
+  protocol.handle("stockat", async (request) => {
+    try {
+      const url = new URL(request.url);
+      const file = resolveStatic(root, url.pathname);
+      if (!file) {
+        return new Response("Introuvable", {
+          status: 404,
+          headers: { "content-type": "text/plain; charset=utf-8" },
+        });
+      }
+      const response = await net.fetch(pathToFileURL(file).toString());
+      const headers = new Headers(response.headers);
+      headers.set("Content-Security-Policy", CSP);
+      headers.set("Cross-Origin-Opener-Policy", "same-origin");
+      headers.set("X-Content-Type-Options", "nosniff");
+      headers.set("Referrer-Policy", "no-referrer");
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    } catch {
+      return new Response("Erreur", {
+        status: 500,
+        headers: { "content-type": "text/plain; charset=utf-8" },
+      });
+    }
+  });
+}
+
+function allowedRendererUrl(rawUrl) {
+  try {
+    const url = new URL(rawUrl);
+    if (app.isPackaged) {
+      return (
+        `${url.protocol}//${url.hostname}` === LOCAL_ORIGIN &&
+        !url.username &&
+        !url.password &&
+        !url.port
+      );
+    }
+    const devUrl = process.env.STOCKAT_DEV_URL;
+    return Boolean(devUrl) && url.origin === new URL(devUrl).origin;
+  } catch {
+    return false;
+  }
+}
+
+function assertTrustedIpc(event) {
+  const frame = event.senderFrame;
+  if (!frame || frame !== event.sender.mainFrame || !allowedRendererUrl(frame.url)) {
+    throw new Error("Appel refuse depuis une origine non autorisee.");
+  }
+}
+
+function installSessionSecurity(window) {
+  const { session } = window.webContents;
+  session.setPermissionCheckHandler(() => false);
+  session.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+  session.setDevicePermissionHandler(() => false);
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-attach-webview", (event) => event.preventDefault());
+  window.webContents.on("will-navigate", (event, targetUrl) => {
+    if (!allowedRendererUrl(targetUrl)) event.preventDefault();
+  });
+}
+
+function finishClose() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (closeTimer) clearTimeout(closeTimer);
+  closeTimer = null;
+  closeAllowed = true;
+  mainWindow.close();
+}
+
+function writeCachedBackupAtClose() {
+  if (!latestBackupJson) return;
+  const store = readStore();
+  const dir = backupDirFrom(store);
+  const dated = writeBackupFiles(dir, latestBackupJson);
+  if (store.extraDir) writeBackupFiles(store.extraDir, latestBackupJson);
+  store.lastPath = dated;
+  store.lastAt = new Date().toISOString();
+  store.backupDir = dir;
+  writeStore(store);
+}
+
+function requestFinalBackup() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send("app:before-close");
+  closeTimer = setTimeout(() => {
+    try {
+      writeCachedBackupAtClose();
+    } catch (error) {
+      dialog.showErrorBox(
+        "Sauvegarde impossible",
+        `La sauvegarde de fermeture a echoue.\n${asErrorMessage(error)}`,
+      );
+    } finally {
+      finishClose();
+    }
+  }, CLOSE_BACKUP_TIMEOUT_MS);
+}
+
+function createWindow(url) {
+  mainWindow = new BrowserWindow({
+    title: "Stockat",
+    width: 1320,
+    height: 860,
+    minWidth: 980,
+    minHeight: 640,
+    backgroundColor: "#efe6d8",
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+    },
+  });
+  installSessionSecurity(mainWindow);
+  mainWindow.once("ready-to-show", () => {
+    mainWindow.setMenuBarVisibility(false);
+    mainWindow.maximize();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+  mainWindow.on("page-title-updated", (event) => {
+    event.preventDefault();
+    mainWindow.setTitle("Stockat");
+  });
+  mainWindow.webContents.on("did-fail-load", (_event, code, desc, failedUrl) => {
+    dialog.showErrorBox("Stockat", `La fenetre n'a pas pu s'ouvrir.\n${desc}\n${failedUrl || ""} (${code})`);
+  });
+  mainWindow.on("close", (event) => {
+    if (closeAllowed || closeRequested) return;
+    event.preventDefault();
+    closeRequested = true;
+    requestFinalBackup();
+  });
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+  });
+  return mainWindow.loadURL(url);
+}
+
+async function boot() {
+  const devUrl = !app.isPackaged ? process.env.STOCKAT_DEV_URL : "";
+  if (devUrl) {
+    await createWindow(devUrl);
+    return;
+  }
+  const root = rendererRoot();
+  if (!fs.existsSync(path.join(root, "index.html"))) {
+    dialog.showErrorBox(
+      "Stockat",
+      "Les fichiers de l'application sont introuvables. Relancez l'installation.",
+    );
+    app.quit();
+    return;
+  }
+  registerAppProtocol();
+  await createWindow("stockat://app/");
+}
+
+ipcMain.handle("backup:save", async (event, json) => {
+  assertTrustedIpc(event);
+  validateBackupJson(json);
+  const store = readStore();
+  const dir = backupDirFrom(store);
+  const dated = writeBackupFiles(dir, json);
+  latestBackupJson = json;
+  store.lastPath = dated;
+  store.lastAt = new Date().toISOString();
+  store.backupDir = dir;
+  writeStore(store);
+  if (store.extraDir) {
+    try {
+      writeBackupFiles(store.extraDir, json);
+    } catch (error) {
+      if (closeRequested) setImmediate(finishClose);
+      throw new Error(
+        `La sauvegarde locale a reussi, mais la copie externe a echoue : ${asErrorMessage(error)}`,
+      );
+    }
+  }
+  if (closeRequested) setImmediate(finishClose);
+  return { path: dated, dir };
+});
+
+ipcMain.handle("backup:chooseDir", async (event) => {
+  assertTrustedIpc(event);
+  const result = await dialog.showOpenDialog(mainWindow ?? undefined, {
+    title: "Dossier de copie externe",
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (result.canceled || !result.filePaths[0]) return null;
+  const store = readStore();
+  store.extraDir = result.filePaths[0];
+  writeStore(store);
+  return store.extraDir;
+});
+
+ipcMain.handle("backup:clearExtra", async (event) => {
+  assertTrustedIpc(event);
+  const store = readStore();
+  delete store.extraDir;
+  writeStore(store);
+});
+
+ipcMain.handle("backup:info", async (event) => {
+  assertTrustedIpc(event);
+  const store = readStore();
+  return {
+    dir: backupDirFrom(store),
+    extraDir: store.extraDir || null,
+    lastPath: store.lastPath || null,
+    lastAt: store.lastAt || null,
+  };
+});
+
+ipcMain.handle("backup:open", async (event) => {
+  assertTrustedIpc(event);
+  const store = readStore();
+  const dir = backupDirFrom(store);
+  ensureDir(dir);
+  const error = await shell.openPath(dir);
+  if (error) throw new Error(`Impossible d'ouvrir le dossier : ${error}`);
+  return dir;
+});
+
+ipcMain.handle("file:save", async (event, filename, content) => {
+  assertTrustedIpc(event);
+  if (
+    typeof filename !== "string" ||
+    filename.length === 0 ||
+    filename.length > MAX_FILENAME_LENGTH ||
+    path.basename(filename) !== filename ||
+    !/^[\p{L}\p{N} ._()-]+\.(json|xls)$/iu.test(filename)
+  ) {
+    throw new TypeError("Nom de fichier non autorise.");
+  }
+  if (typeof content !== "string") throw new TypeError("Le contenu du fichier doit etre du texte.");
+  if (Buffer.byteLength(content, "utf8") > MAX_EXPORT_BYTES) {
+    throw new RangeError("Le fichier depasse la taille maximale autorisee (100 Mo).");
+  }
+  const folder = path.join(app.getPath("documents"), "Stockat");
+  ensureDir(folder);
+  const result = await dialog.showSaveDialog(mainWindow ?? undefined, {
+    defaultPath: path.join(folder, filename),
+    filters: filename.endsWith(".json")
+      ? [{ name: "JSON", extensions: ["json"] }]
+      : [{ name: "Excel", extensions: ["xls"] }],
+  });
+  if (result.canceled || !result.filePath) return null;
+  atomicWrite(result.filePath, content);
+  return result.filePath;
+});
+
+// Conservé pour retrouver le profil et le registre des versions précédentes.
+app.setPath("userData", path.join(app.getPath("appData"), "Le Comptoir"));
+app.setName("Stockat");
+app.setAppUserModelId("fr.dariohd.comptoir");
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  });
+  app.whenReady().then(() => {
+    Menu.setApplicationMenu(null);
+    return boot();
+  });
+  app.on("window-all-closed", () => app.quit());
+}
