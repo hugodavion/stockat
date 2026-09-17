@@ -189,7 +189,7 @@ function ProductFormInner({
       subtitle={
         existing
           ? "Le stock disponible se recalcule a partir du journal."
-          : "Combien vous en avez maintenant. Ensuite, les achats et les ventes mettent le stock a jour."
+          : "La fiche décrit le meuble. Le stock viendra ensuite des achats et des ventes."
       }
     >
       <form
@@ -387,7 +387,7 @@ function ProductFormInner({
                   openMovement({ type: "entree", productId: existing.id, reason: "achat" });
                 }}
               >
-                Entrée
+                Achat
               </Button>
               <Button
                 type="button"

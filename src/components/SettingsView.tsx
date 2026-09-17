@@ -8,7 +8,7 @@ import { exportBackup, importBackup, resetAll } from "@/lib/backup";
 import { buildWorkbookXml, saveExcelFile, saveTextFile } from "@/lib/excel";
 import { formatDate } from "@/lib/format";
 import { importArticles, parseArticleFile } from "@/lib/importExcel";
-import { loadExample } from "@/lib/seed";
+import { clearExample, loadExample } from "@/lib/seed";
 import { saveSettings } from "@/lib/db";
 import { isDesktop, type BackupInfo } from "@/lib/desktop";
 import { THEMES } from "@/lib/settings";
@@ -113,6 +113,24 @@ export function SettingsView() {
   async function example() {
     await loadExample();
     setMessage(rows.length > 0 ? "Le catalogue n'est pas vide, rien n'a ete ajoute." : "Exemple charge.");
+  }
+
+  async function leaveExample() {
+    if (
+      !(await confirmAction({
+        title: "Ouvrir votre vrai registre",
+        text: "Les meubles fictifs et leur journal seront retirés. Vos propres fiches restent.",
+        confirmLabel: "Quitter l'exemple",
+      }))
+    ) {
+      return;
+    }
+    try {
+      await clearExample();
+      setMessage("Exemple retiré. Vous êtes sur votre registre.");
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Impossible de retirer l'exemple.");
+    }
   }
 
   async function wipe() {
@@ -286,10 +304,24 @@ export function SettingsView() {
         <div className="setting-grid">
           <article>
             <h3>Catalogue d'exemple</h3>
-            <p>Charge quelques meubles fictifs pour visiter l'outil. Ne s'applique que si le registre est vide.</p>
-            <Button variant="secondary" onClick={() => void example()}>
-              Charger l'exemple
-            </Button>
+            {settings?.exampleLoaded === 1 ? (
+              <>
+                <p>
+                  Vous visitez des meubles fictifs. Quitter l'exemple retire ce catalogue et son journal,
+                  et ouvre votre vrai registre.
+                </p>
+                <Button variant="secondary" onClick={() => void leaveExample()}>
+                  Ouvrir mon vrai registre
+                </Button>
+              </>
+            ) : (
+              <>
+                <p>Charge quelques meubles fictifs pour visiter l'outil. Ne s'applique que si le registre est vide.</p>
+                <Button variant="secondary" onClick={() => void example()}>
+                  Charger l'exemple
+                </Button>
+              </>
+            )}
           </article>
           <article>
             <h3>Tout effacer</h3>
@@ -304,9 +336,8 @@ export function SettingsView() {
       {message ? <p className="toast" role="status" aria-live="polite">{message}</p> : null}
 
       <p className="footnote">
-        Stockat {process.env.NEXT_PUBLIC_APP_VERSION ?? "1.0.0"} fonctionne sur cet ordinateur.
-        Rien n’est envoyé sur un site. Une mise à jour du logiciel ne touche pas au registre.
-        Gardez une copie sur une clé USB ou dans un dossier cloud.
+        Stockat {process.env.NEXT_PUBLIC_APP_VERSION ?? "1.0.0"} garde le catalogue, le journal et le CA
+        sur cet ordinateur. Par écrit reste hors ligne. Une mise à jour du logiciel ne touche pas au registre.
       </p>
     </div>
   );

@@ -60,7 +60,7 @@ export function MouvementsView() {
         </div>
         <div className="page-actions">
           <Button variant="entry" onClick={() => openMovement({ type: "entree", reason: "achat" })}>
-            Entrée
+            Achat
           </Button>
           <Button variant="exit" onClick={() => openMovement({ type: "sortie", reason: "vente" })}>
             Vente

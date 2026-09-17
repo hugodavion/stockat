@@ -1,4 +1,4 @@
-import type { PartyKind, ProductStatus } from "@/lib/types";
+import type { InventoryStats, Party, PartyKind, ProductRow, ProductStatus, Settings } from "@/lib/types";
 
 export type ValueOrigin = "phrase" | "fiche" | "carnet" | "session" | "defaut" | "devine";
 
@@ -37,6 +37,11 @@ export type PendingWrite =
       purchaseOrigin: ValueOrigin;
       saleOrigin: ValueOrigin;
       stockOrigin: ValueOrigin;
+      movement: "" | "purchase" | "sale";
+      quantity: number;
+      party: string;
+      partyKind: PartyKind | "";
+      date: string;
     }
   | {
       kind: "updatePrice";
@@ -79,8 +84,28 @@ export type PendingWrite =
       quantityOrigin: ValueOrigin;
     };
 
+export type AssistantDraft = {
+  name: string;
+  quantity: number;
+  party: string;
+  partyKind: PartyKind | "";
+  movement: "" | "purchase" | "sale";
+  purchasePrice: number | null;
+  salePrice: number | null;
+  category: string;
+};
+
 export type AssistantSession = {
   pending: PendingWrite | null;
   lastProductId: string | null;
   lastParty: string | null;
+  lastPartyKind: PartyKind | null;
+  draft: AssistantDraft | null;
+};
+
+export type AssistantSnapshot = {
+  rows: ProductRow[];
+  parties: Party[];
+  stats: InventoryStats;
+  settings?: Settings;
 };

@@ -12,6 +12,7 @@ import { Onboarding } from "@/components/Onboarding";
 import { ProductForm } from "@/components/ProductForm";
 import { ReceiptPrint } from "@/components/ReceiptPrint";
 import { AssistantPanel } from "@/components/AssistantPanel";
+import { ExampleBanner } from "@/components/ExampleBanner";
 import { Button } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
 
@@ -91,12 +92,13 @@ function ShellInner({ children }: { children: ReactNode }) {
             Vendre
           </Button>
           <Button variant="entry" onClick={() => openMovement({ type: "entree", reason: "achat" })}>
-            Entrée
+            Achat
           </Button>
           <p>Ou écrivez dans « Par écrit », en bas à droite.</p>
         </div>
       </aside>
       <main className="main" id="contenu-principal" tabIndex={-1}>
+        <ExampleBanner />
         {children}
       </main>
       <ProductForm />

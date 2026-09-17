@@ -36,6 +36,13 @@ const api = Object.freeze({
       checkedFilename(filename),
       checkedText(content, "Le contenu du fichier"),
     ),
+  completeLocal: (prompt) => {
+    if (typeof prompt !== "string" || prompt.length === 0 || prompt.length > 8_000) {
+      throw new TypeError("Prompt invalide.");
+    }
+    return ipcRenderer.invoke("llm:local", prompt);
+  },
+  localLlmReady: () => ipcRenderer.invoke("llm:ready"),
 });
 
 contextBridge.exposeInMainWorld("stockat", api);

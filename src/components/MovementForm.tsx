@@ -11,7 +11,7 @@ import type { Movement, MovementReason, MovementType, Product } from "@/lib/type
 import type { ProductRow } from "@/lib/types";
 
 export function MovementForm() {
-  const { movementPreset, closeMovement, openReceipt } = useInventoryContext();
+  const { movementPreset, closeMovement, openReceipt, openProduct } = useInventoryContext();
   const { products, movements, rows, parties } = useInventory();
   if (!movementPreset) return null;
   const editing = movementPreset.movementId
@@ -24,6 +24,7 @@ export function MovementForm() {
       editing={editing}
       closeMovement={closeMovement}
       openReceipt={openReceipt}
+      openProduct={openProduct}
       products={products}
       rows={rows}
       parties={parties}
@@ -36,6 +37,7 @@ function MovementFormInner({
   editing,
   closeMovement,
   openReceipt,
+  openProduct,
   products,
   rows,
   parties,
@@ -44,6 +46,7 @@ function MovementFormInner({
   editing?: Movement;
   closeMovement: () => void;
   openReceipt: (id: string) => void;
+  openProduct: (id?: string) => void;
   products: Product[];
   rows: ProductRow[];
   parties: ReturnType<typeof useInventory>["parties"];
@@ -144,15 +147,45 @@ function MovementFormInner({
     }
   }
 
+  if (!editing && products.length === 0) {
+    return (
+      <Modal
+        open
+        onClose={closeMovement}
+        title={type === "entree" ? "Achat" : "Vente"}
+        subtitle="Il faut d'abord une fiche article."
+      >
+        <p>
+          {type === "entree"
+            ? "Achat note une entrée de stock sur un meuble déjà au catalogue. Créez d'abord la fiche."
+            : "Vendre sort un meuble déjà au catalogue. Créez d'abord la fiche."}
+        </p>
+        <div className="modal-actions">
+          <Button
+            onClick={() => {
+              closeMovement();
+              openProduct();
+            }}
+          >
+            Nouvel article
+          </Button>
+          <Button type="button" variant="ghost" onClick={closeMovement}>
+            Fermer
+          </Button>
+        </div>
+      </Modal>
+    );
+  }
+
   return (
     <Modal
       open
       onClose={closeMovement}
-      title={editing ? "Corriger un mouvement" : "Enregistrer un mouvement"}
+      title={editing ? "Corriger un mouvement" : type === "entree" ? "Achat" : "Vente"}
       subtitle={
         editing
           ? "La correction met le stock et le chiffre d'affaires a jour."
-          : "Chaque entree ou sortie met a jour le stock tout de suite."
+          : "Sur un meuble déjà au catalogue. Pour un meuble qui n'existe pas encore, créez d'abord la fiche."
       }
     >
       <form
@@ -169,7 +202,7 @@ function MovementFormInner({
             aria-pressed={type === "entree"}
             onClick={() => switchType("entree")}
           >
-            Entrée de stock
+            Entrée de stock / Achat
           </button>
           <button
             type="button"

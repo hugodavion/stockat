@@ -70,8 +70,8 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           <div className="welcome-choice">
             <p>
               <strong>Vous voulez d’abord regarder.</strong> On met quelques meubles fictifs pour
-              visiter. Ce n’est pas votre vrai stock. On peut tout effacer ensuite dans les
-              réglages.
+              visiter. Ce n’est pas votre vrai stock. Un bandeau en haut du tableau permet de
+              quitter l’exemple et d’ouvrir votre registre vide.
             </p>
             <Button variant="secondary" disabled={busy} onClick={() => void start(true)}>
               Ouvrir avec un exemple

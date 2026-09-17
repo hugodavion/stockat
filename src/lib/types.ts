@@ -12,7 +12,7 @@ export type MovementReason =
 export type ProductStatus = "en_stock" | "reserve" | "restauration" | "vendu";
 
 export type PartyKind = "client" | "fournisseur";
-export type ThemeId = "terre" | "ocean" | "foret" | "prune" | "contraste";
+export type ThemeId = "terre" | "ocean" | "foret" | "prune" | "nuit" | "contraste";
 
 export type Product = {
   id: string;
