@@ -112,18 +112,27 @@ export function describePending(
 
   if (pending.kind === "createProduct") {
     const samePrice = pending.purchasePrice === pending.salePrice && pending.purchasePrice > 0;
+    const movementLine =
+      pending.movement === "purchase"
+        ? `Action : créer une FICHE ARTICLE, plus une ENTRÉE au journal (achat, quantité ${qty(pending.quantity)}). Le stock de départ de la fiche reste 0 : c'est l'entrée qui fait le stock.`
+        : pending.movement === "sale"
+          ? `Action : créer une FICHE ARTICLE, plus une SORTIE au journal (vente, quantité ${qty(pending.quantity)}). Stock de départ ${qty(pending.quantity)}, puis sortie : il restera 0.`
+          : "Action : créer une FICHE ARTICLE. Pas de ligne dans le journal (ni achat, ni vente).";
     return pack([
       "Voici ce que j'ai compris, et ce que je compte écrire si vous confirmez.",
       "",
-      "Action : créer une FICHE ARTICLE. Pas de ligne dans le journal (ni achat, ni vente).",
+      movementLine,
       line("Nom", pending.name, "phrase"),
       line("Référence qui sera attribuée", pending.reference, "defaut"),
       line("Catégorie", pending.category, pending.categoryOrigin),
       line("Prix d'achat", money(pending.purchasePrice), pending.purchaseOrigin),
       line("Prix de vente", money(pending.salePrice), pending.saleOrigin),
-      line("Stock de départ sur la fiche", qty(pending.initialStock), pending.stockOrigin),
+      pending.movement
+        ? false
+        : line("Stock de départ sur la fiche", qty(pending.initialStock), pending.stockOrigin),
+      pending.movement === "purchase" ? partyState(pending.party, "fournisseur", parties) : false,
+      pending.movement === "sale" ? partyState(pending.party, "client", parties) : false,
       "Statut : En stock (valeur par défaut).",
-      "Seuil d'alerte : 1 (valeur par défaut).",
       samePrice
         ? "Un seul montant dans la phrase : je l'ai mis à l'achat et à la vente. Corrigez si ce n'est pas ça."
         : false,
@@ -252,6 +261,12 @@ export function describeApplied(pending: PendingWrite, rows: ProductRow[]): stri
     return `C'est enregistré. Entrée achat : ${row?.reference ?? ""} ${row?.name ?? ""} · ${qty(pending.quantity)} × ${money(pending.unitPrice)}${pending.party ? ` · ${pending.party}` : ""}.`;
   }
   if (pending.kind === "createProduct") {
+    if (pending.movement === "purchase") {
+      return `C'est enregistré. Fiche créée : ${pending.reference} · ${pending.name}. Entrée achat ${qty(pending.quantity)} × ${money(pending.purchasePrice)}${pending.party ? ` · ${pending.party}` : ""}.`;
+    }
+    if (pending.movement === "sale") {
+      return `C'est enregistré. Fiche créée : ${pending.reference} · ${pending.name}. Sortie vente ${qty(pending.quantity)} × ${money(pending.salePrice)}${pending.party ? ` · ${pending.party}` : ""}.`;
+    }
     return `C'est enregistré. Fiche créée : ${pending.reference} · ${pending.name}. Pas de mouvement au journal.`;
   }
   if (pending.kind === "updatePrice") {

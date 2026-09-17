@@ -12,6 +12,8 @@ type StockatDesktop = {
   getBackupInfo: () => Promise<BackupInfo>;
   openBackupFolder: () => Promise<string | null>;
   saveFile: (filename: string, content: string) => Promise<string | null>;
+  completeLocal?: (prompt: string) => Promise<string>;
+  localLlmReady?: () => Promise<boolean>;
 };
 
 declare global {

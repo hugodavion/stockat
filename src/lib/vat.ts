@@ -1,3 +1,4 @@
+import { withSettings } from "@/lib/settings";
 import type { Movement, Settings } from "@/lib/types";
 
 export function vatRateOf(settings?: Settings | null): number {
@@ -20,17 +21,11 @@ export function splitMovementMoney(move: Movement) {
   const total = Number.isSafeInteger(move.unitPriceCents)
     ? ((move.unitPriceCents ?? 0) * move.quantity) / 100
     : move.unitPrice * move.quantity;
-  return splitMoney(total, {
-    id: "main",
-    businessName: "",
-    ownerName: "",
-    address: "",
-    phone: "",
-    siret: "",
-    theme: "terre",
-    vatRate: ratePct,
-    pricesAreTtc: move.pricesAreTtc === 0 ? 0 : 1,
-    exampleLoaded: 0,
-    onboarded: 0,
-  });
+  return splitMoney(
+    total,
+    withSettings({
+      vatRate: ratePct,
+      pricesAreTtc: move.pricesAreTtc === 0 ? 0 : 1,
+    }),
+  );
 }

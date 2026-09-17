@@ -38,7 +38,7 @@ export function DashboardView() {
         </div>
         <div className="page-actions">
           <Button variant="entry" onClick={() => openMovement({ type: "entree", reason: "achat" })}>
-            Entrée
+            Achat
           </Button>
           <Button variant="exit" onClick={() => openMovement({ type: "sortie", reason: "vente" })}>
             Vendre
@@ -49,12 +49,12 @@ export function DashboardView() {
       {rows.length === 0 ? (
         <Empty
           title="Votre registre est vide"
-          text="Ajoutez un premier meuble. Les ventes, le stock et le chiffre d'affaires apparaitront ici."
+          text="Nouvel article pour créer la fiche. Achat ensuite, quand le meuble est déjà au catalogue."
           action={
             <div className="page-actions">
-              <Button onClick={() => openProduct()}>Ajouter un meuble</Button>
+              <Button onClick={() => openProduct()}>Nouvel article</Button>
               <Button variant="entry" onClick={() => openMovement({ type: "entree", reason: "achat" })}>
-                Entrer un achat
+                Achat
               </Button>
             </div>
           }

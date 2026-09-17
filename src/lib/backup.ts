@@ -62,14 +62,17 @@ function normalizeMovement(
 }
 
 export async function exportBackup(): Promise<BackupFile> {
-  return db.transaction("r", db.settings, db.products, db.movements, db.parties, async () => ({
-    version: 3,
-    exportedAt: new Date().toISOString(),
-    settings: await db.settings.get("main"),
-    products: await db.products.toArray(),
-    movements: await db.movements.toArray(),
-    parties: await db.parties.toArray(),
-  }));
+  return db.transaction("r", db.settings, db.products, db.movements, db.parties, async () => {
+    const settings = await db.settings.get("main");
+    return {
+      version: 3 as const,
+      exportedAt: new Date().toISOString(),
+      settings: settings ?? undefined,
+      products: await db.products.toArray(),
+      movements: await db.movements.toArray(),
+      parties: await db.parties.toArray(),
+    };
+  });
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

@@ -58,10 +58,14 @@ export function ArticlesView() {
         <div>
           <p className="eyebrow">Le catalogue</p>
           <h1>Articles</h1>
+          <p className="page-hint">
+            Nouvel article crée la fiche du meuble. Achat note une entrée de stock sur un meuble déjà
+            au catalogue.
+          </p>
         </div>
         <div className="page-actions">
           <Button variant="entry" onClick={() => openMovement({ type: "entree", reason: "achat" })}>
-            Entrée
+            Achat
           </Button>
           <Button variant="exit" onClick={() => openMovement({ type: "sortie", reason: "vente" })}>
             Vendre
@@ -161,7 +165,7 @@ export function ArticlesView() {
           title={rows.length === 0 ? "Aucun article pour l'instant" : "Aucun résultat"}
           text={
             rows.length === 0
-              ? "Ajoutez un meuble, ou écrivez-le dans « Par écrit ». Le stock se calcule tout seul."
+              ? "Nouvel article ouvre une fiche vide (nom, prix, photo). Achat note une entrée sur un meuble qui existe déjà."
               : "Essayez un autre mot ou un autre filtre."
           }
           action={
@@ -241,7 +245,7 @@ function ArticleCard({
             Vendre
           </Button>
           <Button type="button" variant="entry" onClick={onBuy}>
-            Entrée
+            Achat
           </Button>
           <Button type="button" variant="secondary" onClick={onOpen}>
             Fiche

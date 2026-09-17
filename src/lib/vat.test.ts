@@ -1,22 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { splitMoney, splitMovementMoney } from "@/lib/vat";
+import { withSettings } from "@/lib/settings";
 import type { Movement } from "@/lib/types";
 
 describe("TVA", () => {
   it("arrondit HT, TVA et TTC au centime", () => {
-    const result = splitMoney(10, {
-      id: "main",
-      businessName: "",
-      ownerName: "",
-      address: "",
-      phone: "",
-      siret: "",
-      theme: "terre",
-      vatRate: 20,
-      pricesAreTtc: 1,
-      exampleLoaded: 0,
-      onboarded: 1,
-    });
+    const result = splitMoney(10, withSettings({ vatRate: 20, pricesAreTtc: 1, onboarded: 1 }));
     expect(result).toMatchObject({ ht: 8.33, vat: 1.67, ttc: 10 });
     expect(result.ht + result.vat).toBe(result.ttc);
   });

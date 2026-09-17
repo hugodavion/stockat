@@ -18,6 +18,9 @@ files:
   - "!.next"
   - "!.next/**"
 asar: true
+extraResources:
+  - from: models
+    to: llm
 afterPack: scripts/after-pack.cjs
 compression: maximum
 electronLanguages:

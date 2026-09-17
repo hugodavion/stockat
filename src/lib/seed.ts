@@ -372,3 +372,26 @@ export async function loadExample() {
   });
   bumpInventory();
 }
+
+export function isExampleId(id: string): boolean {
+  return id.startsWith("ex-");
+}
+
+export async function clearExample() {
+  await db.transaction("rw", db.products, db.movements, db.settings, db.parties, async () => {
+    const products = await db.products.toArray();
+    const exampleIds = new Set(products.filter((item) => isExampleId(item.id)).map((item) => item.id));
+    const movements = await db.movements.toArray();
+    const parties = await db.parties.toArray();
+    if (exampleIds.size) await db.products.bulkDelete([...exampleIds]);
+    const exampleMoves = movements.filter((item) => exampleIds.has(item.productId)).map((item) => item.id);
+    if (exampleMoves.length) await db.movements.bulkDelete(exampleMoves);
+    const exampleParties = parties.filter((item) => isExampleId(item.id)).map((item) => item.id);
+    if (exampleParties.length) await db.parties.bulkDelete(exampleParties);
+    const settings = await db.settings.get("main");
+    if (settings) {
+      await db.settings.put(withSettings({ exampleLoaded: 0 }, settings));
+    }
+  });
+  bumpInventory();
+}

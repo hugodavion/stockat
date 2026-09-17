@@ -2,6 +2,7 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, shell } = requ
 const fs = require("fs");
 const path = require("path");
 const { pathToFileURL } = require("url");
+const localLlm = require("./localLlm.cjs");
 
 const KEEP = 30;
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
@@ -21,7 +22,6 @@ const CSP = [
   "object-src 'none'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
-  "worker-src 'self' blob:",
 ].join("; ");
 
 protocol.registerSchemesAsPrivileged([
@@ -229,6 +229,7 @@ function registerAppProtocol() {
       const headers = new Headers(response.headers);
       headers.set("Content-Security-Policy", CSP);
       headers.set("Cross-Origin-Opener-Policy", "same-origin");
+      headers.set("Cross-Origin-Embedder-Policy", "require-corp");
       headers.set("X-Content-Type-Options", "nosniff");
       headers.set("Referrer-Policy", "no-referrer");
       return new Response(response.body, {
@@ -447,6 +448,19 @@ ipcMain.handle("backup:open", async (event) => {
   const error = await shell.openPath(dir);
   if (error) throw new Error(`Impossible d'ouvrir le dossier : ${error}`);
   return dir;
+});
+
+ipcMain.handle("llm:ready", async (event) => {
+  assertTrustedIpc(event);
+  return localLlm.ready();
+});
+
+ipcMain.handle("llm:local", async (event, prompt) => {
+  assertTrustedIpc(event);
+  if (typeof prompt !== "string" || prompt.length === 0 || prompt.length > 8_000) {
+    throw new TypeError("Prompt invalide.");
+  }
+  return localLlm.runCli(prompt);
 });
 
 ipcMain.handle("file:save", async (event, filename, content) => {
