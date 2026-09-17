@@ -1,0 +1,215 @@
+"use client";
+
+import Link from "next/link";
+import { Button, Empty } from "@/components/ui";
+import { useInventoryContext } from "@/components/InventoryProvider";
+import { useInventory } from "@/hooks/useInventory";
+import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
+import { formatDate, formatDateLong, isSameMonth, isSameYear, money, qty } from "@/lib/format";
+import { splitMovementMoney } from "@/lib/vat";
+
+export function DashboardView() {
+  const { stats, alerts, recent, rows, products, movements, settings, ready } = useInventory();
+  const { openMovement, openProduct } = useInventoryContext();
+  const maxRevenue = Math.max(...stats.months.map((item) => item.revenue), 1);
+  const sales = movements.filter(
+    (move) => !move.voidedAt && move.type === "sortie" && move.reason === "vente",
+  );
+  const sumPeriod = (predicate: (date: string) => boolean) =>
+    sales.filter((move) => predicate(move.date)).reduce(
+      (sum, move) => {
+        const parts = splitMovementMoney(move);
+        return { ht: sum.ht + parts.ht, vat: sum.vat + parts.vat, ttc: sum.ttc + parts.ttc };
+      },
+      { ht: 0, vat: 0, ttc: 0 },
+    );
+  const month = sumPeriod((date) => isSameMonth(date));
+  const year = sumPeriod((date) => isSameYear(date));
+  const byId = new Map(products.map((item) => [item.id, item]));
+
+  if (!ready) return <div className="page-loading">Chargement du registre...</div>;
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <p className="eyebrow">{formatDateLong()}</p>
+          <h1>{settings?.businessName || "Tableau de bord"}</h1>
+        </div>
+        <div className="page-actions">
+          <Button variant="entry" onClick={() => openMovement({ type: "entree", reason: "achat" })}>
+            Entrée
+          </Button>
+          <Button variant="exit" onClick={() => openMovement({ type: "sortie", reason: "vente" })}>
+            Vendre
+          </Button>
+        </div>
+      </header>
+
+      {rows.length === 0 ? (
+        <Empty
+          title="Votre registre est vide"
+          text="Ajoutez un premier meuble. Les ventes, le stock et le chiffre d'affaires apparaitront ici."
+          action={
+            <div className="page-actions">
+              <Button onClick={() => openProduct()}>Ajouter un meuble</Button>
+              <Button variant="entry" onClick={() => openMovement({ type: "entree", reason: "achat" })}>
+                Entrer un achat
+              </Button>
+            </div>
+          }
+        />
+      ) : (
+        <>
+      <div className="status-strip">
+        <Link href="/articles?statut=en_stock">
+          <span>En stock</span>
+          <strong>{qty(rows.filter((row) => row.status === "en_stock").length)}</strong>
+        </Link>
+        <Link href="/articles?statut=reserve">
+          <span>Réservés</span>
+          <strong>{qty(stats.reservedCount)}</strong>
+        </Link>
+        <Link href="/articles?statut=restauration">
+          <span>En restauration</span>
+          <strong>{qty(stats.restorationCount)}</strong>
+        </Link>
+        <Link href="/articles?alerte=1">
+          <span>Sous le seuil</span>
+          <strong>{qty(stats.alertCount)}</strong>
+        </Link>
+      </div>
+
+      <section className="stat-grid">
+        <article className="stat-card">
+          <span>Chiffre d'affaires du mois</span>
+          <strong>{money(month.ttc)}</strong>
+          <em>
+            {stats.monthSales} vente{stats.monthSales > 1 ? "s" : ""} · HT {money(month.ht)}
+          </em>
+        </article>
+        <article className="stat-card">
+          <span>Marge du mois</span>
+          <strong>{money(stats.monthMargin)}</strong>
+          <em>CA moins prix d'achat des pieces vendues</em>
+        </article>
+        <article className="stat-card">
+          <span>CA de l'année</span>
+          <strong>{money(year.ttc)}</strong>
+          <em>
+            HT {money(year.ht)} · TVA {money(year.vat)}
+          </em>
+        </article>
+        <article className="stat-card">
+          <span>Valeur du stock</span>
+          <strong>{money(stats.stockValue)}</strong>
+          <em>
+            {qty(stats.piecesInStock)} piece{stats.piecesInStock > 1 ? "s" : ""} · {qty(stats.productCount)} references
+          </em>
+        </article>
+      </section>
+
+      <div className="dash-split">
+        <section className="panel">
+          <div className="panel-head">
+            <h2>CA sur 12 mois</h2>
+            <Link href="/ca">Voir le detail</Link>
+          </div>
+          <ul className="bars">
+            {stats.months.map((item) => (
+              <li key={item.key}>
+                <span className="bar-label">{item.label}</span>
+                <span className="bar-track">
+                  <span
+                    className="bar-fill"
+                    style={{ width: `${Math.max((item.revenue / maxRevenue) * 100, item.revenue ? 4 : 0)}%` }}
+                  />
+                </span>
+                <span className="bar-value">{money(item.revenue)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className={`panel ${stats.alertCount ? "panel-alert" : ""}`}>
+          <div className="panel-head">
+            <h2>Alertes stock</h2>
+            <span>
+              {stats.alertCount === 0
+                ? "Aucun seuil depasse"
+                : `${stats.alertCount} article${stats.alertCount > 1 ? "s" : ""} sous le seuil`}
+            </span>
+          </div>
+          {alerts.length === 0 ? (
+            <p className="muted padded">Tout le stock est au-dessus des seuils d'alerte.</p>
+          ) : (
+            <ul className="alert-list">
+              {alerts.map((item) => (
+                <li key={item.id}>
+                  <button type="button" onClick={() => openProduct(item.id)}>
+                    <span>
+                      <strong>{item.reference}</strong>
+                      {item.name}
+                    </span>
+                    <em>
+                      {qty(item.available)} / seuil {qty(item.alertThreshold)}
+                    </em>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Derniers mouvements</h2>
+          <Link href="/mouvements">Journal complet</Link>
+        </div>
+        {recent.length === 0 ? (
+          <p className="muted padded">Aucun mouvement pour le moment. Enregistrez une entree ou une vente.</p>
+        ) : (
+          <div className="table-wrap"><table className="ledger">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Article</th>
+                <th>Type</th>
+                <th>Qte</th>
+                <th>Montant</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recent.map((move) => {
+                const product = byId.get(move.productId);
+                return (
+                  <tr key={move.id} className={move.voidedAt ? "is-voided" : undefined}>
+                    <td>{formatDate(move.date)}</td>
+                    <td>
+                      <button type="button" className="linkish" onClick={() => product && openProduct(product.id)}>
+                        {product ? `${product.reference} · ${product.name}` : "Article archive"}
+                      </button>
+                    </td>
+                    <td>
+                      <span className={`pill ${move.type}`}>
+                        {move.voidedAt ? "Annulé" : `${TYPE_LABEL[move.type]} · ${REASON_LABEL[move.reason]}`}
+                      </span>
+                    </td>
+                    <td>
+                      {move.type === "entree" ? "+" : "-"}
+                      {qty(move.quantity)}
+                    </td>
+                    <td>{money(move.unitPrice * move.quantity)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table></div>
+        )}
+      </section>
+        </>
+      )}
+    </div>
+  );
+}

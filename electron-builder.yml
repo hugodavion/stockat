@@ -1,0 +1,45 @@
+# Identifiant Windows conservé pour les mises à jour.
+appId: fr.dariohd.comptoir
+productName: Stockat
+copyright: dariohd
+directories:
+  output: dist-exe
+  buildResources: build
+extraMetadata:
+  dependencies: {}
+files:
+  - electron/**/*
+  - out/**/*
+  - package.json
+  - "!node_modules"
+  - "!node_modules/**"
+  - "!src"
+  - "!src/**"
+  - "!.next"
+  - "!.next/**"
+asar: true
+afterPack: scripts/after-pack.cjs
+compression: maximum
+electronLanguages:
+  - fr
+  - en-US
+win:
+  executableName: Stockat
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: true
+  perMachine: false
+  shortcutName: Stockat
+  uninstallDisplayName: Stockat
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  artifactName: Stockat-${version}-Setup-${arch}.${ext}
+portable:
+  artifactName: Stockat-${version}-Portable-${arch}.${ext}

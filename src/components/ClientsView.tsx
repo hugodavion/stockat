@@ -1,0 +1,261 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Button, Empty, Field, Modal } from "@/components/ui";
+import { confirmAction } from "@/components/ConfirmHost";
+import { useInventory } from "@/hooks/useInventory";
+import { bumpInventory, db } from "@/lib/db";
+import { newId, nowIso } from "@/lib/format";
+import type { Party, PartyKind } from "@/lib/types";
+
+export function ClientsView() {
+  const { parties, ready } = useInventory();
+  const [kind, setKind] = useState<"tous" | PartyKind>("tous");
+  const [search, setSearch] = useState("");
+  const [editing, setEditing] = useState<Party | null | undefined>(undefined);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return [...parties]
+      .sort((a, b) => a.name.localeCompare(b.name, "fr"))
+      .filter((party) => {
+        if (kind !== "tous" && party.kind !== kind) return false;
+        if (!q) return true;
+        return `${party.name} ${party.phone} ${party.email} ${party.address} ${party.note}`
+          .toLowerCase()
+          .includes(q);
+      });
+  }, [parties, kind, search]);
+
+  if (!ready) return <div className="page-loading">Chargement des fiches...</div>;
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <p className="eyebrow">Carnet d'adresses</p>
+          <h1>Clients et fournisseurs</h1>
+        </div>
+        <div className="page-actions">
+          <Button variant="secondary" onClick={() => setEditing(stampParty("fournisseur"))}>
+            Fournisseur
+          </Button>
+          <Button onClick={() => setEditing(stampParty("client"))}>Nouveau client</Button>
+        </div>
+      </header>
+
+      <div className="toolbar">
+        <input
+          className="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Nom, telephone, ville..."
+        />
+        <select value={kind} onChange={(e) => setKind(e.target.value as "tous" | PartyKind)}>
+          <option value="tous">Tous</option>
+          <option value="client">Clients</option>
+          <option value="fournisseur">Fournisseurs</option>
+        </select>
+        <span className="toolbar-count">
+          {filtered.length} fiche{filtered.length > 1 ? "s" : ""}
+        </span>
+      </div>
+
+      {filtered.length === 0 ? (
+        <Empty
+          title="Aucune fiche pour l'instant"
+          text="Gardez ici les noms, telephones et adresses. Ils seront proposes au moment d'enregistrer un achat ou une vente."
+          action={<Button onClick={() => setEditing(stampParty("client"))}>Ajouter une fiche</Button>}
+        />
+      ) : (
+        <div className="table-wrap">
+          <table className="ledger">
+            <thead>
+              <tr>
+                <th>Nom</th>
+                <th>Type</th>
+                <th>Telephone</th>
+                <th>Adresse</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((party) => (
+                <tr key={party.id}>
+                  <td>
+                    <button type="button" className="linkish" onClick={() => setEditing(party)}>
+                      {party.name}
+                    </button>
+                    {party.note ? <small className="block-note">{party.note}</small> : null}
+                  </td>
+                  <td>
+                    <span className={`pill ${party.kind === "client" ? "entree" : "sortie"}`}>
+                      {party.kind === "client" ? "Client" : "Fournisseur"}
+                    </span>
+                  </td>
+                  <td>{party.phone || "-"}</td>
+                  <td>{party.address || "-"}</td>
+                  <td className="num">
+                    <button type="button" className="text-btn" onClick={() => setEditing(party)}>
+                      Ouvrir
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {editing ? (
+        <PartyForm
+          party={editing}
+          onClose={() => setEditing(undefined)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function stampParty(kind: PartyKind): Party {
+  const stamp = nowIso();
+  return {
+    id: newId(),
+    kind,
+    name: "",
+    phone: "",
+    email: "",
+    address: "",
+    note: "",
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
+}
+
+function PartyForm({ party, onClose }: { party: Party; onClose: () => void }) {
+  const { parties } = useInventory();
+  const exists = parties.some((item) => item.id === party.id);
+  const [form, setForm] = useState({
+    kind: party.kind,
+    name: party.name,
+    phone: party.phone,
+    email: party.email,
+    address: party.address,
+    note: party.note,
+  });
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    const name = form.name.trim();
+    if (!name) {
+      setError("Le nom est obligatoire.");
+      return;
+    }
+    const normalized = name.replace(/\s+/g, " ").toLocaleLowerCase("fr");
+    if (parties.some((item) => item.id !== party.id && item.kind === form.kind && (item.nameNormalized ?? item.name.toLocaleLowerCase("fr")) === normalized)) {
+      setError("Une fiche portant ce nom existe déjà.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await db.parties.put({
+        ...party,
+        kind: form.kind,
+        name,
+        nameNormalized: normalized,
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+        address: form.address.trim(),
+        note: form.note.trim(),
+        updatedAt: nowIso(),
+      });
+      bumpInventory();
+      onClose();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Impossible d’enregistrer cette fiche.");
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (
+      !(await confirmAction({
+        title: "Supprimer cette fiche",
+        text: "Les mouvements deja enregistres gardent le nom saisi.",
+        confirmLabel: "Supprimer",
+        danger: true,
+      }))
+    ) {
+      return;
+    }
+    await db.transaction("rw", db.parties, db.movements, async () => {
+      await db.parties.delete(party.id);
+      await db.movements.where("partyId").equals(party.id).modify({ partyId: undefined });
+    });
+    bumpInventory();
+    onClose();
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={exists ? party.name : "Nouvelle fiche"}
+      subtitle="Ces infos apparaissent sur le bon de vente si vous les renseignez."
+    >
+      <form
+        className="form-stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <div className="two-col">
+          <Field label="Type">
+            <select
+              value={form.kind}
+              onChange={(e) => setForm({ ...form, kind: e.target.value as PartyKind })}
+            >
+              <option value="client">Client</option>
+              <option value="fournisseur">Fournisseur</option>
+            </select>
+          </Field>
+          <Field label="Nom">
+            <input
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              required
+            />
+          </Field>
+        </div>
+        <div className="two-col">
+          <Field label="Telephone">
+            <input type="tel" autoComplete="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+          </Field>
+          <Field label="Email">
+            <input type="email" autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          </Field>
+        </div>
+        <Field label="Adresse">
+          <textarea rows={2} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+        </Field>
+        <Field label="Note">
+          <textarea rows={2} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+        </Field>
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        <footer className="modal-actions">
+          {exists ? (
+            <Button type="button" variant="ghost" onClick={() => void remove()}>
+              Supprimer
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Button type="submit" disabled={busy}>Enregistrer</Button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}

@@ -1,0 +1,59 @@
+{
+  "name": "stockat",
+  "productName": "Stockat",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "author": "dariohd",
+  "description": "Stock, journal et chiffre d'affaires pour l'achat-revente de meubles.",
+  "main": "electron/main.cjs",
+  "packageManager": "npm@11.13.0",
+  "engines": {
+    "node": ">=20",
+    "npm": ">=10"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "dev:desktop": "concurrently -k \"next dev\" \"wait-on http://127.0.0.1:3000 && cross-env STOCKAT_DEV_URL=http://127.0.0.1:3000 electron .\"",
+    "build": "next build",
+    "desktop": "next build && electron .",
+    "dist": "next build && electron-builder --win",
+    "predist": "npm run icon",
+    "icon": "node scripts/make-icon.cjs",
+    "lint": "eslint",
+    "lint:electron": "eslint electron/*.cjs scripts/*.cjs src/components/DesktopBackup.tsx",
+    "typegen": "next typegen",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run lint && npm run typecheck && npm run test && npm run build"
+  },
+  "dependencies": {
+    "dexie": "^4.4.6",
+    "next": "16.3.4",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@electron/fuses": "^2.1.3",
+    "@tailwindcss/postcss": "^4",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.7",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "concurrently": "^9.2.1",
+    "cross-env": "^10.1.0",
+    "electron": "44.4.1",
+    "electron-builder": "^26.0.12",
+    "eslint": "^9",
+    "eslint-config-next": "16.3.4",
+    "fake-indexeddb": "^6.2.5",
+    "jsdom": "^26.1.0",
+    "tailwindcss": "^4",
+    "typescript": "^5",
+    "vitest": "^4.1.11",
+    "wait-on": "^8.0.5"
+  }
+}

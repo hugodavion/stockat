@@ -1,0 +1,241 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Empty } from "@/components/ui";
+import { useInventoryContext } from "@/components/InventoryProvider";
+import { useInventory } from "@/hooks/useInventory";
+import { formatDate, money, monthKey, qty } from "@/lib/format";
+import { splitMovementMoney } from "@/lib/vat";
+
+type Period = "mois" | "annee" | "tout";
+
+export function CaView() {
+  const { movements, products, stats, ready } = useInventory();
+  const { openProduct, openReceipt } = useInventoryContext();
+  const [period, setPeriod] = useState<Period>("mois");
+  const byId = useMemo(() => new Map(products.map((item) => [item.id, item])), [products]);
+
+  const sales = useMemo(() => {
+    const now = new Date();
+    return movements
+      .filter((move) => !move.voidedAt && move.type === "sortie" && move.reason === "vente")
+      .filter((move) => {
+        const d = new Date(move.date);
+        if (period === "mois") return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+        if (period === "annee") return d.getFullYear() === now.getFullYear();
+        return true;
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [movements, period]);
+
+  const totals = useMemo(() => {
+    let revenue = 0;
+    let cost = 0;
+    let ht = 0;
+    let vat = 0;
+    let ttc = 0;
+    const rates = new Set<number>();
+    for (const move of sales) {
+      revenue += Number.isSafeInteger(move.unitPriceCents)
+        ? ((move.unitPriceCents ?? 0) * move.quantity) / 100
+        : move.unitPrice * move.quantity;
+      const product = byId.get(move.productId);
+      cost += Number.isSafeInteger(move.unitCostCents)
+        ? ((move.unitCostCents ?? 0) * move.quantity) / 100
+        : (move.unitCost ?? product?.purchasePrice ?? 0) * move.quantity;
+      const parts = splitMovementMoney(move);
+      ht += parts.ht;
+      vat += parts.vat;
+      ttc += parts.ttc;
+      rates.add(parts.rate);
+    }
+    return { revenue, cost, margin: revenue - cost, count: sales.length, ht, vat, ttc, rates: [...rates] };
+  }, [sales, byId]);
+
+  const byProduct = useMemo(() => {
+    const map = new Map<string, { name: string; reference: string; qty: number; revenue: number; margin: number }>();
+    for (const move of sales) {
+      const product = byId.get(move.productId);
+      const key = move.productId;
+      const current = map.get(key) ?? {
+        name: product?.name ?? "Article archive",
+        reference: product?.reference ?? "",
+        qty: 0,
+        revenue: 0,
+        margin: 0,
+      };
+      const revenue = Number.isSafeInteger(move.unitPriceCents)
+        ? ((move.unitPriceCents ?? 0) * move.quantity) / 100
+        : move.unitPrice * move.quantity;
+      const cost = Number.isSafeInteger(move.unitCostCents)
+        ? ((move.unitCostCents ?? 0) * move.quantity) / 100
+        : (move.unitCost ?? product?.purchasePrice ?? 0) * move.quantity;
+      current.qty += move.quantity;
+      current.revenue += revenue;
+      current.margin += revenue - cost;
+      map.set(key, current);
+    }
+    return [...map.entries()].sort((a, b) => b[1].revenue - a[1].revenue);
+  }, [sales, byId]);
+
+  if (!ready) return <div className="page-loading">Chargement du chiffre d'affaires...</div>;
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <p className="eyebrow">Ventes</p>
+          <h1>Chiffre d'affaires</h1>
+        </div>
+        <div className="segmented" role="group" aria-label="Periode">
+          {(
+            [
+              ["mois", "Ce mois"],
+              ["annee", "Cette annee"],
+              ["tout", "Depuis le debut"],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} type="button" className={period === id ? "on" : ""} onClick={() => setPeriod(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <section className="stat-grid">
+        <article className="stat-card">
+          <span>Chiffre d'affaires TTC</span>
+          <strong>{money(totals.ttc)}</strong>
+          <em>{totals.count} vente{totals.count > 1 ? "s" : ""}</em>
+        </article>
+        <article className="stat-card">
+          <span>Chiffre d'affaires HT</span>
+          <strong>{money(totals.ht)}</strong>
+          <em>
+            {totals.rates.length === 1 ? `TVA ${totals.rates[0]} %` : "Taux de TVA multiples"} : {money(totals.vat)}
+          </em>
+        </article>
+        <article className="stat-card">
+          <span>Marge brute</span>
+          <strong>{money(totals.margin)}</strong>
+          <em>Cout d'achat {money(totals.cost)}</em>
+        </article>
+        <article className="stat-card">
+          <span>Ventes</span>
+          <strong>{qty(totals.count)}</strong>
+        </article>
+      </section>
+
+      <div className="dash-split">
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Par mois</h2>
+          </div>
+          <ul className="month-table">
+            {stats.months.map((item) => (
+              <li key={item.key} className={item.key === monthKey(new Date().toISOString()) ? "current" : ""}>
+                <span>{item.label}</span>
+                <span>{money(item.revenue)}</span>
+                <span className="muted">marge {money(item.margin)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Meilleures ventes</h2>
+          </div>
+          {byProduct.length === 0 ? (
+            <p className="muted padded">Aucune vente sur cette periode.</p>
+          ) : (
+            <ul className="rank">
+              {byProduct.slice(0, 8).map(([id, item]) => (
+                <li key={id}>
+                  <button type="button" onClick={() => openProduct(id)}>
+                    <strong>{item.reference}</strong>
+                    <span>{item.name}</span>
+                    <em>
+                      {qty(item.qty)} · {money(item.revenue)}
+                    </em>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {sales.length === 0 ? (
+        <Empty
+          title="Pas encore de vente sur cette periode"
+          text="Des qu'une sortie est enregistree avec le motif Vente, elle apparait ici avec son montant reel."
+        />
+      ) : (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Detail des ventes</h2>
+            <span>
+              {period === "mois" ? "Mois en cours" : period === "annee" ? "Annee en cours" : "Tout l'historique"}
+            </span>
+          </div>
+          <div className="table-wrap">
+            <table className="ledger">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Article</th>
+                  <th>Client</th>
+                  <th className="num">Qte</th>
+                  <th className="num">Prix</th>
+                  <th className="num">CA TTC</th>
+                  <th className="num">Marge</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {sales.map((move) => {
+                  const product = byId.get(move.productId);
+                  const revenue = Number.isSafeInteger(move.unitPriceCents)
+                    ? ((move.unitPriceCents ?? 0) * move.quantity) / 100
+                    : move.unitPrice * move.quantity;
+                  const cost = Number.isSafeInteger(move.unitCostCents)
+                    ? ((move.unitCostCents ?? 0) * move.quantity) / 100
+                    : (move.unitCost ?? product?.purchasePrice ?? 0) * move.quantity;
+                  const margin = revenue - cost;
+                  return (
+                    <tr key={move.id}>
+                      <td>{formatDate(move.date)}</td>
+                      <td>
+                        <button type="button" className="linkish" onClick={() => product && openProduct(product.id)}>
+                          {product ? `${product.reference} · ${product.name}` : "Article archive"}
+                        </button>
+                      </td>
+                      <td>{move.party || "-"}</td>
+                      <td className="num">{qty(move.quantity)}</td>
+                      <td className="num">{money(move.unitPrice)}</td>
+                      <td className="num">{money(revenue)}</td>
+                      <td className="num">{money(margin)}</td>
+                      <td className="num">
+                        <button type="button" className="text-btn" onClick={() => openReceipt(move.id)}>
+                          Bon
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={5}>Total</td>
+                  <td className="num">{money(totals.ttc)}</td>
+                  <td className="num">{money(totals.margin)}</td>
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

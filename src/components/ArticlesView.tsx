@@ -1,0 +1,253 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Button, Empty } from "@/components/ui";
+import { useInventoryContext } from "@/components/InventoryProvider";
+import { useInventory } from "@/hooks/useInventory";
+import { CATEGORIES } from "@/lib/categories";
+import { money, qty } from "@/lib/format";
+import { buildRows } from "@/lib/stock";
+import { STATUS_LABEL, STATUSES } from "@/lib/status";
+import type { ProductRow, ProductStatus } from "@/lib/types";
+
+export function ArticlesView() {
+  const params = useSearchParams();
+  const { products, movements, rows, stats, ready } = useInventory();
+  const { openProduct, openMovement } = useInventoryContext();
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("tous");
+  const [status, setStatus] = useState<"tous" | ProductStatus>(() => {
+    const raw = params.get("statut");
+    return STATUSES.includes(raw as ProductStatus) ? (raw as ProductStatus) : "tous";
+  });
+  const [onlyAlert, setOnlyAlert] = useState(params.get("alerte") === "1");
+  const [archivedOnly, setArchivedOnly] = useState(false);
+  const archivedRows = useMemo(
+    () => buildRows(products, movements, true).filter((item) => item.archived === 1),
+    [products, movements],
+  );
+  const sourceRows = archivedOnly ? archivedRows : rows;
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return sourceRows.filter((item) => {
+      if (onlyAlert && !item.isAlert) return false;
+      if (category !== "tous" && item.category !== category) return false;
+      if (status !== "tous" && item.status !== status) return false;
+      if (!q) return true;
+      return (
+        item.reference.toLowerCase().includes(q) ||
+        item.name.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q)
+      );
+    });
+  }, [sourceRows, search, category, onlyAlert, status]);
+
+  if (!ready) {
+    return (
+      <div className="page-loading" role="status" aria-live="polite" aria-busy="true">
+        Chargement des articles...
+      </div>
+    );
+  }
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <p className="eyebrow">Le catalogue</p>
+          <h1>Articles</h1>
+        </div>
+        <div className="page-actions">
+          <Button variant="entry" onClick={() => openMovement({ type: "entree", reason: "achat" })}>
+            Entrée
+          </Button>
+          <Button variant="exit" onClick={() => openMovement({ type: "sortie", reason: "vente" })}>
+            Vendre
+          </Button>
+          <Button onClick={() => openProduct()}>Nouvel article</Button>
+        </div>
+      </header>
+
+      <fieldset className="status-chips">
+        <legend className="sr-only">Filtrer les articles par statut</legend>
+        <button
+          type="button"
+          className={status === "tous" && !onlyAlert ? "on" : ""}
+          aria-pressed={status === "tous" && !onlyAlert}
+          onClick={() => {
+            setStatus("tous");
+            setOnlyAlert(false);
+            setArchivedOnly(false);
+          }}
+        >
+          Tous · {qty(rows.length)}
+        </button>
+        {STATUSES.map((item) => {
+          const count = rows.filter((row) => row.status === item).length;
+          return (
+            <button
+              key={item}
+              type="button"
+              className={status === item ? `on status-${item}` : `status-${item}`}
+              aria-pressed={status === item}
+              onClick={() => {
+                setStatus(item);
+                setOnlyAlert(false);
+                setArchivedOnly(false);
+              }}
+            >
+              {STATUS_LABEL[item]} · {qty(count)}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          className={onlyAlert ? "on alert" : "alert"}
+          aria-pressed={onlyAlert}
+          onClick={() => {
+            setArchivedOnly(false);
+            setOnlyAlert((value) => !value);
+          }}
+        >
+          Sous le seuil · {qty(stats.alertCount)}
+        </button>
+        <button
+          type="button"
+          className={archivedOnly ? "on" : ""}
+          aria-pressed={archivedOnly}
+          onClick={() => {
+            setArchivedOnly(true);
+            setOnlyAlert(false);
+            setStatus("tous");
+          }}
+        >
+          Archivés · {qty(archivedRows.length)}
+        </button>
+      </fieldset>
+
+      <div className="toolbar">
+        <label className="sr-only" htmlFor="articles-recherche">
+          Rechercher dans les articles
+        </label>
+        <input
+          id="articles-recherche"
+          className="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Rechercher un meuble, une référence..."
+        />
+        <label className="sr-only" htmlFor="articles-categorie">
+          Filtrer par catégorie
+        </label>
+        <select
+          id="articles-categorie"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+        >
+          <option value="tous">Toutes les catégories</option>
+          {CATEGORIES.map((item) => (
+            <option key={item}>{item}</option>
+          ))}
+        </select>
+        <span className="toolbar-count" role="status" aria-live="polite">
+          {filtered.length} meuble{filtered.length > 1 ? "s" : ""}
+        </span>
+      </div>
+
+      {filtered.length === 0 ? (
+        <Empty
+          title={rows.length === 0 ? "Aucun article pour l'instant" : "Aucun résultat"}
+          text={
+            rows.length === 0
+              ? "Ajoutez un meuble, ou écrivez-le dans « Par écrit ». Le stock se calcule tout seul."
+              : "Essayez un autre mot ou un autre filtre."
+          }
+          action={
+            rows.length === 0 ? (
+              <Button onClick={() => openProduct()}>Ajouter le premier article</Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <div className="catalog">
+          {filtered.map((item) => (
+            <ArticleCard
+              key={item.id}
+              item={item}
+              onOpen={() => openProduct(item.id)}
+              onSell={() => openMovement({ type: "sortie", productId: item.id, reason: "vente" })}
+              onBuy={() => openMovement({ type: "entree", productId: item.id, reason: "achat" })}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ArticleCard({
+  item,
+  onOpen,
+  onSell,
+  onBuy,
+}: {
+  item: ProductRow;
+  onOpen: () => void;
+  onSell: () => void;
+  onBuy: () => void;
+}) {
+  return (
+    <article className={`article-card ${item.isOut ? "is-out" : item.isAlert ? "is-alert" : ""}`}>
+      <button
+        type="button"
+        className="article-visual"
+        onClick={onOpen}
+        aria-label={`Ouvrir la fiche de ${item.name}`}
+      >
+        {item.photo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={item.photo} alt="" />
+        ) : (
+          <span className="article-fallback">{item.category}</span>
+        )}
+      </button>
+      <div className="article-body">
+        <div className="article-top">
+          <span className={`pill status-${item.status}`}>{STATUS_LABEL[item.status]}</span>
+          <small>{item.reference}</small>
+        </div>
+        <button type="button" className="article-title" onClick={onOpen}>
+          {item.name}
+        </button>
+        {item.description ? <p className="article-desc">{item.description}</p> : null}
+        <div className="article-facts">
+          <div>
+            <span>En stock</span>
+            <strong className={item.isAlert || item.isOut ? "alert-text" : ""}>{qty(item.available)}</strong>
+          </div>
+          <div>
+            <span>Achat</span>
+            <strong>{money(item.purchasePrice)}</strong>
+          </div>
+          <div>
+            <span>Vente</span>
+            <strong>{money(item.salePrice)}</strong>
+          </div>
+        </div>
+        <div className="article-actions">
+          <Button type="button" variant="exit" disabled={item.available <= 0} onClick={onSell}>
+            Vendre
+          </Button>
+          <Button type="button" variant="entry" onClick={onBuy}>
+            Entrée
+          </Button>
+          <Button type="button" variant="secondary" onClick={onOpen}>
+            Fiche
+          </Button>
+        </div>
+      </div>
+    </article>
+  );
+}

@@ -1,0 +1,14 @@
+# Historique des versions
+
+## 1.0.0
+
+- Stabilisation du stock et interdiction des sorties négatives.
+- Coût, TVA, article, client et identité commerciale figés sur chaque vente.
+- Bons de vente numérotés `INV-` et reproductibles après modification du catalogue.
+- Annulation traçable des mouvements sans suppression de l'historique.
+- Articles archivés conservés dans les chiffres et restaurables.
+- Sauvegardes v3 validées, atomiques et compatibles avec les anciennes versions.
+- Sauvegarde de sécurité avant restauration ou remise à zéro.
+- Sécurisation de l'application Electron et amélioration de l'accessibilité.
+- Ajout des tests automatisés et de la chaîne de contrôle avant livraison.
+- Licence MIT et contrôles GitHub Actions sur clone neuf.
