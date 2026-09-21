@@ -37,12 +37,18 @@ win:
       arch:
         - x64
 nsis:
-  oneClick: true
+  oneClick: false
   perMachine: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: true
+  include: scripts/installer.nsh
   shortcutName: Stockat
   uninstallDisplayName: Stockat
   createDesktopShortcut: true
   createStartMenuShortcut: true
+  installerLanguages:
+    - fr_FR
+    - en_US
   artifactName: Stockat-${version}-Setup-${arch}.${ext}
 portable:
   artifactName: Stockat-${version}-Portable-${arch}.${ext}
