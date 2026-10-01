@@ -14,4 +14,9 @@ describe("thèmes", () => {
   it("conserve le nom de la boutique", () => {
     expect(withSettings({}, { businessName: "Atelier" }).businessName).toBe("Atelier");
   });
+
+  it("lit encore le drapeau d'exemple d'une ancienne sauvegarde", () => {
+    expect(withSettings({}, { exampleLoaded: 1 }).exampleLoaded).toBe(1);
+    expect(withSettings({ exampleLoaded: 0 }, { exampleLoaded: 1 }).exampleLoaded).toBe(0);
+  });
 });

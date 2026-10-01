@@ -28,7 +28,6 @@
   --pill-reserve-ink: #7a5a28;
   --pill-sold: #ece7df;
   --welcome-glow: #f7efe3;
-  --welcome-choice: #fbf6ee;
   --entry-hover: #22382d;
   --user-bubble: #f3eadc;
   color-scheme: light;
@@ -118,7 +117,6 @@
   --pill-reserve-ink: #d4b06a;
   --pill-sold: #2a313c;
   --welcome-glow: #1a2430;
-  --welcome-choice: #1a212b;
   --entry-hover: #5a9074;
   --user-bubble: #243040;
   color-scheme: dark;
@@ -1300,32 +1298,9 @@ button:disabled {
   gap: 18px;
 }
 
-.welcome-choices {
+.welcome-actions {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.welcome-choice {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--welcome-choice);
-}
-
-.welcome-choice p {
-  margin: 0;
-  color: var(--muted);
-  line-height: 1.5;
-}
-
-.welcome-choice strong {
-  color: var(--ink);
-  font-weight: 600;
+  justify-content: flex-start;
 }
 
 .welcome h1 {
@@ -1432,23 +1407,6 @@ button:disabled {
   color: var(--muted);
   font-size: 15px;
   line-height: 1.4;
-}
-
-.example-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 16px;
-  margin: 0 0 8px;
-  padding: 12px 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-
-.example-banner p {
-  margin: 0;
-  flex: 1 1 16rem;
 }
 
 .toast {

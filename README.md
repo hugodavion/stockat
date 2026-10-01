@@ -2,9 +2,7 @@
 
 Logiciel Windows local pour une petite activité d'achat-revente. Il tient le catalogue, le stock, les achats, les ventes, les clients, les fournisseurs et la marge. Rien n'est envoyé en ligne.
 
-Les données restent sur l'ordinateur. Une copie JSON est écrite automatiquement dans `Documents\Stockat\sauvegardes`.
-
-Stockat est le nom de travail actuel. Il pourra encore évoluer avant la publication.
+Les données restent sur l'ordinateur. Une copie JSON est écrite automatiquement dans `Documents\Stockat\sauvegardes`. Une mise à jour du logiciel n'efface pas le registre.
 
 ## Ce que fait le logiciel
 
