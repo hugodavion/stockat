@@ -42,8 +42,11 @@ function download(url, dest) {
 
 function json(url) {
   return new Promise((resolve, reject) => {
+    const headers = { "user-agent": "stockat-fetch-model", accept: "application/json" };
+    const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
+    if (token && /api\.github\.com/i.test(url)) headers.authorization = `Bearer ${token}`;
     https
-      .get(url, { headers: { "user-agent": "stockat-fetch-model", accept: "application/json" } }, (res) => {
+      .get(url, { headers }, (res) => {
         let raw = "";
         res.on("data", (chunk) => {
           raw += chunk;
@@ -74,6 +77,28 @@ function walkFor(dir, re) {
   return null;
 }
 
+function extractZip(zipPath, extractDir) {
+  if (process.platform === "win32") {
+    const powershell = spawnSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-Command",
+        `Expand-Archive -Force -Path "${zipPath}" -DestinationPath "${extractDir}"`,
+      ],
+      { encoding: "utf8" },
+    );
+    if (powershell.status !== 0) {
+      throw new Error(powershell.stderr || "Impossible d'extraire llama-cli.");
+    }
+    return;
+  }
+  const unzip = spawnSync("unzip", ["-o", zipPath, "-d", extractDir], { encoding: "utf8" });
+  if (unzip.status !== 0) {
+    throw new Error(unzip.stderr || unzip.stdout || "Impossible d'extraire llama-cli.");
+  }
+}
+
 async function fetchCli() {
   const releases = await json("https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=20");
   let asset = null;
@@ -87,19 +112,8 @@ async function fetchCli() {
   fs.rmSync(extractDir, { recursive: true, force: true });
   fs.mkdirSync(extractDir, { recursive: true });
   await download(asset.browser_download_url, zipPath);
-  const powershell = spawnSync(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-Command",
-      `Expand-Archive -Force -Path "${zipPath}" -DestinationPath "${extractDir}"`,
-    ],
-    { encoding: "utf8" },
-  );
+  extractZip(zipPath, extractDir);
   fs.rmSync(zipPath, { force: true });
-  if (powershell.status !== 0) {
-    throw new Error(powershell.stderr || "Impossible d'extraire llama-cli.");
-  }
   const found = walkFor(extractDir, /^llama-cli\.exe$/i);
   if (!found) throw new Error("llama-cli.exe absent de l'archive.");
   const fromDir = path.dirname(found);

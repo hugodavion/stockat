@@ -19,7 +19,7 @@
     "predev:desktop": "node scripts/fetch-model.cjs",
     "build": "next build",
     "desktop": "next build && electron .",
-    "dist": "next build && electron-builder --win",
+    "dist": "next build && electron-builder --win --publish never",
     "predist": "npm run fetch-model && npm run icon",
     "icon": "node scripts/make-icon.cjs",
     "fetch-model": "node scripts/fetch-model.cjs",
