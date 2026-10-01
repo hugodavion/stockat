@@ -8,7 +8,6 @@ import { exportBackup, importBackup, resetAll } from "@/lib/backup";
 import { buildWorkbookXml, saveExcelFile, saveTextFile } from "@/lib/excel";
 import { formatDate } from "@/lib/format";
 import { importArticles, parseArticleFile } from "@/lib/importExcel";
-import { clearExample, loadExample } from "@/lib/seed";
 import { saveSettings } from "@/lib/db";
 import { isDesktop, type BackupInfo } from "@/lib/desktop";
 import { THEMES } from "@/lib/settings";
@@ -107,29 +106,6 @@ export function SettingsView() {
       setMessage(cause instanceof Error ? cause.message : "Fichier CSV ou XML illisible.");
     } finally {
       if (excelRef.current) excelRef.current.value = "";
-    }
-  }
-
-  async function example() {
-    await loadExample();
-    setMessage(rows.length > 0 ? "Le catalogue n'est pas vide, rien n'a ete ajoute." : "Exemple charge.");
-  }
-
-  async function leaveExample() {
-    if (
-      !(await confirmAction({
-        title: "Ouvrir votre vrai registre",
-        text: "Les meubles fictifs et leur journal seront retirés. Vos propres fiches restent.",
-        confirmLabel: "Quitter l'exemple",
-      }))
-    ) {
-      return;
-    }
-    try {
-      await clearExample();
-      setMessage("Exemple retiré. Vous êtes sur votre registre.");
-    } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "Impossible de retirer l'exemple.");
     }
   }
 
@@ -302,27 +278,6 @@ export function SettingsView() {
           <h2>Donnees</h2>
         </div>
         <div className="setting-grid">
-          <article>
-            <h3>Catalogue d'exemple</h3>
-            {settings?.exampleLoaded === 1 ? (
-              <>
-                <p>
-                  Vous visitez des meubles fictifs. Quitter l'exemple retire ce catalogue et son journal,
-                  et ouvre votre vrai registre.
-                </p>
-                <Button variant="secondary" onClick={() => void leaveExample()}>
-                  Ouvrir mon vrai registre
-                </Button>
-              </>
-            ) : (
-              <>
-                <p>Charge quelques meubles fictifs pour visiter l'outil. Ne s'applique que si le registre est vide.</p>
-                <Button variant="secondary" onClick={() => void example()}>
-                  Charger l'exemple
-                </Button>
-              </>
-            )}
-          </article>
           <article>
             <h3>Tout effacer</h3>
             <p>Remet Stockat à zéro sur cet ordinateur. Irréversible sans sauvegarde.</p>

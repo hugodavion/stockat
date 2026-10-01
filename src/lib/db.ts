@@ -116,19 +116,43 @@ export async function ensureSettings(): Promise<Settings> {
     await db.settings.put(SETTINGS_DEFAULTS);
     return SETTINGS_DEFAULTS;
   }
-  if (
+  const next = withSettings({}, current);
+  const needsNormalize =
     current.vatRate == null ||
     current.pricesAreTtc == null ||
     current.theme == null ||
     current.address == null ||
     current.phone == null ||
-    current.siret == null
-  ) {
-    const next = withSettings({}, current);
-    await db.settings.put(next);
-    return next;
+    current.siret == null;
+  if (needsNormalize) await db.settings.put(next);
+  if (next.exampleLoaded === 1) {
+    await stripLegacyExampleCatalog();
+    bumpInventory();
+    const cleaned = await db.settings.get("main");
+    return cleaned ? withSettings({}, cleaned) : SETTINGS_DEFAULTS;
   }
-  return withSettings({}, current);
+  return next;
+}
+
+function isLegacyExampleId(id: string): boolean {
+  return id.startsWith("ex-");
+}
+
+async function stripLegacyExampleCatalog() {
+  await db.transaction("rw", db.products, db.movements, db.settings, db.parties, async () => {
+    const settings = await db.settings.get("main");
+    if (!settings || settings.exampleLoaded !== 1) return;
+    const products = await db.products.toArray();
+    const exampleIds = new Set(products.filter((item) => isLegacyExampleId(item.id)).map((item) => item.id));
+    if (exampleIds.size) await db.products.bulkDelete([...exampleIds]);
+    const movements = await db.movements.toArray();
+    const exampleMoves = movements.filter((item) => exampleIds.has(item.productId)).map((item) => item.id);
+    if (exampleMoves.length) await db.movements.bulkDelete(exampleMoves);
+    const parties = await db.parties.toArray();
+    const exampleParties = parties.filter((item) => isLegacyExampleId(item.id)).map((item) => item.id);
+    if (exampleParties.length) await db.parties.bulkDelete(exampleParties);
+    await db.settings.put(withSettings({ exampleLoaded: 0 }, settings));
+  });
 }
 
 export async function saveSettings(partial: Partial<Settings>) {

@@ -14,7 +14,8 @@
 
 - Installer le nouvel exécutable par-dessus la version précédente.
 - Vérifier que le registre existant est conservé (profil `%AppData%\Le Comptoir`, base IndexedDB `comptoir-atelier`).
-- Tester hors connexion : lancement, article, entrée, vente, bon et annulation.
+- Vérifier que le premier lancement demande uniquement le nom de la boutique, sans catalogue d'exemple.
+- Tester hors connexion : lancement, article avec référence saisie, entrée, vente, bon et annulation.
 - Vérifier qu'un nouveau bon porte un numéro `INV-`, et qu'un ancien numéro `LC-` n'est pas modifié.
 - Restaurer une sauvegarde v2 puis une sauvegarde v3.
 - Vérifier la sauvegarde dans `Documents\Stockat\sauvegardes`.

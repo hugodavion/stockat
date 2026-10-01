@@ -9,6 +9,8 @@
 - Articles archivés conservés dans les chiffres et restaurables.
 - Sauvegardes v3 validées, atomiques et compatibles avec les anciennes versions.
 - Sauvegarde de sécurité avant restauration ou remise à zéro.
+- Référence d'article saisie à la main, plus de code attribué automatiquement.
+- Catalogue d'exemple retiré. Premier lancement : nom de la boutique, puis registre vide.
 - Sécurisation de l'application Electron et amélioration de l'accessibilité.
 - Ajout des tests automatisés et de la chaîne de contrôle avant livraison.
 - Licence MIT et contrôles GitHub Actions sur clone neuf.
