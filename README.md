@@ -48,6 +48,8 @@ Les fichiers sortent dans `dist-exe` :
 - `Stockat-1.0.0-Setup-x64.exe` : installation Windows x64
 - `Stockat-1.0.0-Portable-x64.exe` : exécutable sans installation
 
+Sur GitHub, le job « Installateur Windows » joint ces deux fichiers au run (Artifacts).
+
 Une mise à jour n'écrase pas le registre. La version portable conserve elle aussi les données dans le profil Windows. Copier l'exécutable sur une clé USB ne déplace pas les données : utilisez la copie externe des réglages.
 
 La procédure complète est dans `RELEASE.md`.
