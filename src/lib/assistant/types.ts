@@ -29,6 +29,7 @@ export type PendingWrite =
       kind: "createProduct";
       name: string;
       reference: string;
+      referenceOrigin: ValueOrigin;
       purchasePrice: number;
       salePrice: number;
       initialStock: number;
@@ -93,6 +94,7 @@ export type AssistantDraft = {
   purchasePrice: number | null;
   salePrice: number | null;
   category: string;
+  reference: string;
 };
 
 export type AssistantSession = {
