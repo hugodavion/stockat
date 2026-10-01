@@ -13,11 +13,12 @@ import {
   extractPhone,
   extractQty,
   extractStatus,
+  extractReference,
   guessCategory,
   looksLikeCancel,
   looksLikeConfirm,
   looksLikeCorrection,
-  nextReference,
+  normalizeReference,
   partyKindFromText,
   stripIntent,
   tidyProductName,
@@ -194,11 +195,14 @@ function withPending(
     lastParty: remembered.name || session.lastParty,
     lastPartyKind: remembered.kind || session.lastPartyKind,
   };
+  const confirmable =
+    pending.kind !== "createProduct" ||
+    (Boolean(normalizeReference(pending.reference)) && !referenceTaken(pending.reference, rows));
   return {
     text: describePending(pending, rows, parties, settings),
     pending,
     session: next,
-    confirmable: true,
+    confirmable,
   };
 }
 
@@ -268,6 +272,12 @@ function amendPending(text: string, pending: PendingWrite): PendingWrite | null 
       changed = true;
     }
   } else if (next.kind === "createProduct") {
+    const reference = extractReference(text);
+    if (reference) {
+      next.reference = reference;
+      next.referenceOrigin = "phrase";
+      changed = true;
+    }
     if (prices.purchase != null) {
       next.purchasePrice = prices.purchase;
       next.purchaseOrigin = "phrase";
@@ -493,9 +503,36 @@ function cancelled(session: AssistantSession): AssistantReply {
   };
 }
 
+function referenceTaken(reference: string, rows: ProductRow[]): boolean {
+  const key = normalizeReference(reference).toLocaleLowerCase("fr");
+  if (!key) return false;
+  return rows.some((row) => normalizeReference(row.reference).toLocaleLowerCase("fr") === key);
+}
+
 async function confirmed(session: AssistantSession, rows: ProductRow[]): Promise<AssistantReply> {
   if (!session.pending) {
     return { text: HELP, pending: null, session, confirmable: false };
+  }
+  if (session.pending.kind === "createProduct") {
+    const reference = normalizeReference(session.pending.reference);
+    if (!reference) {
+      return {
+        text: "Il manque la référence. Saisissez-la sur la fiche, ou dites par exemple : référence TBL-012. Rien n'est écrit.",
+        pending: session.pending,
+        session,
+        confirmable: false,
+        suggestions: ["référence TBL-012", "non"],
+      };
+    }
+    if (referenceTaken(reference, rows)) {
+      return {
+        text: `La référence ${reference} est déjà utilisée. Choisissez-en une autre. Rien n'est écrit.`,
+        pending: session.pending,
+        session,
+        confirmable: false,
+        suggestions: ["référence TBL-012", "non"],
+      };
+    }
   }
   const done = await apply(session.pending, rows);
   const pending = session.pending;
@@ -532,10 +569,16 @@ function applyActionToPending(action: AssistantAction, pending: PendingWrite): P
   return fake ? amendPending(fake, pending) : null;
 }
 
+function joinFr(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} et ${items[items.length - 1]}`;
+}
+
 function askDraft(draft: AssistantDraft, session: AssistantSession): AssistantReply {
   const missing: string[] = [];
   if (draft.purchasePrice == null) missing.push("le prix d'achat");
   if (draft.salePrice == null) missing.push("le prix de vente");
+  if (!draft.reference.trim()) missing.push("la référence");
   const writes = [
     `une fiche article « ${draft.name} »`,
     draft.movement === "purchase" ? `une entrée au journal (achat, quantité ${draft.quantity})` : "",
@@ -548,10 +591,18 @@ function askDraft(draft: AssistantDraft, session: AssistantSession): AssistantRe
   const known = [
     draft.purchasePrice != null ? `Prix d'achat déjà lu : ${money(draft.purchasePrice)}.` : "",
     draft.salePrice != null ? `Prix de vente déjà lu : ${money(draft.salePrice)}.` : "",
+    draft.reference.trim() ? `Référence déjà lue : ${normalizeReference(draft.reference)}.` : "",
   ].filter(Boolean);
-  const intro = draft.movement
-    ? `Je ne trouve pas « ${draft.name} » dans le catalogue. Rien n'est encore écrit.`
-    : `Pour créer « ${draft.name} », il manque encore des montants. Rien n'est encore écrit.`;
+  const pricesReady = draft.purchasePrice != null && draft.salePrice != null;
+  const intro =
+    pricesReady && !draft.reference.trim()
+      ? `Pour créer « ${draft.name} », il manque la référence. Vous la saisissez vous-même. Rien n'est encore écrit.`
+      : draft.movement
+        ? `Je ne trouve pas « ${draft.name} » dans le catalogue. Rien n'est encore écrit.`
+        : `Pour créer « ${draft.name} », il manque encore des informations. Rien n'est encore écrit.`;
+  const examples: string[] = [];
+  if (!pricesReady) examples.push("achat 80 vente 220");
+  if (!draft.reference.trim()) examples.push("référence TBL-012");
   const text = [
     intro,
     "",
@@ -560,11 +611,14 @@ function askDraft(draft: AssistantDraft, session: AssistantSession): AssistantRe
     "",
     ...known,
     missing.length
-      ? `Il me manque ${missing.join(" et ")}. Complétez la fiche à côté, ou dites par exemple : achat 80 vente 220.`
+      ? `Il me manque ${joinFr(missing)}. Complétez la fiche à côté, ou dites par exemple : ${examples.join(", ")}.`
       : "",
   ]
     .filter((item) => item !== "")
     .join("\n");
+  const suggestions = [...examples];
+  if (!pricesReady) suggestions.push("purchase 80 sale 220");
+  suggestions.push("non");
   return {
     text,
     pending: null,
@@ -579,23 +633,21 @@ function askDraft(draft: AssistantDraft, session: AssistantSession): AssistantRe
           : session.lastPartyKind,
     },
     confirmable: false,
-    suggestions: ["achat 80 vente 220", "purchase 80 sale 220", "non"],
+    suggestions,
   };
 }
 
 type CreateProductWrite = Extract<PendingWrite, { kind: "createProduct" }>;
 
-function pendingFromDraft(draft: AssistantDraft, rows: ProductRow[], origin: ValueOrigin = "phrase"): CreateProductWrite {
+function pendingFromDraft(draft: AssistantDraft, origin: ValueOrigin = "phrase"): CreateProductWrite {
   const name = tidyProductName(draft.name);
   const category = draft.category || guessCategory(name);
   const quantity = draft.quantity > 0 ? draft.quantity : 1;
   return {
     kind: "createProduct",
     name,
-    reference: nextReference(
-      category,
-      rows.map((row) => row.reference),
-    ),
+    reference: normalizeReference(draft.reference),
+    referenceOrigin: origin,
     purchasePrice: draft.purchasePrice ?? 0,
     salePrice: draft.salePrice ?? 0,
     initialStock: draft.movement === "purchase" ? 0 : quantity,
@@ -613,6 +665,7 @@ function pendingFromDraft(draft: AssistantDraft, rows: ProductRow[], origin: Val
 }
 
 function looksLikeDraftFill(text: string): boolean {
+  if (extractReference(text)) return true;
   if (looksLikeCorrection(text)) return true;
   if (/^\d/.test(text.trim())) return true;
   const leftover = stripIntent(text);
@@ -626,8 +679,13 @@ function fillDraftFromText(text: string, draft: AssistantDraft): { draft: Assist
   const amounts = extractAmounts(text);
   const party = extractPartyName(text);
   const qtyRaw = extractQty(text);
+  const reference = extractReference(text);
   const next = { ...draft };
   let changed = false;
+  if (reference) {
+    next.reference = reference;
+    changed = true;
+  }
   if (prices.purchase != null) {
     next.purchasePrice = prices.purchase;
     changed = true;
@@ -665,9 +723,18 @@ function replyFromDraft(
   session: AssistantSession,
   snapshot: AssistantSnapshot,
 ): AssistantReply {
-  if (draft.purchasePrice != null && draft.salePrice != null) {
+  const reference = normalizeReference(draft.reference);
+  if (draft.purchasePrice != null && draft.salePrice != null && reference) {
+    if (referenceTaken(reference, snapshot.rows)) {
+      const blocked = askDraft({ ...draft, reference }, session);
+      return {
+        ...blocked,
+        text: `La référence ${reference} est déjà utilisée. Choisissez-en une autre. Rien n'est écrit.`,
+        suggestions: ["référence TBL-012", "non"],
+      };
+    }
     return withPending(
-      pendingFromDraft(draft, snapshot.rows),
+      pendingFromDraft({ ...draft, reference }),
       session,
       snapshot.rows,
       snapshot.parties,
@@ -699,6 +766,7 @@ export type CreateSheetPatch = Partial<{
   party: string;
   partyKind: PartyKind | "";
   movement: "" | "purchase" | "sale";
+  reference: string;
 }>;
 
 export type CreateSheetResult = {
@@ -734,7 +802,7 @@ export function getCreateSheet(session: AssistantSession): CreateSheetValues | n
     party: draft.party,
     partyKind: draft.partyKind,
     movement: draft.movement,
-    reference: "",
+    reference: draft.reference,
     confirmable: false,
   };
 }
@@ -764,6 +832,7 @@ function draftFromSheet(sheet: CreateSheetValues, patch: CreateSheetPatch): Assi
     purchasePrice: patch.purchasePrice !== undefined ? patch.purchasePrice : sheet.purchasePrice,
     salePrice: patch.salePrice !== undefined ? patch.salePrice : sheet.salePrice,
     category,
+    reference: normalizeReference(patch.reference !== undefined ? patch.reference : sheet.reference),
   };
 }
 
@@ -780,17 +849,30 @@ export function patchCreateSheet(
   if (!sheet) return { session, reply: null, replacePending: false };
 
   const draft = draftFromSheet(sheet, patch);
-  const ready = draft.purchasePrice != null && draft.salePrice != null;
+  const reference = normalizeReference(draft.reference);
   const wasPending = session.pending?.kind === "createProduct";
 
+  if (draft.purchasePrice != null && draft.salePrice != null && reference && referenceTaken(reference, snapshot.rows)) {
+    const blocked = askDraft(draft, session);
+    return {
+      session: blocked.session,
+      reply: {
+        ...blocked,
+        text: `La référence ${reference} est déjà utilisée. Choisissez-en une autre. Rien n'est écrit.`,
+        suggestions: ["référence TBL-012", "non"],
+      },
+      replacePending: false,
+    };
+  }
+
+  const ready = draft.purchasePrice != null && draft.salePrice != null && Boolean(reference);
+
   if (ready) {
-    const pending = pendingFromDraft(draft, snapshot.rows, "fiche");
+    const pending = pendingFromDraft(draft, "fiche");
     const current = session.pending;
     if (isCreateProduct(current)) {
       pending.date = current.date;
-      if (pending.category === current.category) {
-        pending.reference = current.reference;
-      }
+      if (patch.reference === undefined) pending.referenceOrigin = current.referenceOrigin;
       if (patch.purchasePrice === undefined) pending.purchaseOrigin = current.purchaseOrigin;
       if (patch.salePrice === undefined) pending.saleOrigin = current.saleOrigin;
       if (patch.category === undefined && patch.name === undefined) {
@@ -841,6 +923,7 @@ function proposeUnknownArticle(
     purchasePrice: purchaseRaw != null && purchaseRaw > 0 ? purchaseRaw : null,
     salePrice: saleRaw != null && saleRaw > 0 ? saleRaw : null,
     category: guessCategory(name),
+    reference: "",
   };
   return replyFromDraft(draft, session, snapshot);
 }
@@ -922,6 +1005,7 @@ function proposeCreateIfNamed(
       purchasePrice: action.purchasePrice ?? (action.unitPrice && action.unitPrice > 0 ? action.unitPrice : null),
       salePrice: action.salePrice,
       category: guessCategory(name),
+      reference: "",
     },
     session,
     snapshot,
@@ -1051,49 +1135,20 @@ function realizeAction(
     }
     const purchase = action.purchasePrice ?? action.unitPrice;
     const sale = action.salePrice ?? action.unitPrice;
-    if (purchase == null || sale == null) {
-      return replyFromDraft(
-        {
-          name: tidyProductName(name),
-          quantity: action.quantity && action.quantity > 0 ? action.quantity : 1,
-          party: action.party || "",
-          partyKind: action.partyKind || "",
-          movement: "",
-          purchasePrice: purchase ?? null,
-          salePrice: sale ?? null,
-          category: guessCategory(tidyProductName(name)),
-        },
-        session,
-        snapshot,
-      );
-    }
-    const category = guessCategory(name);
-    return withPending(
+    return replyFromDraft(
       {
-        kind: "createProduct",
-        name,
-        reference: nextReference(
-          category,
-          rows.map((row) => row.reference),
-        ),
-        purchasePrice: purchase,
-        salePrice: sale,
-        initialStock: action.quantity ?? 1,
-        category,
-        categoryOrigin: category === "Autre" ? "defaut" : "devine",
-        purchaseOrigin: action.purchasePrice != null ? "phrase" : "defaut",
-        saleOrigin: action.salePrice != null ? "phrase" : "defaut",
-        stockOrigin: action.quantity == null ? "defaut" : "phrase",
-        movement: "",
-        quantity: action.quantity ?? 1,
+        name: tidyProductName(name),
+        quantity: action.quantity && action.quantity > 0 ? action.quantity : 1,
         party: action.party || "",
         partyKind: action.partyKind || "",
-        date: nowIso(),
+        movement: "",
+        purchasePrice: purchase ?? null,
+        salePrice: sale ?? null,
+        category: guessCategory(tidyProductName(name)),
+        reference: "",
       },
       session,
-      rows,
-      parties,
-      settings,
+      snapshot,
     );
   }
 
@@ -1397,6 +1452,16 @@ export async function handleAssistantTurn(
     }
     const amended = applyActionToPending(action, session.pending) ?? amendPending(text, session.pending);
     if (amended) {
+      if (amended.kind === "createProduct" && referenceTaken(amended.reference, rows)) {
+        const reference = normalizeReference(amended.reference);
+        return {
+          text: `La référence ${reference} est déjà utilisée. Choisissez-en une autre. Rien n'est écrit.`,
+          pending: amended,
+          session: { ...session, pending: amended },
+          confirmable: false,
+          suggestions: ["référence TBL-012", "non"],
+        };
+      }
       return withPending(amended, session, rows, parties, settings);
     }
     return waiting(session, rows, parties, settings);

@@ -8,7 +8,7 @@ import { confirmAction } from "@/components/ConfirmHost";
 import { bumpInventory, db } from "@/lib/db";
 import { compressImage } from "@/lib/image";
 import { formatDate, money, newId, nowIso, parseAmount, parseQty, qty } from "@/lib/format";
-import { nextReference } from "@/lib/assistant/parse";
+import { normalizeReference } from "@/lib/assistant/parse";
 import { useInventory } from "@/hooks/useInventory";
 import { buildRows, movementsOf } from "@/lib/stock";
 import { nextStatus, STATUS_LABEL, STATUSES } from "@/lib/status";
@@ -104,18 +104,16 @@ function ProductFormInner({
       setError("Le nom est obligatoire.");
       return;
     }
-    const reference =
-      form.reference.trim().toUpperCase() ||
-      existing?.reference ||
-      nextReference(
-        form.category,
-        products.map((item) => item.reference),
-      );
+    const reference = normalizeReference(form.reference);
+    if (!reference) {
+      setError("La référence est obligatoire.");
+      return;
+    }
     const duplicate = products.some(
-      (item) => item.reference.trim().toLocaleUpperCase("fr") === reference.trim().toLocaleUpperCase("fr") && item.id !== existing?.id,
+      (item) => normalizeReference(item.reference) === reference && item.id !== existing?.id,
     );
     if (duplicate) {
-      setError("Cette reference existe deja.");
+      setError("Cette référence existe déjà.");
       return;
     }
     const purchasePrice = parseAmount(form.purchasePrice);
@@ -219,11 +217,17 @@ function ProductFormInner({
 
         <div className="form-fields">
           <div className="two-col">
-            <Field label="Reference" hint="Laissez vide : un code est cree tout seul (TBL-001, CHS-002...).">
+            <Field label="Référence" hint="Vous la saisissez. Deux articles ne peuvent pas partager la même.">
               <input
                 value={form.reference}
-                onChange={(e) => setForm({ ...form, reference: e.target.value })}
-                placeholder="Automatique"
+                onChange={(e) => {
+                  e.currentTarget.setCustomValidity("");
+                  setForm({ ...form, reference: e.target.value });
+                }}
+                onInvalid={(e) => e.currentTarget.setCustomValidity("La référence est obligatoire.")}
+                placeholder="ex. TBL-012"
+                required
+                autoComplete="off"
               />
             </Field>
             <Field label="Categorie">
