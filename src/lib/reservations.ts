@@ -17,7 +17,7 @@ export async function saveReservation(input: {
   if (!Number.isSafeInteger(input.quantity) || input.quantity <= 0) throw new Error("Quantité invalide.");
   const expires = new Date(input.expiresAt);
   if (Number.isNaN(expires.getTime()) || expires <= new Date()) throw new Error("Choisissez une échéance future.");
-  let id = input.id ?? newId();
+  const id = input.id ?? newId();
   await db.transaction("rw", db.products, db.movements, db.parties, db.reservations, async () => {
     const [product, party] = await Promise.all([
       db.products.get(input.productId),
