@@ -38,9 +38,16 @@ export function DesktopBackup({ settings, ready }: { settings?: Settings; ready:
       return currentSave;
     }
 
-    const onBeforeClose = () => {
+    const onBeforeClose = async () => {
       window.clearTimeout(timer);
-      void persist();
+      try {
+        if (currentSave) await currentSave;
+        const data = await exportBackup();
+        await window.stockat?.saveBackup(JSON.stringify(data));
+      } catch (saveError) {
+        const message = saveError instanceof Error ? saveError.message : "Erreur inconnue";
+        await window.stockat?.reportCloseBackupFailure(message);
+      }
     };
 
     const onChange = () => {

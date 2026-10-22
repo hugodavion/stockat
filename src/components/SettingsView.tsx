@@ -14,7 +14,10 @@ import { THEMES } from "@/lib/settings";
 import type { Settings, ThemeId } from "@/lib/types";
 
 export function SettingsView() {
-  const { settings, products, rows, movements, stats } = useInventory();
+  const {
+    settings, products, rows, movements, stats, parties, sales, reservations,
+    restorationCosts, inventorySessions, inventoryCounts,
+  } = useInventory();
   const [message, setMessage] = useState("");
   const jsonRef = useRef<HTMLInputElement>(null);
   const excelRef = useRef<HTMLInputElement>(null);
@@ -27,7 +30,14 @@ export function SettingsView() {
   }, []);
 
   async function excel() {
-    const xml = buildWorkbookXml(rows, movements, stats, settings);
+    const xml = buildWorkbookXml(rows, movements, stats, settings, {
+      parties,
+      sales,
+      reservations,
+      restorationCosts,
+      inventorySessions,
+      inventoryCounts,
+    });
     const stamp = formatDate(new Date().toISOString()).replaceAll("/", "-");
     await saveExcelFile(xml, `stockat-${stamp}.xls`);
     setMessage("Classeur enregistre.");
@@ -77,6 +87,26 @@ export function SettingsView() {
       setMessage(cause instanceof Error ? cause.message : "Impossible de restaurer ce fichier.");
     } finally {
       if (jsonRef.current) jsonRef.current.value = "";
+    }
+  }
+
+  async function restoreLatest() {
+    if (!window.stockat?.readLatestBackup) return;
+    try {
+      const raw = await window.stockat.readLatestBackup();
+      const data: unknown = JSON.parse(raw);
+      const accepted = await confirmAction({
+        title: "Restaurer la dernière sauvegarde automatique",
+        text: `Stockat va d’abord conserver une copie du registre actuel, puis restaurer ${backupInfo?.lastAt ? `la sauvegarde du ${formatDate(backupInfo.lastAt)}` : "la dernière copie disponible"}.`,
+        confirmLabel: "Restaurer",
+        danger: true,
+      });
+      if (!accepted) return;
+      await safetyBackup();
+      await importBackup(data);
+      setMessage("Dernière sauvegarde restaurée. L’ancien registre a été conservé.");
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Aucune sauvegarde automatique valide n’a été trouvée.");
     }
   }
 
@@ -194,7 +224,7 @@ export function SettingsView() {
           <article>
             <h3>Classeur Excel</h3>
             <p>
-              Trois onglets : articles, journal, tableau de bord. Pour importer, utilisez le classeur
+              Articles, journal, ventes, réservations, restauration et tableau de bord. Pour importer, utilisez le classeur
               exporté par Stockat, un CSV, ou un fichier Excel enregistré en CSV / XML Spreadsheet 2003.
             </p>
             <div className="page-actions">
@@ -259,6 +289,11 @@ export function SettingsView() {
                 <Button variant="ghost" onClick={() => void window.stockat?.openBackupFolder()}>
                   Ouvrir le dossier
                 </Button>
+                {backupInfo?.lastPath ? (
+                  <Button variant="ghost" onClick={() => void restoreLatest()}>
+                    Restaurer la dernière copie
+                  </Button>
+                ) : null}
               </div>
             </article>
           ) : (

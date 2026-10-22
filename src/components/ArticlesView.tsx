@@ -14,7 +14,7 @@ import type { ProductRow, ProductStatus } from "@/lib/types";
 export function ArticlesView() {
   const params = useSearchParams();
   const { products, movements, rows, stats, ready } = useInventory();
-  const { openProduct, openMovement } = useInventoryContext();
+  const { openProduct, openMovement, openReservation, openInventory, openLabel } = useInventoryContext();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("tous");
   const [status, setStatus] = useState<"tous" | ProductStatus>(() => {
@@ -64,6 +64,7 @@ export function ArticlesView() {
           </p>
         </div>
         <div className="page-actions">
+          <Button variant="secondary" onClick={openInventory}>Inventaire guidé</Button>
           <Button variant="entry" onClick={() => openMovement({ type: "entree", reason: "achat" })}>
             Achat
           </Button>
@@ -183,6 +184,8 @@ export function ArticlesView() {
               onOpen={() => openProduct(item.id)}
               onSell={() => openMovement({ type: "sortie", productId: item.id, reason: "vente" })}
               onBuy={() => openMovement({ type: "entree", productId: item.id, reason: "achat" })}
+              onReserve={() => openReservation(item.id)}
+              onLabel={() => openLabel(item.id)}
             />
           ))}
         </div>
@@ -196,11 +199,15 @@ function ArticleCard({
   onOpen,
   onSell,
   onBuy,
+  onReserve,
+  onLabel,
 }: {
   item: ProductRow;
   onOpen: () => void;
   onSell: () => void;
   onBuy: () => void;
+  onReserve: () => void;
+  onLabel: () => void;
 }) {
   return (
     <article className={`article-card ${item.isOut ? "is-out" : item.isAlert ? "is-alert" : ""}`}>
@@ -228,8 +235,8 @@ function ArticleCard({
         {item.description ? <p className="article-desc">{item.description}</p> : null}
         <div className="article-facts">
           <div>
-            <span>En stock</span>
-            <strong className={item.isAlert || item.isOut ? "alert-text" : ""}>{qty(item.available)}</strong>
+            <span>Vendable</span>
+            <strong className={item.isAlert || item.isOut ? "alert-text" : ""}>{qty(item.sellable ?? item.available)}</strong>
           </div>
           <div>
             <span>Achat</span>
@@ -241,8 +248,11 @@ function ArticleCard({
           </div>
         </div>
         <div className="article-actions">
-          <Button type="button" variant="exit" disabled={item.available <= 0} onClick={onSell}>
+          <Button type="button" variant="exit" disabled={(item.sellable ?? item.available) <= 0} onClick={onSell}>
             Vendre
+          </Button>
+          <Button type="button" variant="secondary" disabled={(item.sellable ?? item.available) <= 0} onClick={onReserve}>
+            Réserver
           </Button>
           <Button type="button" variant="entry" onClick={onBuy}>
             Achat
@@ -250,6 +260,7 @@ function ArticleCard({
           <Button type="button" variant="secondary" onClick={onOpen}>
             Fiche
           </Button>
+          <button type="button" className="text-btn" onClick={onLabel}>Étiquette</button>
         </div>
       </div>
     </article>
