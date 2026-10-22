@@ -11,6 +11,11 @@ import { MovementForm } from "@/components/MovementForm";
 import { Onboarding } from "@/components/Onboarding";
 import { ProductForm } from "@/components/ProductForm";
 import { ReceiptPrint } from "@/components/ReceiptPrint";
+import { ReservationForm } from "@/components/ReservationForm";
+import { RestorationForm } from "@/components/RestorationForm";
+import { SaleForm } from "@/components/SaleForm";
+import { InventorySessionForm } from "@/components/InventorySessionForm";
+import { ProductLabel } from "@/components/ProductLabel";
 import { AssistantPanel } from "@/components/AssistantPanel";
 import { Button } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
@@ -18,6 +23,7 @@ import { useInventory } from "@/hooks/useInventory";
 const LINKS = [
   { href: "/", label: "Tableau de bord" },
   { href: "/articles", label: "Articles" },
+  { href: "/reservations", label: "Réservations" },
   { href: "/mouvements", label: "Journal" },
   { href: "/clients", label: "Clients et fournisseurs" },
   { href: "/ca", label: "Chiffre d'affaires" },
@@ -101,8 +107,13 @@ function ShellInner({ children }: { children: ReactNode }) {
       </main>
       <ProductForm />
       <MovementForm />
+      <SaleForm />
+      <ReservationForm />
+      <RestorationForm />
+      <InventorySessionForm />
       <AdjustForm />
       <ReceiptPrint />
+      <ProductLabel />
       <AssistantPanel />
     </div>
   );

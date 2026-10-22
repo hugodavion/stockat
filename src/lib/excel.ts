@@ -1,7 +1,18 @@
 import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { STATUS_LABEL } from "@/lib/status";
 import { formatDate } from "@/lib/format";
-import type { InventoryStats, Movement, ProductRow, Settings } from "@/lib/types";
+import type {
+  InventoryCount,
+  InventorySession,
+  InventoryStats,
+  Movement,
+  Party,
+  ProductRow,
+  Reservation,
+  RestorationCost,
+  Sale,
+  Settings,
+} from "@/lib/types";
 
 function xmlEscape(value: string): string {
   return value
@@ -32,6 +43,14 @@ export function buildWorkbookXml(
   movements: Movement[],
   stats: InventoryStats,
   settings: Settings | undefined,
+  extra: {
+    parties?: Party[];
+    sales?: Sale[];
+    reservations?: Reservation[];
+    restorationCosts?: RestorationCost[];
+    inventorySessions?: InventorySession[];
+    inventoryCounts?: InventoryCount[];
+  } = {},
 ): string {
   const byId = new Map(rows.map((item) => [item.id, item]));
 
@@ -50,6 +69,17 @@ export function buildWorkbookXml(
       cell("Prix de vente"),
       cell("Valeur du stock"),
       cell("Alerte"),
+      cell("Réservé"),
+      cell("Vendable"),
+      cell("Coûts restauration"),
+      cell("Dimensions"),
+      cell("Matière"),
+      cell("Époque"),
+      cell("Style"),
+      cell("État"),
+      cell("Emplacement"),
+      cell("Provenance"),
+      cell("Facture fournisseur"),
     ]),
     ...rows.map((item) =>
       row([
@@ -66,6 +96,23 @@ export function buildWorkbookXml(
         cell(item.salePrice, "Number"),
         cell(Math.max(item.stockValue, 0), "Number"),
         cell(item.isAlert ? "Oui" : "Non"),
+        cell(item.reservedQuantity ?? 0, "Number"),
+        cell(item.sellable ?? item.available, "Number"),
+        cell(item.restorationCost ?? 0, "Number"),
+        cell([
+          item.widthCm && `L ${item.widthCm}`,
+          item.heightCm && `H ${item.heightCm}`,
+          item.depthCm && `P ${item.depthCm}`,
+          item.lengthCm && `Long. ${item.lengthCm}`,
+          item.diameterCm && `Ø ${item.diameterCm}`,
+        ].filter(Boolean).join(" · ")),
+        cell(item.material ?? ""),
+        cell(item.era ?? ""),
+        cell(item.style ?? ""),
+        cell(item.condition ?? ""),
+        cell(item.storageLocation ?? ""),
+        cell(item.provenance ?? ""),
+        cell(item.supplierInvoiceNumber ?? ""),
       ]),
     ),
   ];
@@ -82,6 +129,10 @@ export function buildWorkbookXml(
       cell("Montant"),
       cell("Client / Fournisseur"),
       cell("Note"),
+      cell("Annulé"),
+      cell("Date annulation"),
+      cell("N° bon"),
+      cell("Paiement"),
     ]),
     ...[...movements]
       .sort((a, b) => b.date.localeCompare(a.date))
@@ -98,6 +149,10 @@ export function buildWorkbookXml(
           cell(move.quantity * move.unitPrice, "Number"),
           cell(move.party),
           cell(move.note),
+          cell(move.voidedAt ? "Oui" : "Non"),
+          cell(move.voidedAt ? formatDate(move.voidedAt) : ""),
+          cell(move.receiptNumber ?? ""),
+          cell(extra.sales?.find((sale) => sale.id === move.saleId)?.paymentMethod ?? ""),
         ]);
       }),
   ];
@@ -141,12 +196,50 @@ export function buildWorkbookXml(
       ),
   ];
 
+  const sales = [
+    row([cell("N° bon"), cell("Date"), cell("Client"), cell("Paiement"), cell("Référence paiement"), cell("Livraison"), cell("Frais livraison"), cell("Montant articles"), cell("Annulé")]),
+    ...(extra.sales ?? []).map((sale) => {
+      const amount = movements
+        .filter((move) => move.saleId === sale.id && !move.voidedAt)
+        .reduce((sum, move) => sum + move.unitPrice * move.quantity, 0);
+      return row([
+        cell(sale.receiptNumber), cell(formatDate(sale.date)), cell(sale.customerName),
+        cell(sale.paymentMethod), cell(sale.paymentReference), cell(sale.deliveryStatus),
+        cell(sale.deliveryFeeCents / 100, "Number"), cell(amount, "Number"),
+        cell(sale.status === "voided" ? "Oui" : "Non"),
+      ]);
+    }),
+  ];
+
+  const reservations = [
+    row([cell("Article"), cell("Client"), cell("Quantité"), cell("Créée le"), cell("Échéance"), cell("Acompte"), cell("Paiement"), cell("État")]),
+    ...(extra.reservations ?? []).map((reservation) => row([
+      cell(byId.get(reservation.productId)?.reference ?? reservation.productId),
+      cell(extra.parties?.find((party) => party.id === reservation.partyId)?.name ?? reservation.partyId),
+      cell(reservation.quantity, "Number"), cell(formatDate(reservation.createdAt)),
+      cell(formatDate(reservation.expiresAt)), cell(reservation.depositCents / 100, "Number"),
+      cell(reservation.depositPaymentMethod), cell(reservation.status),
+    ])),
+  ];
+
+  const restoration = [
+    row([cell("Article"), cell("Date"), cell("Nature"), cell("Description"), cell("Montant"), cell("Annulé")]),
+    ...(extra.restorationCosts ?? []).map((cost) => row([
+      cell(byId.get(cost.productId)?.reference ?? cost.productId), cell(formatDate(cost.date)),
+      cell(cost.kind), cell(cost.description), cell(cost.amountCents / 100, "Number"),
+      cell(cost.voidedAt ? "Oui" : "Non"),
+    ])),
+  ];
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <?mso-application progid="Excel.Sheet"?>
 <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
 ${sheet("Articles", articles)}
 ${sheet("Mouvements", journal)}
+${sheet("Ventes", sales)}
+${sheet("Réservations", reservations)}
+${sheet("Restauration", restoration)}
 ${sheet("Tableau de bord", dashboard)}
 </Workbook>`;
 }

@@ -8,6 +8,7 @@ import { useInventory } from "@/hooks/useInventory";
 import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { formatDate, money, qty } from "@/lib/format";
 import { voidMovement } from "@/lib/movements";
+import { voidSale } from "@/lib/sales";
 import type { MovementType } from "@/lib/types";
 
 export function MouvementsView() {
@@ -32,6 +33,7 @@ export function MouvementsView() {
   }, [movements, kind, search, byId]);
 
   async function cancel(id: string) {
+    const movement = movements.find((item) => item.id === id);
     if (
       !(await confirmAction({
         title: "Annuler ce mouvement",
@@ -43,7 +45,8 @@ export function MouvementsView() {
       return;
     }
     try {
-      await voidMovement(id);
+      if (movement?.saleId) await voidSale(movement.saleId);
+      else await voidMovement(id);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Impossible d’annuler le mouvement.");
     }
@@ -139,11 +142,11 @@ export function MouvementsView() {
                     <td className="num">{money(move.unitPrice * move.quantity)}</td>
                     <td className="num">
                       {!move.voidedAt && move.type === "sortie" && move.reason === "vente" ? (
-                        <button type="button" className="text-btn" onClick={() => openReceipt(move.id)}>
+                        <button type="button" className="text-btn" onClick={() => openReceipt(move.saleId ?? move.id)}>
                           Bon de vente
                         </button>
                       ) : null}
-                      {!move.voidedAt && product?.archived !== 1 ? <button
+                      {!move.voidedAt && !move.saleId && product?.archived !== 1 ? <button
                         type="button"
                         className="text-btn"
                         onClick={() =>
