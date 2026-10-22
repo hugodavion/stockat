@@ -2,16 +2,31 @@ import Dexie, { type Table } from "dexie";
 import { formatReceiptNumber } from "@/lib/receipts";
 import { SETTINGS_DEFAULTS, withSettings } from "@/lib/settings";
 import { stockOf } from "@/lib/stock";
-import type { Movement, Party, Product, Settings } from "@/lib/types";
+import type {
+  InventoryCount,
+  InventorySession,
+  Movement,
+  Party,
+  Product,
+  Reservation,
+  RestorationCost,
+  Sale,
+  Settings,
+} from "@/lib/types";
 
-class InventoryDB extends Dexie {
+export class InventoryDB extends Dexie {
   products!: Table<Product, string>;
   movements!: Table<Movement, string>;
   settings!: Table<Settings, string>;
   parties!: Table<Party, string>;
+  sales!: Table<Sale, string>;
+  reservations!: Table<Reservation, string>;
+  restorationCosts!: Table<RestorationCost, string>;
+  inventorySessions!: Table<InventorySession, string>;
+  inventoryCounts!: Table<InventoryCount, string>;
 
-  constructor() {
-    super("comptoir-atelier");
+  constructor(name = "comptoir-atelier") {
+    super(name);
     this.version(1).stores({
       products: "id, reference, category, archived, name",
       movements: "id, productId, date, type, reason",
@@ -96,6 +111,77 @@ class InventoryDB extends Dexie {
             partyEmail: party?.email ?? "",
             updatedAt: movement.createdAt,
             migrationQuality: "estimated",
+          });
+        }
+      });
+    this.version(4)
+      .stores({
+        products: "id, &referenceNormalized, reference, category, archived, name, status, storageLocation",
+        movements:
+          "id, productId, date, type, reason, partyId, receiptNumber, voidedAt, saleId, inventorySessionId, [partyId+date]",
+        settings: "id",
+        parties: "id, kind, name, [kind+nameNormalized]",
+        sales: "id, receiptNumber, date, partyId, status, paymentMethod, deliveryStatus, [partyId+date]",
+        reservations: "id, productId, partyId, status, expiresAt, [productId+status], [partyId+createdAt]",
+        restorationCosts: "id, productId, date, kind, voidedAt, [productId+date]",
+        inventorySessions: "id, status, startedAt",
+        inventoryCounts: "id, sessionId, productId, movementId, &[sessionId+productId]",
+      })
+      .upgrade(async (tx) => {
+        const products = (await tx.table("products").toArray()) as Product[];
+        const movements = (await tx.table("movements").toArray()) as Movement[];
+        for (const product of products) {
+          await tx.table("products").update(product.id, {
+            widthCm: product.widthCm ?? null,
+            heightCm: product.heightCm ?? null,
+            depthCm: product.depthCm ?? null,
+            lengthCm: product.lengthCm ?? null,
+            diameterCm: product.diameterCm ?? null,
+            material: product.material ?? "",
+            era: product.era ?? "",
+            style: product.style ?? "",
+            condition: product.condition ?? "non_renseigne",
+            storageLocation: product.storageLocation ?? "",
+            provenance: product.provenance ?? "",
+            supplierInvoiceNumber: product.supplierInvoiceNumber ?? "",
+          });
+        }
+        for (const movement of movements.filter(
+          (item) => item.type === "sortie" && item.reason === "vente",
+        )) {
+          const saleId = movement.saleId ?? `legacy-sale:${movement.id}`;
+          const sale: Sale = {
+            id: saleId,
+            receiptNumber: movement.receiptNumber ?? movement.id.slice(0, 12).toUpperCase(),
+            date: movement.date,
+            partyId: movement.partyId,
+            customerName: movement.party ?? "",
+            customerAddress: movement.partyAddress ?? "",
+            customerPhone: movement.partyPhone ?? "",
+            customerEmail: movement.partyEmail ?? "",
+            paymentMethod: "non_renseigne",
+            paymentReference: "",
+            deliveryStatus: "non_requise",
+            deliveryAddress: "",
+            deliveryFeeCents: 0,
+            deliveryNote: "",
+            businessName: movement.businessName ?? "",
+            businessOwnerName: movement.businessOwnerName ?? "",
+            businessAddress: movement.businessAddress ?? "",
+            businessPhone: movement.businessPhone ?? "",
+            businessSiret: movement.businessSiret ?? "",
+            note: "",
+            status: movement.voidedAt ? "voided" : "active",
+            createdAt: movement.createdAt,
+            updatedAt: movement.updatedAt ?? movement.createdAt,
+            voidedAt: movement.voidedAt,
+          };
+          await tx.table("sales").put(sale);
+          const purchaseCost = movement.unitCostCents ?? Math.round((movement.unitCost ?? 0) * 100);
+          await tx.table("movements").update(movement.id, {
+            saleId,
+            purchaseUnitCostCents: purchaseCost,
+            restorationUnitCostCents: 0,
           });
         }
       });

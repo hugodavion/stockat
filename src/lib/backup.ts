@@ -2,15 +2,30 @@ import { bumpInventory, db } from "@/lib/db";
 import { formatReceiptNumber } from "@/lib/receipts";
 import { withSettings } from "@/lib/settings";
 import { asStatus } from "@/lib/status";
-import type { Movement, Party, Product, Settings } from "@/lib/types";
+import type {
+  InventoryCount,
+  InventorySession,
+  Movement,
+  Party,
+  Product,
+  Reservation,
+  RestorationCost,
+  Sale,
+  Settings,
+} from "@/lib/types";
 
 export type BackupFile = {
-  version: 1 | 2 | 3;
+  version: 1 | 2 | 3 | 4;
   exportedAt: string;
   settings: Settings | undefined;
   products: Product[];
   movements: Movement[];
   parties?: Party[];
+  sales?: Sale[];
+  reservations?: Reservation[];
+  restorationCosts?: RestorationCost[];
+  inventorySessions?: InventorySession[];
+  inventoryCounts?: InventoryCount[];
 };
 
 function normalizeProduct(product: Product): Product {
@@ -22,6 +37,18 @@ function normalizeProduct(product: Product): Product {
     status: asStatus(product.status),
     photo: product.photo ?? null,
     archived: product.archived === 1 ? 1 : 0,
+    widthCm: product.widthCm ?? null,
+    heightCm: product.heightCm ?? null,
+    depthCm: product.depthCm ?? null,
+    lengthCm: product.lengthCm ?? null,
+    diameterCm: product.diameterCm ?? null,
+    material: product.material ?? "",
+    era: product.era ?? "",
+    style: product.style ?? "",
+    condition: product.condition ?? "non_renseigne",
+    storageLocation: product.storageLocation ?? "",
+    provenance: product.provenance ?? "",
+    supplierInvoiceNumber: product.supplierInvoiceNumber ?? "",
   };
 }
 
@@ -62,15 +89,23 @@ function normalizeMovement(
 }
 
 export async function exportBackup(): Promise<BackupFile> {
-  return db.transaction("r", db.settings, db.products, db.movements, db.parties, async () => {
+  return db.transaction("r", [
+    db.settings, db.products, db.movements, db.parties, db.sales, db.reservations,
+    db.restorationCosts, db.inventorySessions, db.inventoryCounts,
+  ], async () => {
     const settings = await db.settings.get("main");
     return {
-      version: 3 as const,
+      version: 4 as const,
       exportedAt: new Date().toISOString(),
       settings: settings ?? undefined,
       products: await db.products.toArray(),
       movements: await db.movements.toArray(),
       parties: await db.parties.toArray(),
+      sales: await db.sales.toArray(),
+      reservations: await db.reservations.toArray(),
+      restorationCosts: await db.restorationCosts.toArray(),
+      inventorySessions: await db.inventorySessions.toArray(),
+      inventoryCounts: await db.inventoryCounts.toArray(),
     };
   });
 }
@@ -95,13 +130,18 @@ function validNumber(value: unknown, options: { integer?: boolean; min?: number 
 function assertBackup(data: unknown): asserts data is BackupFile {
   if (
     !isObject(data) ||
-    (data.version !== 1 && data.version !== 2 && data.version !== 3) ||
+    (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4) ||
     !validText(data.exportedAt, 100) ||
     !Array.isArray(data.products) ||
     !Array.isArray(data.movements) ||
     data.products.length > 100_000 ||
     data.movements.length > 1_000_000 ||
-    (data.parties != null && !Array.isArray(data.parties))
+    (data.parties != null && !Array.isArray(data.parties)) ||
+    (data.sales != null && !Array.isArray(data.sales)) ||
+    (data.reservations != null && !Array.isArray(data.reservations)) ||
+    (data.restorationCosts != null && !Array.isArray(data.restorationCosts)) ||
+    (data.inventorySessions != null && !Array.isArray(data.inventorySessions)) ||
+    (data.inventoryCounts != null && !Array.isArray(data.inventoryCounts))
   ) {
     throw new Error("Fichier de sauvegarde invalide");
   }
@@ -173,7 +213,7 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       throw new Error("Un mouvement référence un client ou fournisseur absent.");
     }
     if (
-      data.version === 3 &&
+      data.version >= 3 &&
       (!validNumber(value.unitPriceCents, { integer: true, min: 0 }) ||
         !validNumber(value.unitCostCents, { integer: true, min: 0 }) ||
         !validNumber(value.vatRate, { min: 0 }))
@@ -182,6 +222,73 @@ function assertBackup(data: unknown): asserts data is BackupFile {
     }
     if (movementIds.has(value.id)) throw new Error("La sauvegarde contient des mouvements en double.");
     movementIds.add(value.id);
+  }
+  const sales = Array.isArray(data.sales) ? data.sales : [];
+  const saleIds = new Set<string>();
+  for (const value of sales) {
+    if (
+      !isObject(value) || !validText(value.id, 200) || !validText(value.receiptNumber, 200) ||
+      !validText(value.date, 100) || Number.isNaN(new Date(value.date).getTime()) ||
+      (value.partyId != null && (!validText(value.partyId, 200) || !partyIds.has(value.partyId))) ||
+      (value.status !== "active" && value.status !== "voided")
+    ) {
+      throw new Error("Une vente de la sauvegarde est invalide.");
+    }
+    if (saleIds.has(value.id)) throw new Error("La sauvegarde contient des ventes en double.");
+    saleIds.add(value.id);
+  }
+  if (data.version >= 4) {
+    for (const value of data.movements) {
+      if (isObject(value) && value.saleId != null && (!validText(value.saleId, 200) || !saleIds.has(value.saleId))) {
+        throw new Error("Un mouvement référence une vente absente.");
+      }
+    }
+  }
+  const reservationIds = new Set<string>();
+  for (const value of Array.isArray(data.reservations) ? data.reservations : []) {
+    if (
+      !isObject(value) || !validText(value.id, 200) ||
+      !validText(value.productId, 200) || !productIds.has(value.productId) ||
+      !validText(value.partyId, 200) || !partyIds.has(value.partyId) ||
+      !validNumber(value.quantity, { integer: true, min: 1 }) ||
+      !validNumber(value.depositCents, { integer: true, min: 0 }) ||
+      !["active", "converted", "cancelled", "expired"].includes(String(value.status))
+    ) {
+      throw new Error("Une réservation de la sauvegarde est invalide.");
+    }
+    if (reservationIds.has(value.id)) throw new Error("La sauvegarde contient des réservations en double.");
+    reservationIds.add(value.id);
+  }
+  for (const value of Array.isArray(data.restorationCosts) ? data.restorationCosts : []) {
+    if (
+      !isObject(value) || !validText(value.id, 200) ||
+      !validText(value.productId, 200) || !productIds.has(value.productId) ||
+      !validNumber(value.amountCents, { integer: true, min: 0 })
+    ) {
+      throw new Error("Un coût de restauration de la sauvegarde est invalide.");
+    }
+  }
+  const sessionIds = new Set<string>();
+  for (const value of Array.isArray(data.inventorySessions) ? data.inventorySessions : []) {
+    if (
+      !isObject(value) || !validText(value.id, 200) ||
+      !["draft", "completed", "cancelled"].includes(String(value.status))
+    ) {
+      throw new Error("Une session d’inventaire de la sauvegarde est invalide.");
+    }
+    if (sessionIds.has(value.id)) throw new Error("La sauvegarde contient des inventaires en double.");
+    sessionIds.add(value.id);
+  }
+  for (const value of Array.isArray(data.inventoryCounts) ? data.inventoryCounts : []) {
+    if (
+      !isObject(value) || !validText(value.id, 200) ||
+      !validText(value.sessionId, 200) || !sessionIds.has(value.sessionId) ||
+      !validText(value.productId, 200) || !productIds.has(value.productId) ||
+      !validNumber(value.expectedQuantity, { integer: true, min: 0 }) ||
+      (value.countedQuantity != null && !validNumber(value.countedQuantity, { integer: true, min: 0 }))
+    ) {
+      throw new Error("Un comptage d’inventaire de la sauvegarde est invalide.");
+    }
   }
 }
 
@@ -205,6 +312,45 @@ export async function importBackup(value: unknown) {
       data.version,
     ),
   );
+  const sales = Array.isArray(data.sales) ? data.sales : movements
+    .filter((move) => move.type === "sortie" && move.reason === "vente")
+    .map((move): Sale => ({
+      id: move.saleId ?? `legacy-sale:${move.id}`,
+      receiptNumber: move.receiptNumber ?? move.id.slice(0, 12).toUpperCase(),
+      date: move.date,
+      partyId: move.partyId,
+      customerName: move.party ?? "",
+      customerAddress: move.partyAddress ?? "",
+      customerPhone: move.partyPhone ?? "",
+      customerEmail: move.partyEmail ?? "",
+      paymentMethod: "non_renseigne",
+      paymentReference: "",
+      deliveryStatus: "non_requise",
+      deliveryAddress: "",
+      deliveryFeeCents: 0,
+      deliveryNote: "",
+      businessName: move.businessName ?? "",
+      businessOwnerName: move.businessOwnerName ?? "",
+      businessAddress: move.businessAddress ?? "",
+      businessPhone: move.businessPhone ?? "",
+      businessSiret: move.businessSiret ?? "",
+      note: "",
+      status: move.voidedAt ? "voided" : "active",
+      createdAt: move.createdAt,
+      updatedAt: move.updatedAt ?? move.createdAt,
+      voidedAt: move.voidedAt,
+    }));
+  const saleByMovement = new Map(
+    movements.filter((move) => move.type === "sortie" && move.reason === "vente")
+      .map((move) => [move.id, move.saleId ?? `legacy-sale:${move.id}`]),
+  );
+  for (const move of movements) {
+    if (!move.saleId && saleByMovement.has(move.id)) move.saleId = saleByMovement.get(move.id);
+  }
+  const reservations = Array.isArray(data.reservations) ? data.reservations : [];
+  const restorationCosts = Array.isArray(data.restorationCosts) ? data.restorationCosts : [];
+  const inventorySessions = Array.isArray(data.inventorySessions) ? data.inventorySessions : [];
+  const inventoryCounts = Array.isArray(data.inventoryCounts) ? data.inventoryCounts : [];
   const sequenceByYear = new Map<number, number>();
   for (const movement of [...movements].sort((a, b) => a.date.localeCompare(b.date))) {
     if (movement.type !== "sortie" || movement.reason !== "vente") continue;
@@ -213,25 +359,46 @@ export async function importBackup(value: unknown) {
     sequenceByYear.set(year, next);
     movement.receiptNumber ??= formatReceiptNumber(year, next);
   }
-  await db.transaction("rw", db.products, db.movements, db.settings, db.parties, async () => {
+  await db.transaction("rw", [
+    db.products, db.movements, db.settings, db.parties, db.sales, db.reservations,
+    db.restorationCosts, db.inventorySessions, db.inventoryCounts,
+  ], async () => {
     await db.products.clear();
     await db.movements.clear();
     await db.settings.clear();
     await db.parties.clear();
+    await db.sales.clear();
+    await db.reservations.clear();
+    await db.restorationCosts.clear();
+    await db.inventorySessions.clear();
+    await db.inventoryCounts.clear();
     if (products.length) await db.products.bulkAdd(products);
     if (movements.length) await db.movements.bulkAdd(movements);
     if (parties.length) await db.parties.bulkAdd(parties);
     if (settings) await db.settings.put(settings);
+    if (sales.length) await db.sales.bulkAdd(sales);
+    if (reservations.length) await db.reservations.bulkAdd(reservations);
+    if (restorationCosts.length) await db.restorationCosts.bulkAdd(restorationCosts);
+    if (inventorySessions.length) await db.inventorySessions.bulkAdd(inventorySessions);
+    if (inventoryCounts.length) await db.inventoryCounts.bulkAdd(inventoryCounts);
   });
   bumpInventory();
 }
 
 export async function resetAll() {
-  await db.transaction("rw", db.products, db.movements, db.settings, db.parties, async () => {
+  await db.transaction("rw", [
+    db.products, db.movements, db.settings, db.parties, db.sales, db.reservations,
+    db.restorationCosts, db.inventorySessions, db.inventoryCounts,
+  ], async () => {
     await db.products.clear();
     await db.movements.clear();
     await db.settings.clear();
     await db.parties.clear();
+    await db.sales.clear();
+    await db.reservations.clear();
+    await db.restorationCosts.clear();
+    await db.inventorySessions.clear();
+    await db.inventoryCounts.clear();
   });
   bumpInventory();
 }

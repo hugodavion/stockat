@@ -13,6 +13,9 @@ export type ProductStatus = "en_stock" | "reserve" | "restauration" | "vendu";
 
 export type PartyKind = "client" | "fournisseur";
 export type ThemeId = "terre" | "ocean" | "foret" | "prune" | "nuit" | "contraste";
+export type PaymentMethod = "non_renseigne" | "especes" | "carte" | "virement" | "cheque" | "autre";
+export type FurnitureCondition = "non_renseigne" | "excellent" | "bon" | "usage" | "a_restaurer" | "restaure";
+export type DeliveryStatus = "non_requise" | "a_planifier" | "planifiee" | "livree" | "annulee";
 
 export type Product = {
   id: string;
@@ -27,6 +30,18 @@ export type Product = {
   alertThreshold: number;
   photo: string | null;
   notes: string;
+  widthCm?: number | null;
+  heightCm?: number | null;
+  depthCm?: number | null;
+  lengthCm?: number | null;
+  diameterCm?: number | null;
+  material?: string;
+  era?: string;
+  style?: string;
+  condition?: FurnitureCondition;
+  storageLocation?: string;
+  provenance?: string;
+  supplierInvoiceNumber?: string;
   status: ProductStatus;
   archived: 0 | 1;
   createdAt: string;
@@ -64,7 +79,94 @@ export type Movement = {
   updatedAt?: string;
   voidedAt?: string;
   reversalOfId?: string;
+  saleId?: string;
+  inventorySessionId?: string;
+  purchaseUnitCostCents?: number;
+  restorationUnitCostCents?: number;
   migrationQuality?: "exact" | "estimated";
+};
+
+export type Sale = {
+  id: string;
+  receiptNumber: string;
+  date: string;
+  partyId?: string;
+  customerName: string;
+  customerAddress: string;
+  customerPhone: string;
+  customerEmail: string;
+  paymentMethod: PaymentMethod;
+  paymentReference: string;
+  deliveryStatus: DeliveryStatus;
+  deliveryPlannedAt?: string;
+  deliveryAddress: string;
+  deliveryFeeCents: number;
+  deliveryNote: string;
+  businessName: string;
+  businessOwnerName: string;
+  businessAddress: string;
+  businessPhone: string;
+  businessSiret: string;
+  note: string;
+  status: "active" | "voided";
+  createdAt: string;
+  updatedAt: string;
+  voidedAt?: string;
+  reversalOfId?: string;
+};
+
+export type Reservation = {
+  id: string;
+  productId: string;
+  partyId: string;
+  quantity: number;
+  reservedAt: string;
+  expiresAt: string;
+  depositCents: number;
+  depositPaymentMethod: PaymentMethod;
+  depositReference: string;
+  status: "active" | "converted" | "cancelled" | "expired";
+  note: string;
+  convertedSaleId?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type RestorationCost = {
+  id: string;
+  productId: string;
+  kind: "materiaux" | "main_oeuvre" | "transport" | "sous_traitance" | "autre";
+  date: string;
+  description: string;
+  amountCents: number;
+  createdAt: string;
+  updatedAt: string;
+  voidedAt?: string;
+};
+
+export type InventorySession = {
+  id: string;
+  label: string;
+  locationFilter: string;
+  status: "draft" | "completed" | "cancelled";
+  startedAt: string;
+  completedAt?: string;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type InventoryCount = {
+  id: string;
+  sessionId: string;
+  productId: string;
+  expectedQuantity: number;
+  countedQuantity?: number;
+  note: string;
+  movementId?: string;
+  countedAt?: string;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type Party = {
@@ -102,6 +204,9 @@ export type ProductRow = Product & {
   isOut: boolean;
   stockValue: number;
   potentialMargin: number;
+  restorationCost?: number;
+  reservedQuantity?: number;
+  sellable?: number;
 };
 
 export type MonthPoint = {
