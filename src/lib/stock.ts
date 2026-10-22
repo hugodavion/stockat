@@ -4,6 +4,8 @@ import type {
   Movement,
   Product,
   ProductRow,
+  Reservation,
+  RestorationCost,
 } from "@/lib/types";
 import { formatMonth, isSameMonth, isSameYear, monthKey } from "@/lib/format";
 
@@ -23,11 +25,19 @@ export function buildRows(
   products: Product[],
   movements: Movement[],
   includeArchived = false,
+  reservations: Reservation[] = [],
+  restorationCosts: RestorationCost[] = [],
 ): ProductRow[] {
   return products
     .filter((product) => includeArchived || product.archived === 0)
     .map((product) => {
       const { entries, exits, available } = stockOf(product, movements);
+      const reservedQuantity = reservations
+        .filter((item) => item.productId === product.id && item.status === "active" && item.expiresAt > new Date().toISOString())
+        .reduce((sum, item) => sum + item.quantity, 0);
+      const restorationCost = restorationCosts
+        .filter((item) => item.productId === product.id && !item.voidedAt)
+        .reduce((sum, item) => sum + item.amountCents / 100, 0);
       return {
         ...product,
         entries,
@@ -39,6 +49,9 @@ export function buildRows(
           product.alertThreshold > 0 && available <= product.alertThreshold,
         stockValue: available * product.purchasePrice,
         potentialMargin: (product.salePrice - product.purchasePrice) * available,
+        restorationCost,
+        reservedQuantity,
+        sellable: Math.max(0, available - reservedQuantity),
       };
     })
     .sort((a, b) => a.reference.localeCompare(b.reference, "fr"));

@@ -1,0 +1,202 @@
+import { bumpInventory, db } from "@/lib/db";
+import { newId, nowIso } from "@/lib/format";
+import { nextReceiptNumber } from "@/lib/receipts";
+import { stockOf } from "@/lib/stock";
+import type { DeliveryStatus, Movement, PaymentMethod, Sale } from "@/lib/types";
+
+export type SaleLineInput = {
+  productId: string;
+  quantity: number;
+  unitPrice: number;
+  note?: string;
+};
+
+export type SaveSaleInput = {
+  lines: SaleLineInput[];
+  date: string;
+  partyId?: string;
+  paymentMethod: PaymentMethod;
+  paymentReference?: string;
+  deliveryStatus: DeliveryStatus;
+  deliveryPlannedAt?: string;
+  deliveryAddress?: string;
+  deliveryFee?: number;
+  deliveryNote?: string;
+  note?: string;
+  reservationId?: string;
+};
+
+export async function saveSale(input: SaveSaleInput): Promise<string> {
+  if (!input.lines.length) throw new Error("Ajoutez au moins un article.");
+  const merged = new Map<string, SaleLineInput>();
+  for (const line of input.lines) {
+    if (!Number.isSafeInteger(line.quantity) || line.quantity <= 0) {
+      throw new Error("Chaque quantité doit être un entier supérieur à zéro.");
+    }
+    if (!Number.isFinite(line.unitPrice) || line.unitPrice <= 0) {
+      throw new Error("Chaque prix de vente doit être supérieur à zéro.");
+    }
+    const previous = merged.get(line.productId);
+    merged.set(line.productId, previous ? { ...line, quantity: previous.quantity + line.quantity } : line);
+  }
+  const date = new Date(input.date);
+  if (Number.isNaN(date.getTime())) throw new Error("La date est invalide.");
+  let saleId = "";
+  await db.transaction(
+    "rw",
+    [db.products, db.movements, db.parties, db.settings, db.sales, db.reservations, db.restorationCosts],
+    async () => {
+      const allMovements = await db.movements.toArray();
+      const products = await db.products.bulkGet([...merged.keys()]);
+      const reservations = await db.reservations.where("status").equals("active").toArray();
+      const converted = input.reservationId
+        ? reservations.find((item) => item.id === input.reservationId)
+        : undefined;
+      if (input.reservationId && !converted) throw new Error("Cette réservation n’est plus active.");
+      if (converted) {
+        if (input.partyId && input.partyId !== converted.partyId) {
+          throw new Error("La réservation appartient à un autre client.");
+        }
+        const reservedLine = merged.get(converted.productId);
+        if (!reservedLine || reservedLine.quantity < converted.quantity) {
+          throw new Error("La vente doit reprendre la quantité réservée.");
+        }
+      }
+      for (const line of merged.values()) {
+        const product = products.find((item) => item?.id === line.productId);
+        if (!product || product.archived === 1) throw new Error("Un article est introuvable ou archivé.");
+        const physical = stockOf(product, allMovements).available;
+        const reserved = reservations
+          .filter((item) => item.productId === product.id && item.id !== converted?.id)
+          .reduce((sum, item) => sum + item.quantity, 0);
+        if (line.quantity > physical - reserved) {
+          throw new Error(`${product.name} : ${Math.max(0, physical - reserved)} disponible à la vente.`);
+        }
+      }
+      const settings = await db.settings.get("main");
+      const party = input.partyId ? await db.parties.get(input.partyId) : undefined;
+      const stamp = nowIso();
+      saleId = newId();
+      const receiptNumber = nextReceiptNumber(allMovements, date.toISOString());
+      const sale: Sale = {
+        id: saleId,
+        receiptNumber,
+        date: date.toISOString(),
+        partyId: party?.id,
+        customerName: party?.name ?? "",
+        customerAddress: party?.address ?? "",
+        customerPhone: party?.phone ?? "",
+        customerEmail: party?.email ?? "",
+        paymentMethod: input.paymentMethod,
+        paymentReference: input.paymentReference?.trim() ?? "",
+        deliveryStatus: input.deliveryStatus,
+        deliveryPlannedAt: input.deliveryPlannedAt || undefined,
+        deliveryAddress: input.deliveryAddress?.trim() ?? party?.address ?? "",
+        deliveryFeeCents: Math.max(0, Math.round((input.deliveryFee ?? 0) * 100)),
+        deliveryNote: input.deliveryNote?.trim() ?? "",
+        businessName: settings?.businessName ?? "",
+        businessOwnerName: settings?.ownerName ?? "",
+        businessAddress: settings?.address ?? "",
+        businessPhone: settings?.phone ?? "",
+        businessSiret: settings?.siret ?? "",
+        note: input.note?.trim() ?? "",
+        status: "active",
+        createdAt: stamp,
+        updatedAt: stamp,
+      };
+      await db.sales.add(sale);
+      for (const line of merged.values()) {
+        const product = products.find((item) => item?.id === line.productId)!;
+        const restorationTotalCents = (await db.restorationCosts.where("productId").equals(product.id).toArray())
+          .filter((item) => !item.voidedAt)
+          .reduce((sum, item) => sum + item.amountCents, 0);
+        const stock = stockOf(product, allMovements);
+        const acquiredUnits = Math.max(1, product.initialStock + stock.entries);
+        const restorationCents = Math.round(restorationTotalCents / acquiredUnits);
+        const purchaseCents = Math.round(product.purchasePrice * 100);
+        const movement: Movement = {
+          id: newId(),
+          saleId,
+          productId: product.id,
+          type: "sortie",
+          reason: "vente",
+          quantity: line.quantity,
+          unitPrice: Math.round(line.unitPrice * 100) / 100,
+          unitPriceCents: Math.round(line.unitPrice * 100),
+          purchaseUnitCostCents: purchaseCents,
+          restorationUnitCostCents: restorationCents,
+          unitCostCents: purchaseCents + restorationCents,
+          unitCost: (purchaseCents + restorationCents) / 100,
+          vatRate: settings?.vatRate ?? 20,
+          pricesAreTtc: settings?.pricesAreTtc === 0 ? 0 : 1,
+          receiptNumber,
+          productReference: product.reference,
+          productName: product.name,
+          businessName: sale.businessName,
+          businessOwnerName: sale.businessOwnerName,
+          businessAddress: sale.businessAddress,
+          businessPhone: sale.businessPhone,
+          businessSiret: sale.businessSiret,
+          date: sale.date,
+          party: sale.customerName,
+          partyId: sale.partyId,
+          partyAddress: sale.customerAddress,
+          partyPhone: sale.customerPhone,
+          partyEmail: sale.customerEmail,
+          note: line.note?.trim() ?? "",
+          createdAt: stamp,
+          updatedAt: stamp,
+          migrationQuality: "exact",
+        };
+        await db.movements.add(movement);
+        const after = stockOf(product, [...allMovements, movement]).available;
+        await db.products.update(product.id, {
+          status: after <= 0 ? "vendu" : "en_stock",
+          updatedAt: stamp,
+        });
+      }
+      if (converted) {
+        await db.reservations.update(converted.id, {
+          status: "converted",
+          convertedSaleId: saleId,
+          updatedAt: stamp,
+        });
+      }
+    },
+  );
+  bumpInventory();
+  return saleId;
+}
+
+export async function voidSale(id: string) {
+  await db.transaction("rw", db.sales, db.movements, db.products, db.reservations, async () => {
+    const sale = await db.sales.get(id);
+    if (!sale || sale.status === "voided") return;
+    const stamp = nowIso();
+    const lines = await db.movements.where("saleId").equals(id).toArray();
+    await db.sales.update(id, { status: "voided", voidedAt: stamp, updatedAt: stamp });
+    for (const line of lines) await db.movements.update(line.id, { voidedAt: stamp, updatedAt: stamp });
+    for (const productId of new Set(lines.map((line) => line.productId))) {
+      const product = await db.products.get(productId);
+      if (!product) continue;
+      const movements = await db.movements.where("productId").equals(productId).toArray();
+      await db.products.update(productId, {
+        status: stockOf(product, movements).available <= 0 ? "vendu" : "en_stock",
+        updatedAt: stamp,
+      });
+    }
+    const converted = await db.reservations.filter((reservation) => reservation.convertedSaleId === id).toArray();
+    for (const reservation of converted) {
+      const activeAgain = reservation.expiresAt > stamp;
+      await db.reservations.update(reservation.id, {
+        status: activeAgain ? "active" : "expired",
+        convertedSaleId: undefined,
+        updatedAt: stamp,
+      });
+      if (activeAgain) {
+        await db.products.update(reservation.productId, { status: "reserve", updatedAt: stamp });
+      }
+    }
+  });
+  bumpInventory();
+}
