@@ -34,7 +34,7 @@
   },
   "dependencies": {
     "dexie": "^4.4.6",
-    "next": "16.3.4",
+    "next": "^16.4.2",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
@@ -51,12 +51,15 @@
     "electron": "44.4.1",
     "electron-builder": "^26.0.12",
     "eslint": "^9",
-    "eslint-config-next": "16.3.4",
+    "eslint-config-next": "^16.4.2",
     "fake-indexeddb": "^6.2.5",
     "jsdom": "^26.1.0",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.11",
     "wait-on": "^8.0.5"
+  },
+  "overrides": {
+    "source-map-js": "1.2.2"
   }
 }
