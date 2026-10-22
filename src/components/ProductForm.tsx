@@ -206,7 +206,9 @@ function ProductFormInner({
           form.status,
           existing && history.length > 0
             ? row?.available ?? existing.initialStock
-            : Math.max(0, parseQty(form.initialStock)),
+            : !existing && form.recordPurchase
+              ? Math.max(0, parseQty(form.purchaseQuantity))
+              : Math.max(0, parseQty(form.initialStock)),
         ),
         archived: existing?.archived ?? 0,
         createdAt: existing?.createdAt ?? stamp,
@@ -436,7 +438,9 @@ function ProductFormInner({
               hint={
                 existing && history.length > 0
                   ? "Verrouillé après le premier mouvement. Utilisez une correction d’inventaire."
-                  : "Quantité disponible avant le premier mouvement."
+                  : form.recordPurchase
+                    ? "Le stock viendra de l’achat enregistré ci-dessous."
+                    : "Quantité disponible avant le premier mouvement."
               }
             >
               <input
@@ -445,7 +449,7 @@ function ProductFormInner({
                 min="0"
                 step="1"
                 value={form.initialStock}
-                disabled={Boolean(existing && history.length > 0)}
+                disabled={Boolean(existing && history.length > 0) || (!existing && form.recordPurchase)}
                 onChange={(e) => setForm({ ...form, initialStock: e.target.value })}
               />
             </Field>
