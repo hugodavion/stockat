@@ -25,11 +25,12 @@
     "fetch-model": "node scripts/fetch-model.cjs",
     "lint": "eslint",
     "lint:electron": "eslint electron/*.cjs scripts/*.cjs src/components/DesktopBackup.tsx",
+    "smoke:packaged": "node scripts/smoke-packaged.cjs",
     "typegen": "next typegen",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "npm run lint && npm run typecheck && npm run test && npm run build"
+    "check": "npm run lint && npm run lint:electron && npm run typecheck && npm run test && npm run build && npm audit --omit=dev --audit-level=high"
   },
   "dependencies": {
     "dexie": "^4.4.6",
