@@ -1,5 +1,16 @@
 # Historique des versions
 
+## 1.0.0-rc.2
+
+- Ventes multi-articles sur un seul bon, avec paiement et livraison.
+- Réservations client, échéance, acompte et conversion en vente.
+- Achat d’un meuble et entrée de stock dans un seul parcours.
+- Fiche meuble : dimensions, matière, époque, style, état, emplacement, provenance.
+- Coûts de restauration intégrés à la marge.
+- Inventaire guidé et étiquettes avec code-barres.
+- Sauvegardes v4, restauration de la dernière copie, migrations v1 à v3 conservées.
+- Préversion Windows publiée sur GitHub Releases.
+
 ## 1.0.0
 
 - Stabilisation du stock et interdiction des sorties négatives.
