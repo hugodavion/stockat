@@ -132,7 +132,7 @@ function validateBackupJson(json) {
   }
   if (
     !data ||
-    (data.version !== 1 && data.version !== 2 && data.version !== 3) ||
+    (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4) ||
     !Array.isArray(data.products) ||
     !Array.isArray(data.movements)
   ) {
@@ -448,6 +448,41 @@ ipcMain.handle("backup:open", async (event) => {
   const error = await shell.openPath(dir);
   if (error) throw new Error(`Impossible d'ouvrir le dossier : ${error}`);
   return dir;
+});
+
+ipcMain.handle("backup:latest", async (event) => {
+  assertTrustedIpc(event);
+  const file = path.join(backupDirFrom(readStore()), "stockat-dernier.json");
+  const json = fs.readFileSync(file, "utf8");
+  validateBackupJson(json);
+  return json;
+});
+
+ipcMain.handle("backup:close-failed", async (event, message) => {
+  assertTrustedIpc(event);
+  if (!closeRequested) return;
+  if (closeTimer) clearTimeout(closeTimer);
+  closeTimer = null;
+  const choice = dialog.showMessageBoxSync(mainWindow ?? undefined, {
+    type: "warning",
+    title: "Sauvegarde impossible",
+    message: "La sauvegarde finale n’a pas pu être créée.",
+    detail: typeof message === "string" ? message.slice(0, 2_000) : "",
+    buttons: ["Rester dans Stockat", "Quitter sans nouvelle sauvegarde"],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  });
+  if (choice === 1) {
+    try {
+      writeCachedBackupAtClose();
+    } catch {
+      // L’utilisateur a explicitement choisi de quitter.
+    }
+    finishClose();
+  } else {
+    closeRequested = false;
+  }
 });
 
 ipcMain.handle("llm:ready", async (event) => {

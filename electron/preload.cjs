@@ -30,6 +30,9 @@ const api = Object.freeze({
   clearExtraDir: () => ipcRenderer.invoke("backup:clearExtra"),
   getBackupInfo: () => ipcRenderer.invoke("backup:info"),
   openBackupFolder: () => ipcRenderer.invoke("backup:open"),
+  readLatestBackup: () => ipcRenderer.invoke("backup:latest"),
+  reportCloseBackupFailure: (message) =>
+    ipcRenderer.invoke("backup:close-failed", typeof message === "string" ? message : ""),
   saveFile: (filename, content) =>
     ipcRenderer.invoke(
       "file:save",

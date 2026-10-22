@@ -34,15 +34,31 @@ afterAll(async () => {
 });
 
 describe("sauvegardes", () => {
-  it("exporte un instantané transactionnel v3 restaurable", async () => {
+  it("exporte un instantané transactionnel v4 restaurable", async () => {
     const backup = await exportBackup();
-    expect(backup.version).toBe(3);
+    expect(backup.version).toBe(4);
     await db.products.clear();
     await importBackup(backup);
     expect(await db.products.get(product.id)).toMatchObject({
       reference: "TBL-001",
       referenceNormalized: "tbl-001",
     });
+  });
+
+  it("importe encore les sauvegardes v1 à v3", async () => {
+    for (const version of [1, 2, 3] as const) {
+      const backup = await exportBackup();
+      const legacy = {
+        version,
+        exportedAt: backup.exportedAt,
+        settings: backup.settings,
+        products: backup.products,
+        parties: backup.parties,
+        movements: backup.movements,
+      };
+      await importBackup(legacy);
+      expect(await db.products.get(product.id)).toMatchObject({ reference: "TBL-001" });
+    }
   });
 
   it("refuse un mouvement orphelin sans modifier le registre", async () => {
