@@ -32,4 +32,4 @@
 
 La signature Authenticode nécessite un certificat détenu par l'éditeur. Une version non signée peut déclencher Microsoft SmartScreen.
 
-Les contrôles GitHub Actions reproduisent `npm ci` puis `npm run check` sur Windows, et fabriquent les exécutables (job « Installateur Windows »). Les Setup et Portable sont joints au run, rubrique Artifacts.
+Les contrôles GitHub Actions reproduisent `npm ci` puis `npm run check` sur Windows, et fabriquent les exécutables (job « Installateur Windows »). Les Setup et Portable sont joints au run, rubrique Artifacts, et publiés dans la préversion GitHub `v1.0.0-rc.2`.
