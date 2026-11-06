@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 1.1.1
+
+- Étiquettes sans code-barres. Le nom, le prix et la référence restent lisibles.
+
 ## 1.1.0
 
 - Page téléphone sur le même Wi-Fi pour remplacer la photo d’un article pendant que Stockat est ouvert.
