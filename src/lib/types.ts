@@ -102,6 +102,7 @@ export type Sale = {
   deliveryAddress: string;
   deliveryFeeCents: number;
   deliveryNote: string;
+  depositCents?: number;
   businessName: string;
   businessOwnerName: string;
   businessAddress: string;

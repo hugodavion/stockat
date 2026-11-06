@@ -31,6 +31,7 @@ vi.mock("@/components/InventoryProvider", () => ({
         quantity: 1,
         expiresAt: "2026-12-01T00:00:00.000Z",
         status: "active",
+        depositCents: 5_000,
       },
     ],
   }),
@@ -50,5 +51,9 @@ describe("Vente depuis une réservation", () => {
     expect(fieldValue(screen.getByRole("combobox", { name: "Réservation à convertir" }))).toBe("r1");
     expect(fieldValue(screen.getByLabelText("Quantité Table"))).toBe("1");
     expect(fieldValue(screen.getByLabelText("Prix Table"))).toBe("250");
+    expect(document.body.textContent).toContain("Acompte déjà versé");
+    expect(document.body.textContent).toContain("Reste à encaisser");
+    expect(document.body.textContent).toContain("50,00");
+    expect(document.body.textContent).toContain("200,00");
   });
 });

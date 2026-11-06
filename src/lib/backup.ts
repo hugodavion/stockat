@@ -312,34 +312,46 @@ export async function importBackup(value: unknown) {
       data.version,
     ),
   );
-  const sales = Array.isArray(data.sales) ? data.sales : movements
-    .filter((move) => move.type === "sortie" && move.reason === "vente")
-    .map((move): Sale => ({
-      id: move.saleId ?? `legacy-sale:${move.id}`,
-      receiptNumber: move.receiptNumber ?? move.id.slice(0, 12).toUpperCase(),
-      date: move.date,
-      partyId: move.partyId,
-      customerName: move.party ?? "",
-      customerAddress: move.partyAddress ?? "",
-      customerPhone: move.partyPhone ?? "",
-      customerEmail: move.partyEmail ?? "",
-      paymentMethod: "non_renseigne",
-      paymentReference: "",
-      deliveryStatus: "non_requise",
-      deliveryAddress: "",
-      deliveryFeeCents: 0,
-      deliveryNote: "",
-      businessName: move.businessName ?? "",
-      businessOwnerName: move.businessOwnerName ?? "",
-      businessAddress: move.businessAddress ?? "",
-      businessPhone: move.businessPhone ?? "",
-      businessSiret: move.businessSiret ?? "",
-      note: "",
-      status: move.voidedAt ? "voided" : "active",
-      createdAt: move.createdAt,
-      updatedAt: move.updatedAt ?? move.createdAt,
-      voidedAt: move.voidedAt,
-    }));
+  const rawSales = Array.isArray(data.sales)
+    ? data.sales
+    : movements
+        .filter((move) => move.type === "sortie" && move.reason === "vente")
+        .map((move): Sale => ({
+          id: move.saleId ?? `legacy-sale:${move.id}`,
+          receiptNumber: move.receiptNumber ?? move.id.slice(0, 12).toUpperCase(),
+          date: move.date,
+          partyId: move.partyId,
+          customerName: move.party ?? "",
+          customerAddress: move.partyAddress ?? "",
+          customerPhone: move.partyPhone ?? "",
+          customerEmail: move.partyEmail ?? "",
+          paymentMethod: "non_renseigne",
+          paymentReference: "",
+          deliveryStatus: "non_requise",
+          deliveryAddress: "",
+          deliveryFeeCents: 0,
+          deliveryNote: "",
+          depositCents: 0,
+          businessName: move.businessName ?? "",
+          businessOwnerName: move.businessOwnerName ?? "",
+          businessAddress: move.businessAddress ?? "",
+          businessPhone: move.businessPhone ?? "",
+          businessSiret: move.businessSiret ?? "",
+          note: "",
+          status: move.voidedAt ? "voided" : "active",
+          createdAt: move.createdAt,
+          updatedAt: move.updatedAt ?? move.createdAt,
+          voidedAt: move.voidedAt,
+        }));
+  const sales = rawSales.map((sale) => {
+    const deliveryFeeCents = sale.deliveryFeeCents ?? 0;
+    const depositCents = sale.depositCents ?? 0;
+    return {
+      ...sale,
+      deliveryFeeCents: Number.isSafeInteger(deliveryFeeCents) && deliveryFeeCents >= 0 ? deliveryFeeCents : 0,
+      depositCents: Number.isSafeInteger(depositCents) && depositCents >= 0 ? depositCents : 0,
+    };
+  });
   const saleByMovement = new Map(
     movements.filter((move) => move.type === "sortie" && move.reason === "vente")
       .map((move) => [move.id, move.saleId ?? `legacy-sale:${move.id}`]),

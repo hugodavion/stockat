@@ -165,6 +165,7 @@ export class InventoryDB extends Dexie {
             deliveryAddress: "",
             deliveryFeeCents: 0,
             deliveryNote: "",
+            depositCents: 0,
             businessName: movement.businessName ?? "",
             businessOwnerName: movement.businessOwnerName ?? "",
             businessAddress: movement.businessAddress ?? "",

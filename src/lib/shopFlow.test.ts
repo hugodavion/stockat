@@ -126,14 +126,23 @@ describe("parcours de la boutique", () => {
     expect(stockOf(product, await db.movements.toArray()).available).toBe(0);
 
     const rows = buildRows(await db.products.toArray(), await db.movements.toArray());
-    const stats = buildStats(await db.products.toArray(), rows, await db.movements.toArray());
-    expect(stats.totalRevenue).toBe(500);
-    expect(stats.totalMargin).toBe(500 - 120 - 120);
+    const stats = buildStats(await db.products.toArray(), rows, await db.movements.toArray(), await db.sales.toArray());
+    expect(stats.totalRevenue).toBe(515);
+    expect(stats.totalMargin).toBe(275);
+    expect((await db.sales.get(freeSaleId))?.depositCents).toBe(0);
+    expect((await db.sales.get(reservedSaleId))?.depositCents).toBe(5_000);
 
     await voidSale(reservedSaleId);
     expect((await db.reservations.get(reservationId))?.status).toBe("active");
     expect((await db.products.get(product.id))?.status).toBe("reserve");
     expect(stockOf(product, await db.movements.toArray()).available).toBe(1);
+    const afterVoid = buildStats(
+      await db.products.toArray(),
+      buildRows(await db.products.toArray(), await db.movements.toArray()),
+      await db.movements.toArray(),
+      await db.sales.toArray(),
+    );
+    expect(afterVoid.totalRevenue).toBe(265);
 
     const backup = await exportBackup();
     await db.delete();

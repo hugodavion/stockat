@@ -5,12 +5,13 @@ import { Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
 import { formatDate, money, monthKey, qty } from "@/lib/format";
+import { deliveryOf } from "@/lib/settlement";
 import { splitMovementMoney } from "@/lib/vat";
 
 type Period = "mois" | "annee" | "tout";
 
 export function CaView() {
-  const { movements, products, stats, ready } = useInventory();
+  const { movements, products, sales: saleDocs, stats, ready } = useInventory();
   const { openProduct, openReceipt } = useInventoryContext();
   const [period, setPeriod] = useState<Period>("mois");
   const byId = useMemo(() => new Map(products.map((item) => [item.id, item])), [products]);
@@ -29,6 +30,7 @@ export function CaView() {
   }, [movements, period]);
 
   const totals = useMemo(() => {
+    const now = new Date();
     let revenue = 0;
     let cost = 0;
     let ht = 0;
@@ -49,8 +51,23 @@ export function CaView() {
       ttc += parts.ttc;
       rates.add(parts.rate);
     }
+    for (const sale of saleDocs) {
+      if (sale.status === "voided" || !sale.deliveryFeeCents) continue;
+      const d = new Date(sale.date);
+      const inPeriod = period === "tout"
+        || (period === "annee" && d.getFullYear() === now.getFullYear())
+        || (period === "mois" && d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth());
+      if (!inPeriod) continue;
+      const sample = sales.find((move) => move.saleId === sale.id && !move.voidedAt);
+      const part = deliveryOf(sale, sample);
+      revenue += part.entered;
+      ht += part.ht;
+      vat += part.vat;
+      ttc += part.ttc;
+      if (sample?.vatRate != null) rates.add(sample.vatRate);
+    }
     return { revenue, cost, margin: revenue - cost, count: sales.length, ht, vat, ttc, rates: [...rates] };
-  }, [sales, byId]);
+  }, [sales, saleDocs, byId, period]);
 
   const byProduct = useMemo(() => {
     const map = new Map<string, { name: string; reference: string; qty: number; revenue: number; margin: number }>();
@@ -216,9 +233,26 @@ export function CaView() {
                       <td className="num">{money(revenue)}</td>
                       <td className="num">{money(margin)}</td>
                       <td className="num">
-                        <button type="button" className="text-btn" onClick={() => openReceipt(move.id)}>
+                        <button type="button" className="text-btn" onClick={() => openReceipt(move.saleId ?? move.id)}>
                           Bon
                         </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {saleDocs.filter((sale) => sale.status !== "voided" && sale.deliveryFeeCents > 0 && sales.some((move) => move.saleId === sale.id)).map((sale) => {
+                  const amount = deliveryOf(sale, sales.find((move) => move.saleId === sale.id)).entered;
+                  return (
+                    <tr key={`${sale.id}-livraison`}>
+                      <td>{formatDate(sale.date)}</td>
+                      <td>Livraison</td>
+                      <td>{sale.customerName || "-"}</td>
+                      <td className="num">{qty(1)}</td>
+                      <td className="num">{money(amount)}</td>
+                      <td className="num">{money(amount)}</td>
+                      <td className="num">{money(amount)}</td>
+                      <td className="num">
+                        <button type="button" className="text-btn" onClick={() => openReceipt(sale.id)}>Bon</button>
                       </td>
                     </tr>
                   );
