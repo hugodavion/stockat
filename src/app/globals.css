@@ -1663,15 +1663,13 @@ button:disabled {
 
 .product-label > strong {
   display: block;
-  margin: 3mm 0;
+  margin: 3mm 0 1mm;
   font-size: 22px;
 }
 
-.label-barcode {
-  display: block;
-  width: 100%;
-  height: 20mm;
-  fill: black;
+.label-reference {
+  margin: 0;
+  font-size: 13px;
 }
 
 .receipt-panel {
