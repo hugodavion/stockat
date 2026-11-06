@@ -94,6 +94,7 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
         deliveryAddress: input.deliveryAddress?.trim() ?? party?.address ?? "",
         deliveryFeeCents: Math.max(0, Math.round((input.deliveryFee ?? 0) * 100)),
         deliveryNote: input.deliveryNote?.trim() ?? "",
+        depositCents: converted?.depositCents ?? 0,
         businessName: settings?.businessName ?? "",
         businessOwnerName: settings?.ownerName ?? "",
         businessAddress: settings?.address ?? "",

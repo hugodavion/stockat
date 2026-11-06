@@ -6,10 +6,11 @@ import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
 import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { formatDate, formatDateLong, isSameMonth, isSameYear, money, qty } from "@/lib/format";
+import { deliveryOf } from "@/lib/settlement";
 import { splitMovementMoney } from "@/lib/vat";
 
 export function DashboardView() {
-  const { stats, alerts, recent, rows, products, movements, settings, ready } = useInventory();
+  const { stats, alerts, recent, rows, products, movements, sales: saleDocs, settings, ready } = useInventory();
   const { openMovement, openProduct } = useInventoryContext();
   const maxRevenue = Math.max(...stats.months.map((item) => item.revenue), 1);
   const sales = movements.filter(
@@ -23,8 +24,23 @@ export function DashboardView() {
       },
       { ht: 0, vat: 0, ttc: 0 },
     );
-  const month = sumPeriod((date) => isSameMonth(date));
-  const year = sumPeriod((date) => isSameYear(date));
+  const deliveryPeriod = (predicate: (date: string) => boolean) =>
+    saleDocs.reduce(
+      (sum, sale) => {
+        if (sale.status === "voided" || !predicate(sale.date)) return sum;
+        const sample = sales.find((move) => move.saleId === sale.id && !move.voidedAt);
+        const part = deliveryOf(sale, sample);
+        return { ht: sum.ht + part.ht, vat: sum.vat + part.vat, ttc: sum.ttc + part.ttc };
+      },
+      { ht: 0, vat: 0, ttc: 0 },
+    );
+  const combine = (goods: { ht: number; vat: number; ttc: number }, extra: { ht: number; vat: number; ttc: number }) => ({
+    ht: goods.ht + extra.ht,
+    vat: goods.vat + extra.vat,
+    ttc: goods.ttc + extra.ttc,
+  });
+  const month = combine(sumPeriod((date) => isSameMonth(date)), deliveryPeriod((date) => isSameMonth(date)));
+  const year = combine(sumPeriod((date) => isSameYear(date)), deliveryPeriod((date) => isSameYear(date)));
   const byId = new Map(products.map((item) => [item.id, item]));
 
   if (!ready) return <div className="page-loading">Chargement du registre...</div>;

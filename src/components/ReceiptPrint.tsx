@@ -6,6 +6,7 @@ import { useInventoryContext } from "@/components/InventoryProvider";
 import { formatDate } from "@/lib/format";
 import { money } from "@/lib/format";
 import { qty } from "@/lib/format";
+import { deliveryOf, settlementOf } from "@/lib/settlement";
 import { splitMovementMoney } from "@/lib/vat";
 
 export function ReceiptPrint() {
@@ -40,9 +41,11 @@ export function ReceiptPrint() {
     },
     { ht: 0, vat: 0, ttc: 0, rate: move.vatRate ?? 20 },
   );
-  amounts.ht += (sale?.deliveryFeeCents ?? 0) / 100 / (move.pricesAreTtc === 0 ? 1 : 1 + amounts.rate / 100);
-  amounts.ttc += (sale?.deliveryFeeCents ?? 0) / 100;
-  amounts.vat = amounts.ttc - amounts.ht;
+  const delivery = sale ? deliveryOf(sale, move) : { ht: 0, vat: 0, ttc: 0, entered: 0 };
+  amounts.ht += delivery.ht;
+  amounts.ttc += delivery.ttc;
+  amounts.vat = Math.round((amounts.ttc - amounts.ht) * 100) / 100;
+  const settlement = settlementOf(Math.round(amounts.ttc * 100), sale?.depositCents ?? 0);
   const shop = sale?.businessName || move.businessName || settings?.businessName || "Stockat";
 
   return (
@@ -119,8 +122,8 @@ export function ReceiptPrint() {
                   </tr>
                 );
               })}
-              {sale?.deliveryFeeCents ? (
-                <tr><td /><td>Livraison</td><td className="num">1</td><td className="num">{money(sale.deliveryFeeCents / 100)}</td><td className="num">{money(sale.deliveryFeeCents / 100)}</td></tr>
+              {delivery.ttc ? (
+                <tr><td /><td>Livraison</td><td className="num">1</td><td className="num">{money(delivery.ttc)}</td><td className="num">{money(delivery.ttc)}</td></tr>
               ) : null}
             </tbody>
           </table>
@@ -137,6 +140,18 @@ export function ReceiptPrint() {
               <dt>Total TTC</dt>
               <dd>{money(amounts.ttc)}</dd>
             </div>
+            {settlement.depositCents > 0 ? (
+              <>
+                <div>
+                  <dt>Acompte déjà versé</dt>
+                  <dd>{money(settlement.depositCents / 100)}</dd>
+                </div>
+                <div className="total">
+                  <dt>{settlement.balanceCents < 0 ? "À rembourser" : "Reste à encaisser"}</dt>
+                  <dd>{money(Math.abs(settlement.balanceCents) / 100)}</dd>
+                </div>
+              </>
+            ) : null}
           </dl>
           {sale ? (
             <p className="receipt-meta">

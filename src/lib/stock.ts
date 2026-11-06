@@ -6,6 +6,7 @@ import type {
   ProductRow,
   Reservation,
   RestorationCost,
+  Sale,
 } from "@/lib/types";
 import { formatMonth, isSameMonth, isSameYear, monthKey } from "@/lib/format";
 
@@ -76,6 +77,7 @@ export function buildStats(
   products: Product[],
   rows: ProductRow[],
   movements: Movement[],
+  sales: Sale[] = [],
 ): InventoryStats {
   const months: MonthPoint[] = [];
   const now = new Date();
@@ -123,6 +125,26 @@ export function buildStats(
       bucket.cost += cost;
       bucket.margin += margin;
       bucket.salesCount += 1;
+    }
+  }
+
+  for (const sale of sales) {
+    if (sale.status === "voided" || !sale.deliveryFeeCents) continue;
+    const revenue = sale.deliveryFeeCents / 100;
+    totalRevenue += revenue;
+    totalMargin += revenue;
+    if (isSameYear(sale.date)) {
+      yearRevenue += revenue;
+      yearMargin += revenue;
+    }
+    if (isSameMonth(sale.date)) {
+      monthRevenue += revenue;
+      monthMargin += revenue;
+    }
+    const bucket = byKey.get(monthKey(sale.date));
+    if (bucket) {
+      bucket.revenue += revenue;
+      bucket.margin += revenue;
     }
   }
 

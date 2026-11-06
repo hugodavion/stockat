@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 1.1.3
+
+- L'acompte d'une réservation est déduit du reste à encaisser. Il reste inscrit sur le bon et dans l'historique.
+- Les frais de livraison entrent dans le total du bon et dans le chiffre d'affaires. Une vente annulée ne les compte plus.
+
 ## 1.1.2
 
 - Vendre depuis une réservation reprend le client, la quantité et la réservation.

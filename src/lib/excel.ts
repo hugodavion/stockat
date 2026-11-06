@@ -197,15 +197,18 @@ export function buildWorkbookXml(
   ];
 
   const sales = [
-    row([cell("N° bon"), cell("Date"), cell("Client"), cell("Paiement"), cell("Référence paiement"), cell("Livraison"), cell("Frais livraison"), cell("Montant articles"), cell("Annulé")]),
+    row([cell("N° bon"), cell("Date"), cell("Client"), cell("Paiement"), cell("Référence paiement"), cell("Livraison"), cell("Frais livraison"), cell("Montant articles"), cell("Acompte déjà versé"), cell("Reste à encaisser"), cell("Annulé")]),
     ...(extra.sales ?? []).map((sale) => {
       const amount = movements
         .filter((move) => move.saleId === sale.id && !move.voidedAt)
         .reduce((sum, move) => sum + move.unitPrice * move.quantity, 0);
+      const deposit = (sale.depositCents ?? 0) / 100;
+      const balance = sale.status === "voided" ? 0 : amount + sale.deliveryFeeCents / 100 - deposit;
       return row([
         cell(sale.receiptNumber), cell(formatDate(sale.date)), cell(sale.customerName),
         cell(sale.paymentMethod), cell(sale.paymentReference), cell(sale.deliveryStatus),
         cell(sale.deliveryFeeCents / 100, "Number"), cell(amount, "Number"),
+        cell(deposit, "Number"), cell(balance, "Number"),
         cell(sale.status === "voided" ? "Oui" : "Non"),
       ]);
     }),

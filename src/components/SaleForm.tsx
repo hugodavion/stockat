@@ -5,7 +5,10 @@ import { Button, Field, Modal } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { fromDateInput, money, nowIso, parseAmount, parseQty, toDateInput } from "@/lib/format";
 import { saveSale, type SaleLineInput } from "@/lib/sales";
-import type { DeliveryStatus, PaymentMethod } from "@/lib/types";
+import { withSettings } from "@/lib/settings";
+import { settlementOf } from "@/lib/settlement";
+import type { DeliveryStatus, PaymentMethod, Settings } from "@/lib/types";
+import { splitMoney } from "@/lib/vat";
 
 type DraftLine = SaleLineInput & { key: string };
 
@@ -19,6 +22,7 @@ export function SaleForm() {
     rows,
     parties,
     reservations,
+    settings,
   } = useInventoryContext();
   if (!saleOpen) return null;
   return (
@@ -31,6 +35,7 @@ export function SaleForm() {
       rows={rows}
       parties={parties}
       reservations={reservations}
+      settings={settings}
     />
   );
 }
@@ -43,6 +48,7 @@ function SaleFormInner({
   rows,
   parties,
   reservations,
+  settings,
 }: {
   initialProductId: string | null;
   initialReservationId: string | null;
@@ -51,6 +57,7 @@ function SaleFormInner({
   rows: ReturnType<typeof useInventoryContext>["rows"];
   parties: ReturnType<typeof useInventoryContext>["parties"];
   reservations: ReturnType<typeof useInventoryContext>["reservations"];
+  settings: Settings | undefined;
 }) {
   const presetReservation = reservations.find(
     (item) => item.id === initialReservationId && item.status === "active",
@@ -85,10 +92,22 @@ function SaleFormInner({
   const activeReservations = reservations.filter(
     (item) => item.status === "active" && (!partyId || item.partyId === partyId),
   );
-  const total = useMemo(
-    () => lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0) + parseAmount(deliveryFee),
-    [lines, deliveryFee],
-  );
+  const settlement = useMemo(() => {
+    const price = (amount: number) =>
+      splitMoney(
+        amount,
+        withSettings({
+          vatRate: settings?.vatRate ?? 20,
+          pricesAreTtc: settings?.pricesAreTtc === 0 ? 0 : 1,
+        }),
+      ).ttc;
+    const goodsCents = Math.round(
+      lines.reduce((sum, line) => sum + price(line.quantity * line.unitPrice), 0) * 100,
+    );
+    const deliveryCents = Math.round(price(Math.max(0, parseAmount(deliveryFee))) * 100);
+    const depositCents = reservations.find((item) => item.id === reservationId)?.depositCents ?? 0;
+    return settlementOf(goodsCents + deliveryCents, depositCents);
+  }, [lines, deliveryFee, reservationId, reservations, settings]);
 
   function addLine() {
     const row = rows.find((item) => item.id === selectedProduct);
@@ -221,7 +240,16 @@ function SaleFormInner({
           </>
         ) : null}
         <Field label="Note de vente"><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-        <p className="recap recap-box">Total du bon : <strong>{money(total)}</strong>. Rien n’est écrit avant l’enregistrement.</p>
+        <p className="recap recap-box">
+          Total du bon : <strong>{money(settlement.dueCents / 100)}</strong>
+          {settlement.depositCents > 0 ? (
+            <>
+              . Acompte déjà versé : <strong>{money(settlement.depositCents / 100)}</strong>
+              . {settlement.balanceCents < 0 ? "À rembourser" : "Reste à encaisser"} : <strong>{money(Math.abs(settlement.balanceCents) / 100)}</strong>
+            </>
+          ) : null}
+          . Rien n’est écrit avant l’enregistrement.
+        </p>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         <footer className="modal-actions">
           <Button type="button" variant="ghost" onClick={close}>Annuler</Button>
