@@ -27,6 +27,12 @@ function rankAddress(address) {
   return 3;
 }
 
+function isHeic(buffer) {
+  if (buffer.length < 12 || buffer.subarray(4, 8).toString("ascii") !== "ftyp") return false;
+  const brand = buffer.subarray(8, 12).toString("ascii");
+  return brand === "heic" || brand === "heix" || brand === "hevc" || brand === "hevx" || brand === "mif1" || brand === "msf1";
+}
+
 function imageType(buffer) {
   if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "image/jpeg";
   if (
@@ -187,7 +193,10 @@ function createPhotoLan(options) {
         }
         const type = imageType(body);
         if (!type) {
-          send(res, 415, JSON.stringify({ error: "La photo doit être une image JPEG, PNG ou WebP." }), "application/json; charset=utf-8");
+          const error = isHeic(body)
+            ? "Cette photo est au format HEIC. Stockat enregistre une photo JPEG, PNG ou WebP."
+            : "La photo doit être une image JPEG, PNG ou WebP.";
+          send(res, 415, JSON.stringify({ error }), "application/json; charset=utf-8");
           return;
         }
         const saved = await options.savePhoto(id, { buffer: body, type });
