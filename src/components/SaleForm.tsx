@@ -13,6 +13,7 @@ export function SaleForm() {
   const {
     saleOpen,
     saleInitialProductId,
+    saleReservationId,
     closeSale,
     openReceipt,
     rows,
@@ -22,8 +23,9 @@ export function SaleForm() {
   if (!saleOpen) return null;
   return (
     <SaleFormInner
-      key={saleInitialProductId ?? "sale"}
+      key={`${saleInitialProductId ?? "sale"}:${saleReservationId ?? ""}`}
       initialProductId={saleInitialProductId}
+      initialReservationId={saleReservationId}
       close={closeSale}
       openReceipt={openReceipt}
       rows={rows}
@@ -35,6 +37,7 @@ export function SaleForm() {
 
 function SaleFormInner({
   initialProductId,
+  initialReservationId,
   close,
   openReceipt,
   rows,
@@ -42,19 +45,30 @@ function SaleFormInner({
   reservations,
 }: {
   initialProductId: string | null;
+  initialReservationId: string | null;
   close: () => void;
   openReceipt: (id: string) => void;
   rows: ReturnType<typeof useInventoryContext>["rows"];
   parties: ReturnType<typeof useInventoryContext>["parties"];
   reservations: ReturnType<typeof useInventoryContext>["reservations"];
 }) {
-  const initial = rows.find((row) => row.id === initialProductId);
+  const presetReservation = reservations.find(
+    (item) => item.id === initialReservationId && item.status === "active",
+  );
+  const initial = rows.find((row) => row.id === (presetReservation?.productId ?? initialProductId));
   const [lines, setLines] = useState<DraftLine[]>(
-    initial ? [{ key: crypto.randomUUID(), productId: initial.id, quantity: 1, unitPrice: initial.salePrice }] : [],
+    initial
+      ? [{
+          key: crypto.randomUUID(),
+          productId: initial.id,
+          quantity: presetReservation?.quantity ?? 1,
+          unitPrice: initial.salePrice,
+        }]
+      : [],
   );
   const [selectedProduct, setSelectedProduct] = useState("");
-  const [partyId, setPartyId] = useState("");
-  const [reservationId, setReservationId] = useState("");
+  const [partyId, setPartyId] = useState(presetReservation?.partyId ?? "");
+  const [reservationId, setReservationId] = useState(presetReservation?.id ?? "");
   const [date, setDate] = useState(toDateInput(nowIso()));
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("non_renseigne");
   const [paymentReference, setPaymentReference] = useState("");

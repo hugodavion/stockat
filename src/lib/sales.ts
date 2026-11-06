@@ -150,8 +150,11 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
         };
         await db.movements.add(movement);
         const after = stockOf(product, [...allMovements, movement]).available;
+        const stillReserved = reservations.some(
+          (item) => item.productId === product.id && item.id !== converted?.id && item.expiresAt > stamp,
+        );
         await db.products.update(product.id, {
-          status: after <= 0 ? "vendu" : "en_stock",
+          status: after <= 0 ? "vendu" : stillReserved ? "reserve" : product.status === "restauration" ? "restauration" : "en_stock",
           updatedAt: stamp,
         });
       }

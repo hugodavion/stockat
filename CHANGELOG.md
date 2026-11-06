@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 1.1.2
+
+- Vendre depuis une réservation reprend le client, la quantité et la réservation.
+- Une vente partielle laisse le meuble réservé. Le stock réservé ne peut plus être vendu par le journal, et la marge inclut la restauration.
+
 ## 1.1.1
 
 - Étiquettes sans code-barres. Le nom, le prix et la référence restent lisibles.

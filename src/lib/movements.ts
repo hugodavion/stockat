@@ -110,10 +110,7 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
   let savedId = "";
   await db.transaction(
     "rw",
-    db.products,
-    db.movements,
-    db.parties,
-    db.settings,
+    [db.products, db.movements, db.parties, db.settings, db.reservations, db.restorationCosts],
     async () => {
       const product = await db.products.get(productId);
       if (!product) throw new Error("Article introuvable.");
@@ -130,6 +127,16 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
       if (input.type === "sortie" && quantity > available) {
         throw new Error(`Stock insuffisant : ${available} disponible${available > 1 ? "s" : ""}.`);
       }
+      const isSale = input.type === "sortie" && input.reason === "vente";
+      if (isSale) {
+        const reserved = (await db.reservations.where("status").equals("active").toArray())
+          .filter((item) => item.productId === product.id && item.expiresAt > nowIso())
+          .reduce((sum, item) => sum + item.quantity, 0);
+        const sellable = Math.max(0, available - reserved);
+        if (quantity > sellable) {
+          throw new Error(`${product.name} : ${sellable} disponible à la vente.`);
+        }
+      }
 
       const settings = await db.settings.get("main");
       const kind: PartyKind = input.type === "entree" ? "fournisseur" : "client";
@@ -140,7 +147,14 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
       }
 
       savedId = newId();
-      const isSale = input.type === "sortie" && input.reason === "vente";
+      const restorationTotalCents = isSale
+        ? (await db.restorationCosts.where("productId").equals(product.id).toArray())
+            .filter((item) => !item.voidedAt)
+            .reduce((sum, item) => sum + item.amountCents, 0)
+        : 0;
+      const acquiredUnits = Math.max(1, product.initialStock + stockOf(product, activeMovements).entries);
+      const restorationCents = isSale ? Math.round(restorationTotalCents / acquiredUnits) : 0;
+      const purchaseCents = isSale ? Math.round(validMoney(product.purchasePrice) * 100) : 0;
       const movement: Movement = {
         id: savedId,
         productId,
@@ -149,8 +163,10 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
         quantity,
         unitPrice,
         unitPriceCents: Math.round(unitPrice * 100),
-        unitCost: isSale ? validMoney(product.purchasePrice) : 0,
-        unitCostCents: isSale ? Math.round(validMoney(product.purchasePrice) * 100) : 0,
+        purchaseUnitCostCents: isSale ? purchaseCents : undefined,
+        restorationUnitCostCents: isSale ? restorationCents : undefined,
+        unitCost: isSale ? (purchaseCents + restorationCents) / 100 : 0,
+        unitCostCents: isSale ? purchaseCents + restorationCents : 0,
         vatRate: Number.isFinite(settings?.vatRate) ? settings!.vatRate : 20,
         pricesAreTtc: settings?.pricesAreTtc === 0 ? 0 : 1,
         receiptNumber: isSale ? nextReceiptNumber(allMovements, date) : undefined,
