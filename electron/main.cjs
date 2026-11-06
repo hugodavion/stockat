@@ -1,8 +1,10 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, shell } = require("electron");
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { pathToFileURL } = require("url");
 const localLlm = require("./localLlm.cjs");
+const { createPhotoLan } = require("./photoLan.cjs");
 
 const KEEP = 30;
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
@@ -42,6 +44,8 @@ let closeRequested = false;
 let closeAllowed = false;
 let closeTimer = null;
 let latestBackupJson = null;
+let photoLan = null;
+let photoLanStart = null;
 
 function asErrorMessage(error) {
   return error instanceof Error ? error.message : String(error);
@@ -485,6 +489,85 @@ ipcMain.handle("backup:close-failed", async (event, message) => {
   }
 });
 
+function askPhotoRenderer(channel, payload) {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    return Promise.reject(new Error("Stockat n'est pas prêt."));
+  }
+  const id = crypto.randomUUID();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      ipcMain.removeAllListeners(`photo-lan:reply:${id}`);
+      reject(new Error("Le registre n'a pas répondu."));
+    }, 12_000);
+    ipcMain.once(`photo-lan:reply:${id}`, (event, message) => {
+      clearTimeout(timer);
+      try {
+        assertTrustedIpc(event);
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      if (!message || message.ok !== true) reject(new Error(message?.error || "Échec."));
+      else resolve(message.result);
+    });
+    mainWindow.webContents.send("photo-lan:request", { id, channel, payload });
+  });
+}
+
+function stopPhotoLan() {
+  const current = photoLan;
+  const pending = photoLanStart;
+  photoLan = null;
+  return Promise.resolve(pending)
+    .catch(() => undefined)
+    .then(() => {
+      const running = current || photoLan;
+      photoLan = null;
+      return running ? running.stop() : undefined;
+    });
+}
+
+ipcMain.handle("photo-lan:start", async (event) => {
+  assertTrustedIpc(event);
+  if (photoLan?.info()) return photoLan.info();
+  if (photoLanStart) return photoLanStart;
+  const html = fs.readFileSync(path.join(__dirname, "phone-photo.html"), "utf8");
+  const session = createPhotoLan({
+    port: 47321,
+    html,
+    getItems: () => askPhotoRenderer("list", null),
+    getPhoto: (id) => askPhotoRenderer("photo", { id }),
+    savePhoto: (id, file) =>
+      askPhotoRenderer("save", {
+        id,
+        type: file.type,
+        data: file.buffer.toString("base64"),
+      }),
+    onSaved: (result) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("photo-lan:saved", result);
+    },
+  });
+  photoLanStart = session
+    .start()
+    .then((info) => {
+      photoLan = session;
+      return info;
+    })
+    .catch(async (error) => {
+      await session.stop();
+      throw error;
+    })
+    .finally(() => {
+      photoLanStart = null;
+    });
+  return photoLanStart;
+});
+
+ipcMain.handle("photo-lan:stop", async (event) => {
+  assertTrustedIpc(event);
+  await stopPhotoLan();
+});
+
 ipcMain.handle("llm:ready", async (event) => {
   assertTrustedIpc(event);
   return localLlm.ready();
@@ -543,6 +626,9 @@ if (!gotLock) {
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     return boot();
+  });
+  app.on("before-quit", () => {
+    void stopPhotoLan();
   });
   app.on("window-all-closed", () => app.quit());
 }

@@ -1,5 +1,9 @@
 # Historique des versions
 
+## À venir
+
+- Page téléphone sur le même Wi-Fi pour remplacer la photo d’un article pendant que Stockat est ouvert.
+
 ## 1.0.0-rc.2
 
 - Ventes multi-articles sur un seul bon, avec paiement et livraison.

@@ -1147,6 +1147,29 @@ button:disabled {
   gap: 12px;
 }
 
+.photo-phone-qr {
+  display: block;
+  width: 220px;
+  height: 220px;
+  margin: 0 auto;
+  background: white;
+  border-radius: 12px;
+}
+
+.photo-phone-code {
+  margin: 0;
+  text-align: center;
+  font-size: 28px;
+  letter-spacing: 0.18em;
+}
+
+.photo-phone-url,
+.photo-phone-urls {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 14px;
+}
+
 .sale-add-line {
   display: grid;
   grid-template-columns: 1fr auto;

@@ -1,20 +1,27 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
+import { openPhotoPhone } from "@/components/PhotoPhone";
 import { Button, Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
 import { CATEGORIES } from "@/lib/categories";
+import { isDesktop } from "@/lib/desktop";
 import { money, qty } from "@/lib/format";
 import { buildRows } from "@/lib/stock";
 import { STATUS_LABEL, STATUSES } from "@/lib/status";
 import type { ProductRow, ProductStatus } from "@/lib/types";
 
+function subscribeDesktop() {
+  return () => {};
+}
+
 export function ArticlesView() {
   const params = useSearchParams();
   const { products, movements, rows, stats, ready } = useInventory();
   const { openProduct, openMovement, openReservation, openInventory, openLabel } = useInventoryContext();
+  const desktop = useSyncExternalStore(subscribeDesktop, isDesktop, () => false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("tous");
   const [status, setStatus] = useState<"tous" | ProductStatus>(() => {
@@ -64,6 +71,7 @@ export function ArticlesView() {
           </p>
         </div>
         <div className="page-actions">
+          {desktop ? <Button variant="secondary" onClick={openPhotoPhone}>Photo du téléphone</Button> : null}
           <Button variant="secondary" onClick={openInventory}>Inventaire guidé</Button>
           <Button variant="entry" onClick={() => openMovement({ type: "entree", reason: "achat" })}>
             Achat
