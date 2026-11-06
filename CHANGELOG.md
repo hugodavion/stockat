@@ -1,8 +1,9 @@
 # Historique des versions
 
-## À venir
+## 1.1.0
 
 - Page téléphone sur le même Wi-Fi pour remplacer la photo d’un article pendant que Stockat est ouvert.
+- L’installateur reconnaît Stockat déjà présent et propose la mise à jour. Le registre est conservé.
 
 ## 1.0.0-rc.2
 

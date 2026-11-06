@@ -4,9 +4,10 @@
 
 1. Installer Node.js 20 ou supérieur et npm 10 ou supérieur.
 2. Partir d'un arbre Git propre.
-3. Exécuter `npm ci`.
-4. Exécuter `npm run check`.
-5. Exécuter `npm run dist`.
+3. Augmenter `version` dans `package.json` si cette livraison change le logiciel. Un correctif augmente le dernier chiffre (`1.1.1`). Une fonction nouvelle augmente le chiffre du milieu (`1.2.0`).
+4. Exécuter `npm ci`.
+5. Exécuter `npm run check`.
+6. Exécuter `npm run dist`.
 
 `npm run check` génère les types Next.js (`next typegen`) avant le contrôle TypeScript, pour qu'un clone neuf passe les mêmes contrôles.
 
@@ -32,4 +33,4 @@
 
 La signature Authenticode nécessite un certificat détenu par l'éditeur. Une version non signée peut déclencher Microsoft SmartScreen.
 
-Les contrôles GitHub Actions reproduisent `npm ci` puis `npm run check` sur Windows, et fabriquent les exécutables (job « Installateur Windows »). Les Setup et Portable sont joints au run, rubrique Artifacts, et publiés dans la préversion GitHub `v1.0.0-rc.2`.
+Les contrôles GitHub Actions reproduisent `npm ci` puis `npm run check` sur Windows, et fabriquent les exécutables (job « Installateur Windows »). Les Setup et Portable sont publiés dans la release GitHub dont le tag est la version de `package.json`.
