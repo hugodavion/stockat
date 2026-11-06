@@ -62,7 +62,7 @@ export function ReservationsView() {
                     <td className="num">
                       {reservation.status === "active" ? (
                         <>
-                          <button type="button" className="text-btn" onClick={() => openSale(reservation.productId)}>Vendre</button>
+                          <button type="button" className="text-btn" onClick={() => openSale(reservation.productId, reservation.id)}>Vendre</button>
                           <button type="button" className="text-btn" onClick={() => void cancel(reservation.id)}>Annuler</button>
                         </>
                       ) : null}

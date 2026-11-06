@@ -41,6 +41,7 @@ type InventoryContextValue = {
   movementPreset: MovementPreset | null;
   saleOpen: boolean;
   saleInitialProductId: string | null;
+  saleReservationId: string | null;
   reservationProductId: string | null;
   restorationProductId: string | null;
   inventoryOpen: boolean;
@@ -51,7 +52,7 @@ type InventoryContextValue = {
   closeProduct: () => void;
   openMovement: (preset?: MovementPreset) => void;
   closeMovement: () => void;
-  openSale: (productId?: string) => void;
+  openSale: (productId?: string, reservationId?: string) => void;
   closeSale: () => void;
   openReservation: (productId: string) => void;
   closeReservation: () => void;
@@ -91,6 +92,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   const [movementPreset, setMovementPreset] = useState<MovementPreset | null>(null);
   const [saleOpen, setSaleOpen] = useState(false);
   const [saleInitialProductId, setSaleInitialProductId] = useState<string | null>(null);
+  const [saleReservationId, setSaleReservationId] = useState<string | null>(null);
   const [reservationProductId, setReservationProductId] = useState<string | null>(null);
   const [restorationProductId, setRestorationProductId] = useState<string | null>(null);
   const [inventoryOpen, setInventoryOpen] = useState(false);
@@ -120,19 +122,22 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   const openMovement = useCallback((preset?: MovementPreset) => {
     if (preset?.type === "sortie" && preset.reason === "vente" && !preset.movementId) {
       setSaleInitialProductId(preset.productId ?? null);
+      setSaleReservationId(null);
       setSaleOpen(true);
       return;
     }
     setMovementPreset(preset ?? {});
   }, []);
   const closeMovement = useCallback(() => setMovementPreset(null), []);
-  const openSale = useCallback((productId?: string) => {
+  const openSale = useCallback((productId?: string, reservationId?: string) => {
     setSaleInitialProductId(productId ?? null);
+    setSaleReservationId(reservationId ?? null);
     setSaleOpen(true);
   }, []);
   const closeSale = useCallback(() => {
     setSaleOpen(false);
     setSaleInitialProductId(null);
+    setSaleReservationId(null);
   }, []);
   const openReservation = useCallback((productId: string) => setReservationProductId(productId), []);
   const closeReservation = useCallback(() => setReservationProductId(null), []);
@@ -229,6 +234,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       movementPreset,
       saleOpen,
       saleInitialProductId,
+      saleReservationId,
       reservationProductId,
       restorationProductId,
       inventoryOpen,
@@ -276,6 +282,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       movementPreset,
       saleOpen,
       saleInitialProductId,
+      saleReservationId,
       reservationProductId,
       restorationProductId,
       inventoryOpen,
