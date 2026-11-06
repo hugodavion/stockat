@@ -41,14 +41,6 @@ jobs:
           CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: npm run smoke:packaged
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Stockat-Windows-x64
-          path: |
-            dist-exe/Stockat-*-Setup-x64.exe
-            dist-exe/Stockat-*-Portable-x64.exe
-          if-no-files-found: error
-          retention-days: 14
       - name: Empreintes SHA-256
         shell: pwsh
         run: |
