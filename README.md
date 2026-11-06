@@ -7,6 +7,7 @@ Les données restent sur l'ordinateur. Une copie JSON est écrite automatiquemen
 ## Ce que fait le logiciel
 
 - Catalogue d'articles avec référence, photo, catégorie, description et prix
+- Photo envoyée depuis le téléphone, sur le même Wi-Fi, pendant que Stockat est ouvert
 - Stock d'ouverture, entrées, ventes, corrections et alertes
 - Blocage des sorties quand le stock est insuffisant
 - Journal des mouvements, annulation traçable, bons de vente numérotés

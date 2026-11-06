@@ -16,6 +16,7 @@ import { RestorationForm } from "@/components/RestorationForm";
 import { SaleForm } from "@/components/SaleForm";
 import { InventorySessionForm } from "@/components/InventorySessionForm";
 import { ProductLabel } from "@/components/ProductLabel";
+import { PhotoPhone } from "@/components/PhotoPhone";
 import { AssistantPanel } from "@/components/AssistantPanel";
 import { Button } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
@@ -114,6 +115,7 @@ function ShellInner({ children }: { children: ReactNode }) {
       <AdjustForm />
       <ReceiptPrint />
       <ProductLabel />
+      <PhotoPhone />
       <AssistantPanel />
     </div>
   );

@@ -46,6 +46,31 @@ const api = Object.freeze({
     return ipcRenderer.invoke("llm:local", prompt);
   },
   localLlmReady: () => ipcRenderer.invoke("llm:ready"),
+  photoLanStart: () => ipcRenderer.invoke("photo-lan:start"),
+  photoLanStop: () => ipcRenderer.invoke("photo-lan:stop"),
+  onPhotoLanRequest: (handler) => {
+    if (typeof handler !== "function") throw new TypeError("Gestionnaire invalide.");
+    const listener = (_event, message) => {
+      Promise.resolve()
+        .then(() => handler(message))
+        .then(
+          (result) => ipcRenderer.send(`photo-lan:reply:${message.id}`, { ok: true, result }),
+          (error) =>
+            ipcRenderer.send(`photo-lan:reply:${message.id}`, {
+              ok: false,
+              error: error instanceof Error ? error.message : "Échec.",
+            }),
+        );
+    };
+    ipcRenderer.on("photo-lan:request", listener);
+    return () => ipcRenderer.removeListener("photo-lan:request", listener);
+  },
+  onPhotoLanSaved: (handler) => {
+    if (typeof handler !== "function") throw new TypeError("Gestionnaire invalide.");
+    const listener = (_event, payload) => handler(payload);
+    ipcRenderer.on("photo-lan:saved", listener);
+    return () => ipcRenderer.removeListener("photo-lan:saved", listener);
+  },
 });
 
 contextBridge.exposeInMainWorld("stockat", api);

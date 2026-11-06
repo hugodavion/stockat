@@ -16,6 +16,25 @@ type StockatDesktop = {
   saveFile: (filename: string, content: string) => Promise<string | null>;
   completeLocal?: (prompt: string) => Promise<string>;
   localLlmReady?: () => Promise<boolean>;
+  photoLanStart?: () => Promise<PhotoLanSession>;
+  photoLanStop?: () => Promise<void>;
+  onPhotoLanRequest?: (
+    handler: (message: { id: string; channel: string; payload: PhotoLanPayload | null }) => Promise<unknown> | unknown,
+  ) => () => void;
+  onPhotoLanSaved?: (handler: (payload: { reference: string; name: string }) => void) => () => void;
+};
+
+export type PhotoLanSession = {
+  port: number;
+  code: string;
+  addresses: string[];
+  urls: string[];
+};
+
+export type PhotoLanPayload = {
+  id?: string;
+  type?: string;
+  data?: string;
 };
 
 declare global {
