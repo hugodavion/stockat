@@ -17,6 +17,14 @@ Var StockatInstalled
   LangString STOCKAT_INTRO_TITLE ${LANG_ENGLISH} "Stockat"
   LangString STOCKAT_INTRO_SUB ${LANG_FRENCH} "Version ${VERSION}"
   LangString STOCKAT_INTRO_SUB ${LANG_ENGLISH} "Version ${VERSION}"
+  LangString STOCKAT_INTRO_NEW ${LANG_FRENCH} "Stockat ${VERSION} va être installé pour ce compte Windows.$\r$\n$\r$\nS'il a déjà été utilisé sur ce compte, les articles, les clients et les ventes sont conservés."
+  LangString STOCKAT_INTRO_NEW ${LANG_ENGLISH} "Stockat ${VERSION} will be installed for this Windows account.$\r$\n$\r$\nIf it was already used on this account, the articles, clients and sales are kept."
+  LangString STOCKAT_INTRO_SAME ${LANG_FRENCH} "Stockat ${VERSION} est déjà installé.$\r$\n$\r$\nContinuer réinstalle le programme. Le registre de la boutique est conservé."
+  LangString STOCKAT_INTRO_SAME ${LANG_ENGLISH} "Stockat ${VERSION} is already installed.$\r$\n$\r$\nContinue reinstalls the program. The shop register is kept."
+  LangString STOCKAT_INTRO_UPDATE_BEFORE ${LANG_FRENCH} "Stockat "
+  LangString STOCKAT_INTRO_UPDATE_BEFORE ${LANG_ENGLISH} "Stockat "
+  LangString STOCKAT_INTRO_UPDATE_AFTER ${LANG_FRENCH} " est déjà installé.$\r$\n$\r$\nContinuer le met à jour vers la version ${VERSION}. Les articles, les clients, les ventes et les photos restent sur cet ordinateur."
+  LangString STOCKAT_INTRO_UPDATE_AFTER ${LANG_ENGLISH} " is already installed.$\r$\n$\r$\nContinue updates it to version ${VERSION}. Articles, clients, sales and photos stay on this computer."
 !macroend
 
 !macro customWelcomePage
@@ -31,22 +39,12 @@ Var StockatInstalled
       ReadRegStr $StockatInstalled HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}" "DisplayVersion"
     ${EndIf}
 
-    ${If} $LANGUAGE == ${LANG_FRENCH}
-      ${If} $StockatInstalled == ""
-        StrCpy $0 "Stockat ${VERSION} va être installé pour ce compte Windows.$\r$\n$\r$\nS'il a déjà été utilisé sur ce compte, les articles, les clients et les ventes sont conservés."
-      ${ElseIf} $StockatInstalled == "${VERSION}"
-        StrCpy $0 "Stockat ${VERSION} est déjà installé.$\r$\n$\r$\nContinuer réinstalle le programme. Le registre de la boutique est conservé."
-      ${Else}
-        StrCpy $0 "Stockat $StockatInstalled est déjà installé.$\r$\n$\r$\nContinuer le met à jour vers la version ${VERSION}. Les articles, les clients, les ventes et les photos restent sur cet ordinateur."
-      ${EndIf}
+    ${If} $StockatInstalled == ""
+      StrCpy $0 "$(STOCKAT_INTRO_NEW)"
+    ${ElseIf} $StockatInstalled == "${VERSION}"
+      StrCpy $0 "$(STOCKAT_INTRO_SAME)"
     ${Else}
-      ${If} $StockatInstalled == ""
-        StrCpy $0 "Stockat ${VERSION} will be installed for this Windows account.$\r$\n$\r$\nIf it was already used on this account, the articles, clients and sales are kept."
-      ${ElseIf} $StockatInstalled == "${VERSION}"
-        StrCpy $0 "Stockat ${VERSION} is already installed.$\r$\n$\r$\nContinue reinstalls the program. The shop register is kept."
-      ${Else}
-        StrCpy $0 "Stockat $StockatInstalled is already installed.$\r$\n$\r$\nContinue updates it to version ${VERSION}. Articles, clients, sales and photos stay on this computer."
-      ${EndIf}
+      StrCpy $0 "$(STOCKAT_INTRO_UPDATE_BEFORE)$StockatInstalled$(STOCKAT_INTRO_UPDATE_AFTER)"
     ${EndIf}
 
     nsDialogs::Create 1018
