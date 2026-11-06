@@ -101,6 +101,17 @@ describe("photo LAN", () => {
       body: Buffer.from("pas une image"),
     });
     expect(foreign.status).toBe(415);
+    const heic = Buffer.alloc(16);
+    heic.write("ftyp", 4, "ascii");
+    heic.write("heic", 8, "ascii");
+    const apple = await request(info.port, "/api/items/p1/photo", {
+      method: "POST",
+      code: info.code,
+      body: heic,
+    });
+    expect(apple.status).toBe(415);
+    expect((await apple.json()).error).toContain("HEIC");
+    expect(received).toEqual([{ id: "p1", type: "image/jpeg", bytes: 4 }]);
     const photo = await request(info.port, "/api/items/p1/photo", { code: info.code });
     expect(photo.headers.get("content-type")).toBe("image/jpeg");
     expect(Buffer.from(await photo.arrayBuffer()).subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));

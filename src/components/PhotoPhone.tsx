@@ -88,10 +88,14 @@ export function PhotoPhone() {
   useEffect(() => {
     if (!url) return;
     let cancelled = false;
-    void import("qrcode").then(async (QR) => {
-      const image = await QR.toDataURL(url, { margin: 1, width: 280, errorCorrectionLevel: "M" });
-      if (!cancelled) setQr({ url, image });
-    });
+    void import("qrcode")
+      .then(async (QR) => {
+        const image = await QR.toDataURL(url, { margin: 1, width: 280, errorCorrectionLevel: "M" });
+        if (!cancelled) setQr({ url, image });
+      })
+      .catch(() => {
+        if (!cancelled) setError("Le QR code n’a pas pu être affiché. Utilisez le lien ci-dessous.");
+      });
     return () => {
       cancelled = true;
     };
