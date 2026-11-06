@@ -1,6 +1,7 @@
 !ifndef BUILD_UNINSTALLER
 Var DesktopShortcutCheckbox
 Var CreateDesktopShortcut
+Var StockatInstalled
 !endif
 
 !macro customHeader
@@ -12,10 +13,48 @@ Var CreateDesktopShortcut
   LangString STOCKAT_SC_HINT ${LANG_ENGLISH} "A Start menu shortcut is always created. Uncheck the box if you do not want a desktop icon."
   LangString STOCKAT_SC_BOX ${LANG_FRENCH} "Créer une icône sur le bureau"
   LangString STOCKAT_SC_BOX ${LANG_ENGLISH} "Create a desktop icon"
+  LangString STOCKAT_INTRO_TITLE ${LANG_FRENCH} "Stockat"
+  LangString STOCKAT_INTRO_TITLE ${LANG_ENGLISH} "Stockat"
+  LangString STOCKAT_INTRO_SUB ${LANG_FRENCH} "Version ${VERSION}"
+  LangString STOCKAT_INTRO_SUB ${LANG_ENGLISH} "Version ${VERSION}"
 !macroend
 
 !macro customWelcomePage
-  !insertmacro MUI_PAGE_WELCOME
+  Page custom StockatIntroCreate
+
+  Function StockatIntroCreate
+    !insertmacro MUI_HEADER_TEXT "$(STOCKAT_INTRO_TITLE)" "$(STOCKAT_INTRO_SUB)"
+
+    StrCpy $StockatInstalled ""
+    ReadRegStr $StockatInstalled HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}" "DisplayVersion"
+    ${If} $StockatInstalled == ""
+      ReadRegStr $StockatInstalled HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}" "DisplayVersion"
+    ${EndIf}
+
+    ${If} $LANGUAGE == ${LANG_FRENCH}
+      ${If} $StockatInstalled == ""
+        StrCpy $0 "Stockat ${VERSION} va être installé pour ce compte Windows.$\r$\n$\r$\nS'il a déjà été utilisé sur ce compte, les articles, les clients et les ventes sont conservés."
+      ${ElseIf} $StockatInstalled == "${VERSION}"
+        StrCpy $0 "Stockat ${VERSION} est déjà installé.$\r$\n$\r$\nContinuer réinstalle le programme. Le registre de la boutique est conservé."
+      ${Else}
+        StrCpy $0 "Stockat $StockatInstalled est déjà installé.$\r$\n$\r$\nContinuer le met à jour vers la version ${VERSION}. Les articles, les clients, les ventes et les photos restent sur cet ordinateur."
+      ${EndIf}
+    ${Else}
+      ${If} $StockatInstalled == ""
+        StrCpy $0 "Stockat ${VERSION} will be installed for this Windows account.$\r$\n$\r$\nIf it was already used on this account, the articles, clients and sales are kept."
+      ${ElseIf} $StockatInstalled == "${VERSION}"
+        StrCpy $0 "Stockat ${VERSION} is already installed.$\r$\n$\r$\nContinue reinstalls the program. The shop register is kept."
+      ${Else}
+        StrCpy $0 "Stockat $StockatInstalled is already installed.$\r$\n$\r$\nContinue updates it to version ${VERSION}. Articles, clients, sales and photos stay on this computer."
+      ${EndIf}
+    ${EndIf}
+
+    nsDialogs::Create 1018
+    Pop $1
+    ${NSD_CreateLabel} 0 0u 100% 72u "$0"
+    Pop $1
+    nsDialogs::Show
+  FunctionEnd
 !macroend
 
 !macro customPageAfterChangeDir

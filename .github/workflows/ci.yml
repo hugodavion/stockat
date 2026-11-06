@@ -48,33 +48,29 @@ jobs:
             ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name } |
             Set-Content -Encoding ascii dist-exe\SHA256SUMS.txt
           Get-Content dist-exe\SHA256SUMS.txt
-      - name: Publier la préversion Windows
+      - name: Lire la version
+        id: appversion
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Version inattendue: $version" }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "value=$version" -Encoding ascii
+      - name: Publier la version Windows
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0-rc.2
-          name: Stockat 1.0.0-rc.2
+          tag_name: v${{ steps.appversion.outputs.value }}
+          name: Stockat ${{ steps.appversion.outputs.value }}
           target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
-          prerelease: true
-          make_latest: false
+          prerelease: false
+          make_latest: true
           fail_on_unmatched_files: true
           files: |
             dist-exe/Stockat-*-Setup-x64.exe
             dist-exe/Stockat-*-Portable-x64.exe
             dist-exe/SHA256SUMS.txt
           body: |
-            Préversion Windows à jour, construite automatiquement après les contrôles.
+            Version ${{ steps.appversion.outputs.value }}.
 
-            Fichiers :
-            - Stockat-1.0.0-Setup-x64.exe : installation Windows x64, à utiliser pour la cliente
-            - Stockat-1.0.0-Portable-x64.exe : version sans installation
-            - SHA256SUMS.txt : empreintes des deux exécutables
-
-            Cette version ajoute les ventes multi-articles, les réservations, l’achat complet, les fiches meuble, la restauration, l’inventaire guidé et les étiquettes. Une installation par-dessus une version précédente conserve le registre.
+            Le fichier à utiliser est le Setup. S'il trouve Stockat déjà installé, le premier écran propose la mise à jour. Les articles, les clients, les ventes et les photos restent dans le profil Windows.
 
             Ces fichiers ne sont pas signés. Windows peut afficher SmartScreen. Utilisez Informations complémentaires, puis Exécuter quand même uniquement pour cette version.
-
-            Vérification :
-            ```powershell
-            Get-FileHash .\Stockat-1.0.0-Setup-x64.exe -Algorithm SHA256
-            Get-FileHash .\Stockat-1.0.0-Portable-x64.exe -Algorithm SHA256
-            ```
