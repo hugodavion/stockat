@@ -60,8 +60,14 @@ function walkFor(dir, re) {
   return null;
 }
 
-function extractZip(zipPath, extractDir) {
+function extractZip(zipPath, extractDir, attempt = 1) {
   if (process.platform === "win32") {
+    // tar.exe (integre a Windows 10+) d'abord, Expand-Archive en secours.
+    if (attempt === 1) {
+      const tar = spawnSync("tar.exe", ["-xf", zipPath, "-C", extractDir], { encoding: "utf8" });
+      if (tar.status === 0) return;
+      console.log(`tar.exe a echoue (${tar.stderr || tar.status}), essai avec Expand-Archive.`);
+    }
     const powershell = spawnSync(
       "powershell.exe",
       [
@@ -90,9 +96,30 @@ async function fetchCli() {
   await download(LLAMA_ZIP_URL, zipPath);
   assertSha256(zipPath, LLAMA_ZIP_SHA256);
   extractZip(zipPath, extractDir);
+  let found = walkFor(extractDir, /^llama-cli\.exe$/i);
+  if (!found) {
+    // Sur certaines machines (antivirus, extraction interrompue) le fichier
+    // manque apres un premier essai : on reextrait avec l'autre methode.
+    console.log("llama-cli.exe introuvable apres extraction, nouvel essai.");
+    fs.rmSync(extractDir, { recursive: true, force: true });
+    fs.mkdirSync(extractDir, { recursive: true });
+    extractZip(zipPath, extractDir, 2);
+    found = walkFor(extractDir, /^llama-cli\.exe$/i);
+  }
   fs.rmSync(zipPath, { force: true });
-  const found = walkFor(extractDir, /^llama-cli\.exe$/i);
-  if (!found) throw new Error("llama-cli.exe absent de l'archive.");
+  if (!found) {
+    const listed = [];
+    const list = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) list(full);
+        else listed.push(path.relative(extractDir, full));
+      }
+    };
+    list(extractDir);
+    console.log(`Fichiers extraits (${listed.length}) : ${listed.filter((name) => /\.exe$/i.test(name)).join(", ")}`);
+    throw new Error("llama-cli.exe absent de l'archive.");
+  }
   const fromDir = path.dirname(found);
   for (const name of fs.readdirSync(fromDir)) {
     if (!/\.(exe|dll)$/i.test(name)) continue;
