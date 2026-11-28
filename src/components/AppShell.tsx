@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { findByCode } from "@/lib/barcode";
 import { AdjustForm } from "@/components/AdjustForm";
 import { InventoryProvider, useInventoryContext } from "@/components/InventoryProvider";
 import { ConfirmHost } from "@/components/ConfirmHost";
@@ -11,24 +12,69 @@ import { MovementForm } from "@/components/MovementForm";
 import { Onboarding } from "@/components/Onboarding";
 import { ProductForm } from "@/components/ProductForm";
 import { ReceiptPrint } from "@/components/ReceiptPrint";
+import { ReservationForm } from "@/components/ReservationForm";
+import { RestorationForm } from "@/components/RestorationForm";
+import { SaleForm } from "@/components/SaleForm";
+import { InventorySessionForm } from "@/components/InventorySessionForm";
+import { LabelsPrint } from "@/components/LabelsPrint";
+import { PhotoPhone } from "@/components/PhotoPhone";
 import { AssistantPanel } from "@/components/AssistantPanel";
-import { ExampleBanner } from "@/components/ExampleBanner";
+import { UpdateBanner } from "@/components/UpdateBanner";
 import { Button } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
 
 const LINKS = [
   { href: "/", label: "Tableau de bord" },
   { href: "/articles", label: "Articles" },
+  { href: "/reservations", label: "Réservations" },
   { href: "/mouvements", label: "Journal" },
   { href: "/clients", label: "Clients et fournisseurs" },
+  { href: "/registre", label: "Registre des achats" },
   { href: "/ca", label: "Chiffre d'affaires" },
   { href: "/parametres", label: "Réglages" },
 ];
 
 function ShellInner({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { settings, ready, stats, bootError } = useInventory();
+  const { settings, ready, stats, bootError, rows } = useInventory();
   const { openMovement } = useInventoryContext();
+  const [scanError, setScanError] = useState("");
+
+  // Douchette (facultative) : elle tape tres vite la reference puis Entree.
+  // Si aucun champ n'est en cours de saisie et aucune fenetre ouverte, on
+  // ouvre la vente de l'article. Sans douchette, rien ne change.
+  useEffect(() => {
+    let buffer = "";
+    let last = 0;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const busy =
+        target?.closest("input, textarea, select, [contenteditable='true']") || document.querySelector("[aria-modal='true']");
+      if (busy || event.ctrlKey || event.altKey || event.metaKey) {
+        buffer = "";
+        return;
+      }
+      const now = performance.now();
+      if (now - last > 80) buffer = "";
+      last = now;
+      if (event.key === "Enter") {
+        const code = buffer;
+        buffer = "";
+        if (code.length < 3) return;
+        const found = findByCode(code, rows);
+        if (found) {
+          setScanError("");
+          openMovement({ type: "sortie", reason: "vente", productId: found.id });
+        } else {
+          setScanError(`Code scanné inconnu : « ${code} ».`);
+        }
+        return;
+      }
+      if (event.key.length === 1) buffer += event.key;
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [rows, openMovement]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings?.theme ?? "terre";
@@ -98,13 +144,24 @@ function ShellInner({ children }: { children: ReactNode }) {
         </div>
       </aside>
       <main className="main" id="contenu-principal" tabIndex={-1}>
-        <ExampleBanner />
+        <UpdateBanner />
+        {scanError ? (
+          <p className="toast" role="alert" onClick={() => setScanError("")}>
+            {scanError}
+          </p>
+        ) : null}
         {children}
       </main>
       <ProductForm />
       <MovementForm />
+      <SaleForm />
+      <ReservationForm />
+      <RestorationForm />
+      <InventorySessionForm />
       <AdjustForm />
       <ReceiptPrint />
+      <LabelsPrint />
+      <PhotoPhone />
       <AssistantPanel />
     </div>
   );

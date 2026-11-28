@@ -7,7 +7,7 @@ import { ENTRY_REASONS, EXIT_REASONS, REASON_LABEL, TYPE_LABEL } from "@/lib/cat
 import { fromDateInput, money, nowIso, parseAmount, parseQty, qty, toDateInput } from "@/lib/format";
 import { useInventory } from "@/hooks/useInventory";
 import { saveMovement } from "@/lib/movements";
-import type { Movement, MovementReason, MovementType, Product } from "@/lib/types";
+import type { Movement, MovementReason, MovementType, PaymentMethod, Product, SellerIdentity } from "@/lib/types";
 import type { ProductRow } from "@/lib/types";
 
 export function MovementForm() {
@@ -70,6 +70,18 @@ function MovementFormInner({
   const [date, setDate] = useState(toDateInput(editing?.date ?? nowIso()));
   const [party, setParty] = useState(editing?.party ?? "");
   const [note, setNote] = useState(editing?.note ?? "");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">(editing?.paymentMethod ?? "");
+  const [sellerId, setSellerId] = useState<SellerIdentity>(
+    editing?.sellerId ?? { documentType: "", documentNumber: "", documentDate: "", documentAuthority: "", birth: "" },
+  );
+  const isPurchase = type === "entree" && reason === "achat";
+
+  function rememberedIdentity(name: string) {
+    const known = parties.find(
+      (item) => item.kind === "fournisseur" && item.name.trim().toLocaleLowerCase("fr") === name.trim().toLocaleLowerCase("fr"),
+    );
+    if (known?.identity) setSellerId({ birth: "", ...known.identity });
+  }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -136,6 +148,8 @@ function MovementFormInner({
         date: fromDateInput(date),
         party,
         note,
+        paymentMethod: isPurchase && paymentMethod ? paymentMethod : undefined,
+        sellerId: isPurchase ? sellerId : undefined,
       });
       closeMovement();
       if (print && type === "sortie" && reason === "vente") {
@@ -290,6 +304,7 @@ function MovementFormInner({
           <input
             value={party}
             onChange={(e) => setParty(e.target.value)}
+            onBlur={() => isPurchase && !sellerId.documentNumber && rememberedIdentity(party)}
             list={type === "entree" ? "fournisseurs-list" : "clients-list"}
             placeholder="Nom, ou choisir dans le carnet"
           />
@@ -308,6 +323,60 @@ function MovementFormInner({
               ))}
           </datalist>
         </Field>
+        {isPurchase ? (
+          <>
+            <Field label="Mode de paiement" hint="Noté dans le registre des achats.">
+              <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod | "")}>
+                <option value="">Non précisé</option>
+                <option value="especes">Espèces</option>
+                <option value="cheque">Chèque</option>
+                <option value="carte">Carte bancaire</option>
+                <option value="virement">Virement</option>
+                <option value="autre">Autre</option>
+              </select>
+            </Field>
+            <details className="seller-id" open={Boolean(sellerId.documentNumber)}>
+              <summary onClick={() => party.trim() && !sellerId.documentNumber && rememberedIdentity(party)}>
+                Acheté à un particulier ? Sa pièce d&apos;identité (registre des achats)
+              </summary>
+              <div className="two-col">
+                <Field label="Nature de la pièce">
+                  <select value={sellerId.documentType} onChange={(e) => setSellerId({ ...sellerId, documentType: e.target.value })}>
+                    <option value="">Choisir</option>
+                    <option>Carte d&apos;identité</option>
+                    <option>Passeport</option>
+                    <option>Permis de conduire</option>
+                    <option>Titre de séjour</option>
+                    <option>Autre</option>
+                  </select>
+                </Field>
+                <Field label="Numéro">
+                  <input value={sellerId.documentNumber} onChange={(e) => setSellerId({ ...sellerId, documentNumber: e.target.value })} />
+                </Field>
+                <Field label="Délivrée le">
+                  <input type="date" value={sellerId.documentDate} onChange={(e) => setSellerId({ ...sellerId, documentDate: e.target.value })} />
+                </Field>
+                <Field label="Par (autorité)">
+                  <input
+                    value={sellerId.documentAuthority}
+                    placeholder="Préfecture de..."
+                    onChange={(e) => setSellerId({ ...sellerId, documentAuthority: e.target.value })}
+                  />
+                </Field>
+              </div>
+              <Field label="Date et lieu de naissance du vendeur">
+                <input
+                  value={sellerId.birth ?? ""}
+                  placeholder="12/03/1958 à Lyon"
+                  onChange={(e) => setSellerId({ ...sellerId, birth: e.target.value })}
+                />
+              </Field>
+              <p className="muted">
+                Reprise automatiquement au prochain achat au même vendeur. L&apos;adresse vient de sa fiche.
+              </p>
+            </details>
+          </>
+        ) : null}
         <Field label="Note">
           <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>

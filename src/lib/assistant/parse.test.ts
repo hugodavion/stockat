@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   extractPartyName,
+  extractReference,
   looksLikeAddProduct,
   looksLikeCa,
   looksLikeHelp,
@@ -77,5 +78,13 @@ describe("assistant parse", () => {
 
   it("retire left d'une question de stock anglaise", () => {
     expect(stripIntent("how many chairs left?").toLowerCase()).toBe("chairs");
+  });
+
+  it("lit une référence saisie, sans en inventer", () => {
+    expect(extractReference("référence KH-01")).toBe("KH-01");
+    expect(extractReference("reference CT-12")).toBe("CT-12");
+    expect(extractReference("TBL-012")).toBe("TBL-012");
+    expect(extractReference("achat 80 vente 220")).toBeNull();
+    expect(extractReference("oui")).toBeNull();
   });
 });

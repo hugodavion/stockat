@@ -123,7 +123,9 @@ export function describePending(
       "",
       movementLine,
       line("Nom", pending.name, "phrase"),
-      line("Référence qui sera attribuée", pending.reference, "defaut"),
+      pending.reference
+        ? line("Référence", pending.reference, pending.referenceOrigin)
+        : "Référence : à saisir sur la fiche.",
       line("Catégorie", pending.category, pending.categoryOrigin),
       line("Prix d'achat", money(pending.purchasePrice), pending.purchaseOrigin),
       line("Prix de vente", money(pending.salePrice), pending.saleOrigin),

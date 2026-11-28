@@ -1,0 +1,105 @@
+import { bumpInventory, db } from "@/lib/db";
+import { newId, nowIso } from "@/lib/format";
+import { stockOf } from "@/lib/stock";
+import type { InventoryCount, InventorySession, Movement } from "@/lib/types";
+
+export async function startInventorySession(input: {
+  label: string;
+  locationFilter?: string;
+  productIds: string[];
+  note?: string;
+}) {
+  if (!input.productIds.length) throw new Error("Aucun article à inventorier.");
+  const id = newId();
+  const stamp = nowIso();
+  await db.transaction("rw", db.products, db.movements, db.inventorySessions, db.inventoryCounts, async () => {
+    const products = await db.products.bulkGet(input.productIds);
+    const movements = await db.movements.toArray();
+    const session: InventorySession = {
+      id,
+      label: input.label.trim() || `Inventaire ${new Date().toLocaleDateString("fr-FR")}`,
+      locationFilter: input.locationFilter?.trim() ?? "",
+      status: "draft",
+      startedAt: stamp,
+      note: input.note?.trim() ?? "",
+      createdAt: stamp,
+      updatedAt: stamp,
+    };
+    await db.inventorySessions.add(session);
+    const counts: InventoryCount[] = products.filter(Boolean).map((product) => ({
+      id: newId(),
+      sessionId: id,
+      productId: product!.id,
+      expectedQuantity: stockOf(product!, movements).available,
+      note: "",
+      createdAt: stamp,
+      updatedAt: stamp,
+    }));
+    await db.inventoryCounts.bulkAdd(counts);
+  });
+  bumpInventory();
+  return id;
+}
+
+export async function recordInventoryCount(sessionId: string, productId: string, counted: number, note = "") {
+  if (!Number.isSafeInteger(counted) || counted < 0) throw new Error("Le comptage doit être un entier positif ou nul.");
+  const row = await db.inventoryCounts.where("[sessionId+productId]").equals([sessionId, productId]).first();
+  if (!row) throw new Error("Ligne d’inventaire introuvable.");
+  await db.inventoryCounts.update(row.id, {
+    countedQuantity: counted,
+    countedAt: nowIso(),
+    note: note.trim(),
+    updatedAt: nowIso(),
+  });
+  bumpInventory();
+}
+
+export async function completeInventorySession(sessionId: string) {
+  await db.transaction("rw", db.inventorySessions, db.inventoryCounts, db.movements, db.products, async () => {
+    const session = await db.inventorySessions.get(sessionId);
+    if (!session || session.status !== "draft") throw new Error("Session d’inventaire introuvable.");
+    const counts = await db.inventoryCounts.where("sessionId").equals(sessionId).toArray();
+    if (counts.some((item) => item.countedQuantity == null)) throw new Error("Toutes les lignes doivent être comptées.");
+    const stamp = nowIso();
+    for (const count of counts) {
+      const delta = count.countedQuantity! - count.expectedQuantity;
+      if (delta === 0) continue;
+      const movement: Movement = {
+        id: newId(),
+        inventorySessionId: sessionId,
+        productId: count.productId,
+        type: delta > 0 ? "entree" : "sortie",
+        reason: "inventaire",
+        quantity: Math.abs(delta),
+        unitPrice: 0,
+        unitPriceCents: 0,
+        unitCost: 0,
+        unitCostCents: 0,
+        date: stamp,
+        party: "",
+        note: `Inventaire : ${session.label}${count.note ? `, ${count.note}` : ""}`,
+        createdAt: stamp,
+        updatedAt: stamp,
+        migrationQuality: "exact",
+      };
+      await db.movements.add(movement);
+      await db.inventoryCounts.update(count.id, { movementId: movement.id, updatedAt: stamp });
+    }
+    await db.inventorySessions.update(sessionId, {
+      status: "completed",
+      completedAt: stamp,
+      updatedAt: stamp,
+    });
+  });
+  bumpInventory();
+}
+
+export async function cancelInventorySession(sessionId: string) {
+  const session = await db.inventorySessions.get(sessionId);
+  if (!session || session.status !== "draft") return;
+  await db.inventorySessions.update(sessionId, {
+    status: "cancelled",
+    updatedAt: nowIso(),
+  });
+  bumpInventory();
+}

@@ -1,0 +1,160 @@
+// Mise a jour automatique de Stockat.
+//
+// Le paquet n'embarque pas node_modules : plutot que electron-updater, on
+// utilise le format standard d'electron-builder (latest.yml publie a cote de
+// l'installateur) avec les modules integres d'Electron et de Node.
+//
+// 1. Au demarrage puis toutes les 6 h : lecture de <feed>/latest.yml.
+// 2. Version plus recente : telechargement de l'installateur dans le dossier
+//    temporaire, verification de l'empreinte SHA-512 annoncee.
+// 3. Le logiciel affiche « Mise a jour prete ». A la demande de l'utilisateur
+//    (ou a la prochaine fermeture), la sauvegarde de fermeture est faite puis
+//    l'installateur est lance en mode silencieux et relance Stockat.
+const { app, net } = require("electron");
+const { spawn } = require("child_process");
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+
+const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+const FIRST_CHECK_DELAY_MS = 15 * 1000;
+const MAX_INSTALLER_BYTES = 1024 * 1024 * 1024;
+
+let state = { status: "idle", version: null, error: null };
+let installerPath = null;
+let listener = () => {};
+let timer = null;
+
+function feedUrl() {
+  if (process.env.STOCKAT_UPDATE_FEED) return process.env.STOCKAT_UPDATE_FEED;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(app.getAppPath(), "package.json"), "utf8"));
+    return typeof pkg.updateFeed === "string" ? pkg.updateFeed : "";
+  } catch {
+    return "";
+  }
+}
+
+function setState(next) {
+  state = { ...state, ...next };
+  listener(state);
+}
+
+/** Compare deux versions "1.2.3" (les suffixes -beta sont ignores). */
+function isNewer(remote, local) {
+  const parse = (value) =>
+    String(value)
+      .split("-")[0]
+      .split(".")
+      .map((part) => Number.parseInt(part, 10) || 0);
+  const a = parse(remote);
+  const b = parse(local);
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  }
+  return false;
+}
+
+/** Lecture minimale du latest.yml d'electron-builder (cles de premier niveau). */
+function parseLatestYml(text) {
+  const out = {};
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(/^([A-Za-z0-9]+):\s*['"]?(.*?)['"]?\s*$/);
+    if (match) out[match[1]] = match[2];
+  }
+  if (!out.version || !out.path || !out.sha512) throw new Error("Fichier de mise a jour incomplet.");
+  if (path.basename(out.path) !== out.path || !/\.exe$/i.test(out.path)) {
+    throw new Error("Nom d'installateur inattendu.");
+  }
+  return out;
+}
+
+function updatesSupported() {
+  // Pas de mise a jour en developpement ni pour la version portable (pas d'installateur).
+  return app.isPackaged && process.platform === "win32" && !process.env.PORTABLE_EXECUTABLE_DIR && Boolean(feedUrl());
+}
+
+async function download(url, file, expectedSha512) {
+  const response = await net.fetch(url, { cache: "no-store" });
+  if (!response.ok || !response.body) throw new Error(`Telechargement impossible (${response.status}).`);
+  const hash = crypto.createHash("sha512");
+  const temp = `${file}.part`;
+  const out = fs.createWriteStream(temp);
+  let size = 0;
+  try {
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_INSTALLER_BYTES) throw new Error("Installateur trop volumineux.");
+      hash.update(value);
+      if (!out.write(Buffer.from(value))) await new Promise((resolve) => out.once("drain", resolve));
+    }
+    await new Promise((resolve, reject) => out.end((error) => (error ? reject(error) : resolve())));
+  } catch (error) {
+    out.destroy();
+    fs.rmSync(temp, { force: true });
+    throw error;
+  }
+  if (hash.digest("base64") !== expectedSha512) {
+    fs.rmSync(temp, { force: true });
+    throw new Error("Empreinte de l'installateur incorrecte : mise a jour ignoree.");
+  }
+  fs.renameSync(temp, file);
+}
+
+async function check() {
+  if (!updatesSupported() || state.status === "downloading" || state.status === "ready") return state;
+  const base = feedUrl().replace(/\/+$/, "");
+  try {
+    setState({ status: "checking", error: null });
+    const response = await net.fetch(`${base}/latest.yml`, { cache: "no-store" });
+    if (!response.ok) throw new Error(`Serveur de mise a jour indisponible (${response.status}).`);
+    const latest = parseLatestYml(await response.text());
+    if (!isNewer(latest.version, app.getVersion())) {
+      setState({ status: "up-to-date", version: latest.version });
+      return state;
+    }
+    setState({ status: "downloading", version: latest.version });
+    const folder = path.join(app.getPath("temp"), "Stockat-maj");
+    fs.mkdirSync(folder, { recursive: true });
+    const file = path.join(folder, latest.path);
+    await download(`${base}/${encodeURIComponent(latest.path)}`, file, latest.sha512);
+    installerPath = file;
+    setState({ status: "ready", version: latest.version });
+  } catch (error) {
+    // Hors ligne ou serveur absent : on reessaiera plus tard, sans gener l'utilisateur.
+    setState({ status: "error", error: error instanceof Error ? error.message : String(error) });
+  }
+  return state;
+}
+
+function start(onChange) {
+  listener = onChange;
+  if (!updatesSupported()) {
+    setState({ status: "unsupported" });
+    return;
+  }
+  setTimeout(() => void check(), FIRST_CHECK_DELAY_MS);
+  timer = setInterval(() => void check(), CHECK_EVERY_MS);
+}
+
+/** A appeler une fois la fenetre fermee (sauvegarde faite) : lance l'installateur. */
+function installIfReady(relaunch) {
+  if (!installerPath || !fs.existsSync(installerPath)) return false;
+  if (timer) clearInterval(timer);
+  // --updated : l'installateur NSIS d'electron-builder reprend le dossier
+  // d'installation existant ; /S : silencieux ; --force-run : relance Stockat.
+  const args = ["--updated", "/S"];
+  if (relaunch) args.push("--force-run");
+  const child = spawn(installerPath, args, {
+    detached: true,
+    stdio: "ignore",
+  });
+  child.unref();
+  installerPath = null;
+  return true;
+}
+
+module.exports = { start, check, installIfReady, getState: () => state, isNewer, parseLatestYml };

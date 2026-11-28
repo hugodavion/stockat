@@ -1,3 +1,5 @@
+import type { MarginSet } from "@/lib/margin";
+
 export type MovementType = "entree" | "sortie";
 
 export type MovementReason =
@@ -13,6 +15,10 @@ export type ProductStatus = "en_stock" | "reserve" | "restauration" | "vendu";
 
 export type PartyKind = "client" | "fournisseur";
 export type ThemeId = "terre" | "ocean" | "foret" | "prune" | "nuit" | "contraste";
+export type MarginMode = "ttc" | "ht" | "tva-marge";
+export type PaymentMethod = "non_renseigne" | "especes" | "carte" | "virement" | "cheque" | "autre";
+export type FurnitureCondition = "non_renseigne" | "excellent" | "bon" | "usage" | "a_restaurer" | "restaure";
+export type DeliveryStatus = "non_requise" | "a_planifier" | "planifiee" | "livree" | "annulee";
 
 export type Product = {
   id: string;
@@ -25,8 +31,25 @@ export type Product = {
   salePrice: number;
   initialStock: number;
   alertThreshold: number;
+  /** Ancienne photo integree a la fiche. Depuis la 1.2.0 : table `photos` (photoIds). */
   photo: string | null;
+  /** Photos de l'article (table `photos`), la premiere est la photo principale. */
+  photoIds?: string[];
+  /** Valeurs des champs personnalises, par identifiant de champ. */
+  extra?: Record<string, string>;
   notes: string;
+  widthCm?: number | null;
+  heightCm?: number | null;
+  depthCm?: number | null;
+  lengthCm?: number | null;
+  diameterCm?: number | null;
+  material?: string;
+  era?: string;
+  style?: string;
+  condition?: FurnitureCondition;
+  storageLocation?: string;
+  provenance?: string;
+  supplierInvoiceNumber?: string;
   status: ProductStatus;
   archived: 0 | 1;
   createdAt: string;
@@ -64,7 +87,113 @@ export type Movement = {
   updatedAt?: string;
   voidedAt?: string;
   reversalOfId?: string;
+  saleId?: string;
+  inventorySessionId?: string;
+  purchaseUnitCostCents?: number;
+  restorationUnitCostCents?: number;
+  /** Mode de reglement d'un achat (registre des achats). Les ventes l'ont sur `Sale`. */
+  paymentMethod?: PaymentMethod;
+  /** Piece d'identite du vendeur, figee au moment de l'achat (registre des achats). */
+  sellerId?: SellerIdentity;
   migrationQuality?: "exact" | "estimated";
+};
+
+export type SellerIdentity = {
+  /** Nature de la piece : carte d'identite, passeport, permis... */
+  documentType: string;
+  documentNumber: string;
+  documentDate: string;
+  documentAuthority: string;
+  /** Date et lieu de naissance. */
+  birth?: string;
+};
+
+export type Photo = { id: string; productId: string; dataUrl: string; createdAt: string };
+
+export type CustomField = { id: string; label: string; onLabel?: boolean };
+
+export type Sale = {
+  id: string;
+  receiptNumber: string;
+  date: string;
+  partyId?: string;
+  customerName: string;
+  customerAddress: string;
+  customerPhone: string;
+  customerEmail: string;
+  paymentMethod: PaymentMethod;
+  paymentReference: string;
+  deliveryStatus: DeliveryStatus;
+  deliveryPlannedAt?: string;
+  deliveryAddress: string;
+  deliveryFeeCents: number;
+  deliveryNote: string;
+  depositCents?: number;
+  businessName: string;
+  businessOwnerName: string;
+  businessAddress: string;
+  businessPhone: string;
+  businessSiret: string;
+  note: string;
+  status: "active" | "voided";
+  createdAt: string;
+  updatedAt: string;
+  voidedAt?: string;
+  reversalOfId?: string;
+};
+
+export type Reservation = {
+  id: string;
+  productId: string;
+  partyId: string;
+  quantity: number;
+  reservedAt: string;
+  expiresAt: string;
+  depositCents: number;
+  depositPaymentMethod: PaymentMethod;
+  depositReference: string;
+  status: "active" | "converted" | "cancelled" | "expired";
+  note: string;
+  convertedSaleId?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type RestorationCost = {
+  id: string;
+  productId: string;
+  kind: "materiaux" | "main_oeuvre" | "transport" | "sous_traitance" | "autre";
+  date: string;
+  description: string;
+  amountCents: number;
+  createdAt: string;
+  updatedAt: string;
+  voidedAt?: string;
+};
+
+export type InventorySession = {
+  id: string;
+  label: string;
+  locationFilter: string;
+  status: "draft" | "completed" | "cancelled";
+  startedAt: string;
+  completedAt?: string;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type InventoryCount = {
+  id: string;
+  sessionId: string;
+  productId: string;
+  expectedQuantity: number;
+  countedQuantity?: number;
+  note: string;
+  movementId?: string;
+  countedAt?: string;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type Party = {
@@ -76,6 +205,12 @@ export type Party = {
   email: string;
   address: string;
   note: string;
+  /** Ce que recherche le client (une envie par ligne), pour le prevenir. */
+  wishes?: string;
+  /** Articles deja signales au client (pour ne pas le relancer deux fois). */
+  notifiedProductIds?: string[];
+  /** Derniere piece d'identite connue (vendeur particulier). */
+  identity?: SellerIdentity;
   createdAt: string;
   updatedAt: string;
 };
@@ -92,6 +227,14 @@ export type Settings = {
   pricesAreTtc: 0 | 1;
   exampleLoaded: 0 | 1;
   onboarded: 0 | 1;
+  /** Liste des categories proposees (ordre d'affichage). Absent = liste par defaut. */
+  categories?: string[];
+  /** Marge mise en avant. Absent = calcul historique (prix tel que saisi). */
+  marginMode?: MarginMode;
+  /** Champs libres ajoutes aux fiches articles. */
+  customFields?: CustomField[];
+  /** Au-dela de ce nombre de jours en stock, une piece est signalee comme dormante. */
+  dormantDays?: number;
 };
 
 export type ProductRow = Product & {
@@ -101,7 +244,13 @@ export type ProductRow = Product & {
   isAlert: boolean;
   isOut: boolean;
   stockValue: number;
+  saleValue: number;
   potentialMargin: number;
+  /** Date depuis laquelle la piece est en stock sans interruption (null si stock vide). */
+  inStockSince: string | null;
+  restorationCost?: number;
+  reservedQuantity?: number;
+  sellable?: number;
 };
 
 export type MonthPoint = {
@@ -121,12 +270,16 @@ export type InventoryStats = {
   restorationCount: number;
   piecesInStock: number;
   stockValue: number;
+  saleValue: number;
+  potentialMargin: number;
   monthRevenue: number;
   yearRevenue: number;
   totalRevenue: number;
   monthMargin: number;
   yearMargin: number;
   totalMargin: number;
+  /** Les trois lectures de la marge, pour les afficher cote a cote. */
+  margins?: { month: MarginSet; year: MarginSet; total: MarginSet };
   monthSales: number;
   months: MonthPoint[];
 };
