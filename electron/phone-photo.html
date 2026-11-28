@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Photos Stockat</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --paper: #efe6d8;
+        --ink: #1d1712;
+        --muted: #6d6256;
+        --line: #d9ccb8;
+        --surface: #fffaf2;
+        --terracotta: #a9442c;
+        --forest: #2f4a3c;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 17px/1.4 "Segoe UI", sans-serif;
+      }
+      header, main, form { padding: 16px; }
+      h1 { margin: 0; font-size: 28px; font-weight: 560; }
+      p { color: var(--muted); }
+      input, button { font: inherit; color: inherit; }
+      input[type="text"], input[type="search"] {
+        width: 100%;
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--surface);
+      }
+      button, .file {
+        border: 0;
+        border-radius: 999px;
+        padding: 10px 14px;
+        background: var(--terracotta);
+        color: white;
+      }
+      .file { position: relative; display: inline-block; overflow: hidden; background: var(--forest); }
+      .file input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+      .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+      #search {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+      }
+      .card {
+        display: grid;
+        grid-template-columns: 76px 1fr;
+        gap: 12px;
+        margin: 0 0 12px;
+        padding: 12px;
+        background: var(--surface);
+        border-radius: 16px;
+      }
+      img, .empty {
+        width: 76px;
+        height: 76px;
+        border-radius: 12px;
+        background: #eadfcf;
+        object-fit: cover;
+      }
+      .empty { display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+      strong, small { display: block; }
+      small { color: var(--muted); }
+      .status, .error { margin: 12px 0; }
+      .error { color: #9f2b1a; }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Photos</h1>
+      <p>La photo est enregistrée sur l’ordinateur. Rien n’est gardé dans le téléphone.</p>
+    </header>
+    <form id="gate">
+      <label>
+        Code affiché sur l’ordinateur
+        <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required />
+      </label>
+      <div class="row"><button type="submit">Ouvrir les articles</button></div>
+      <p id="gate-error" class="error"></p>
+    </form>
+    <main id="catalog" class="hidden">
+      <input id="search" type="search" placeholder="Référence ou nom" />
+      <p id="status" class="status"></p>
+      <div id="list"></div>
+    </main>
+    <script>
+      const params = new URLSearchParams(location.search);
+      let code = sessionStorage.getItem("stockat-photo-code") || params.get("c") || "";
+      let items = [];
+      const thumbUrls = new Map();
+      const thumbObserver = "IntersectionObserver" in window
+        ? new IntersectionObserver((entries) => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue;
+              thumbObserver.unobserve(entry.target);
+              void thumb(entry.target.dataset.id, entry.target);
+            }
+          }, { rootMargin: "400px" })
+        : null;
+
+      function showGate(message) {
+        document.querySelector("#catalog").classList.add("hidden");
+        document.querySelector("#gate").classList.remove("hidden");
+        document.querySelector("#gate-error").textContent = message || "";
+      }
+
+      function showCatalog() {
+        document.querySelector("#gate").classList.add("hidden");
+        document.querySelector("#catalog").classList.remove("hidden");
+      }
+
+      async function api(path, options) {
+        const headers = new Headers(options && options.headers);
+        headers.set("X-Stockat-Code", code);
+        const response = await fetch(path, { ...options, headers });
+        if (response.status === 401) {
+          code = "";
+          sessionStorage.removeItem("stockat-photo-code");
+          showGate("Ce code n’est plus valable. Regardez l’écran de l’ordinateur.");
+          throw new Error("code");
+        }
+        return response;
+      }
+
+      async function load() {
+        const response = await api("/api/items");
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "Impossible de lire le catalogue.");
+        items = Array.isArray(data.items) ? data.items : [];
+        render();
+      }
+
+      function render() {
+        const query = document.querySelector("#search").value.trim().toLocaleLowerCase("fr");
+        const list = document.querySelector("#list");
+        list.replaceChildren();
+        const visible = items.filter((item) => {
+          if (!query) return true;
+          return (item.reference + " " + item.name).toLocaleLowerCase("fr").includes(query);
+        });
+        if (!visible.length) {
+          const empty = document.createElement("p");
+          empty.className = "status";
+          empty.textContent = items.length ? "Aucun article ne correspond." : "Aucun article au catalogue.";
+          list.append(empty);
+          return;
+        }
+        for (const item of visible) {
+          const card = document.createElement("article");
+          card.className = "card";
+          const visual = item.hasPhoto ? document.createElement("img") : document.createElement("div");
+          if (item.hasPhoto) {
+            visual.alt = item.name;
+            visual.dataset.id = item.id;
+            if (thumbUrls.has(item.id)) visual.src = thumbUrls.get(item.id);
+            else if (thumbObserver) thumbObserver.observe(visual);
+            else void thumb(item.id, visual);
+          } else {
+            visual.className = "empty";
+            visual.textContent = "Sans photo";
+          }
+          const body = document.createElement("div");
+          const title = document.createElement("strong");
+          title.textContent = item.name;
+          const ref = document.createElement("small");
+          ref.textContent = item.reference;
+          const actions = document.createElement("div");
+          actions.className = "row";
+          actions.append(fileButton(item, "Prendre une photo", true), fileButton(item, "Choisir une photo", false));
+          body.append(title, ref, actions);
+          card.append(visual, body);
+          list.append(card);
+        }
+      }
+
+      async function thumb(id, image) {
+        if (!id) return;
+        if (thumbUrls.has(id)) {
+          image.src = thumbUrls.get(id);
+          return;
+        }
+        const response = await api("/api/items/" + encodeURIComponent(id) + "/photo");
+        if (!response.ok || response.status === 204) return;
+        const blob = await response.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        thumbUrls.set(id, objectUrl);
+        image.src = objectUrl;
+      }
+
+      function fileButton(item, label, camera) {
+        const control = document.createElement("label");
+        control.className = camera ? "file" : "file ghost";
+        control.textContent = label;
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/jpeg,image/png,image/webp";
+        if (camera) input.setAttribute("capture", "environment");
+        input.addEventListener("change", () => {
+          const file = input.files && input.files[0];
+          input.value = "";
+          if (file) void upload(item, file);
+        });
+        control.append(input);
+        return control;
+      }
+
+      async function upload(item, file) {
+        if (item.hasPhoto && !confirm("Cette photo remplace celle déjà enregistrée pour " + item.reference + ".")) return;
+        const status = document.querySelector("#status");
+        status.textContent = "Envoi de " + item.reference + "...";
+        try {
+          const response = await api("/api/items/" + encodeURIComponent(item.id) + "/photo", {
+            method: "POST",
+            headers: { "Content-Type": file.type || "application/octet-stream" },
+            body: file,
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "Envoi impossible.");
+          status.textContent = "Photo enregistrée sur l’ordinateur pour " + (data.reference || item.reference) + ".";
+          const previous = thumbUrls.get(item.id);
+          if (previous) URL.revokeObjectURL(previous);
+          thumbUrls.delete(item.id);
+          await load();
+        } catch (error) {
+          if (error instanceof Error && error.message !== "code") status.textContent = error.message;
+        }
+      }
+
+      document.querySelector("#gate").addEventListener("submit", (event) => {
+        event.preventDefault();
+        code = document.querySelector("#code").value.trim();
+        sessionStorage.setItem("stockat-photo-code", code);
+        showCatalog();
+        load().catch((error) => {
+          if (error instanceof Error && error.message !== "code") showGate(error.message);
+        });
+      });
+      document.querySelector("#search").addEventListener("input", render);
+      if (code) {
+        sessionStorage.setItem("stockat-photo-code", code);
+        showCatalog();
+        load().catch((error) => {
+          if (error instanceof Error && error.message !== "code") showGate(error.message);
+        });
+      }
+    </script>
+  </body>
+</html>

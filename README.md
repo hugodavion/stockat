@@ -2,13 +2,12 @@
 
 Logiciel Windows local pour une petite activité d'achat-revente. Il tient le catalogue, le stock, les achats, les ventes, les clients, les fournisseurs et la marge. Rien n'est envoyé en ligne.
 
-Les données restent sur l'ordinateur. Une copie JSON est écrite automatiquement dans `Documents\Stockat\sauvegardes`.
-
-Stockat est le nom de travail actuel. Il pourra encore évoluer avant la publication.
+Les données restent sur l'ordinateur. Une copie JSON est écrite automatiquement dans `Documents\Stockat\sauvegardes`. Une mise à jour du logiciel n'efface pas le registre.
 
 ## Ce que fait le logiciel
 
 - Catalogue d'articles avec référence, photo, catégorie, description et prix
+- Photo envoyée depuis le téléphone, sur le même Wi-Fi, pendant que Stockat est ouvert
 - Stock d'ouverture, entrées, ventes, corrections et alertes
 - Blocage des sorties quand le stock est insuffisant
 - Journal des mouvements, annulation traçable, bons de vente numérotés
@@ -47,8 +46,12 @@ npm run dist
 
 Les fichiers sortent dans `dist-exe` :
 
-- `Stockat-1.0.0-Setup-x64.exe` : installation Windows x64
-- `Stockat-1.0.0-Portable-x64.exe` : exécutable sans installation
+- `Stockat-<version>-Setup-x64.exe` : installation Windows x64
+- `Stockat-<version>-Portable-x64.exe` : exécutable sans installation
+
+Le numéro vient de `package.json`. On l’augmente à chaque livraison : un correctif change le dernier chiffre, une fonction nouvelle change le chiffre du milieu.
+
+Sur GitHub, le job « Installateur Windows » publie ces fichiers dans [Releases](https://github.com/dariohd/stockat/releases), sous le tag de cette version. Si Stockat est déjà installé, le Setup le dit dès le premier écran et propose la mise à jour.
 
 Une mise à jour n'écrase pas le registre. La version portable conserve elle aussi les données dans le profil Windows. Copier l'exécutable sur une clé USB ne déplace pas les données : utilisez la copie externe des réglages.
 

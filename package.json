@@ -1,13 +1,14 @@
 {
   "name": "stockat",
   "productName": "Stockat",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "type": "module",
   "private": true,
   "license": "MIT",
   "author": "dariohd",
   "description": "Stock, journal et chiffre d'affaires pour l'achat-revente de meubles.",
   "main": "electron/main.cjs",
+  "updateFeed": "https://github.com/hugodavion/stockat-releases/releases/latest/download",
   "packageManager": "npm@11.13.0",
   "engines": {
     "node": ">=20",
@@ -19,21 +20,23 @@
     "predev:desktop": "node scripts/fetch-model.cjs",
     "build": "next build",
     "desktop": "next build && electron .",
-    "dist": "next build && electron-builder --win",
+    "dist": "next build && electron-builder --win --publish never",
     "predist": "npm run fetch-model && npm run icon",
     "icon": "node scripts/make-icon.cjs",
     "fetch-model": "node scripts/fetch-model.cjs",
     "lint": "eslint",
     "lint:electron": "eslint electron/*.cjs scripts/*.cjs src/components/DesktopBackup.tsx",
+    "smoke:packaged": "node scripts/smoke-packaged.cjs",
     "typegen": "next typegen",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "npm run lint && npm run typecheck && npm run test && npm run build"
+    "check": "npm run lint && npm run lint:electron && npm run typecheck && npm run test && npm run build && npm audit --omit=dev --audit-level=high"
   },
   "dependencies": {
     "dexie": "^4.4.6",
-    "next": "16.3.4",
+    "next": "^16.4.2",
+    "qrcode": "^1.5.4",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
@@ -43,6 +46,7 @@
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.7",
     "@types/node": "^20",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "concurrently": "^9.2.1",
@@ -50,12 +54,15 @@
     "electron": "44.4.1",
     "electron-builder": "^26.0.12",
     "eslint": "^9",
-    "eslint-config-next": "16.3.4",
+    "eslint-config-next": "^16.4.2",
     "fake-indexeddb": "^6.2.5",
     "jsdom": "^26.1.0",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.11",
     "wait-on": "^8.0.5"
+  },
+  "overrides": {
+    "source-map-js": "1.2.2"
   }
 }

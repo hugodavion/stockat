@@ -4,12 +4,14 @@ import { useMemo, useState } from "react";
 import { Button, Empty, Field, Modal } from "@/components/ui";
 import { confirmAction } from "@/components/ConfirmHost";
 import { useInventory } from "@/hooks/useInventory";
+import { useInventoryContext } from "@/components/InventoryProvider";
 import { bumpInventory, db } from "@/lib/db";
-import { newId, nowIso } from "@/lib/format";
+import { formatDate, money, newId, nowIso } from "@/lib/format";
 import type { Party, PartyKind } from "@/lib/types";
 
 export function ClientsView() {
-  const { parties, ready } = useInventory();
+  const { parties, ready, movements, sales, reservations } = useInventory();
+  const { openReceipt } = useInventoryContext();
   const [kind, setKind] = useState<"tous" | PartyKind>("tous");
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<Party | null | undefined>(undefined);
@@ -111,6 +113,10 @@ export function ClientsView() {
         <PartyForm
           party={editing}
           onClose={() => setEditing(undefined)}
+          movements={movements}
+          sales={sales}
+          reservations={reservations}
+          openReceipt={openReceipt}
         />
       ) : null}
     </div>
@@ -132,7 +138,21 @@ function stampParty(kind: PartyKind): Party {
   };
 }
 
-function PartyForm({ party, onClose }: { party: Party; onClose: () => void }) {
+function PartyForm({
+  party,
+  onClose,
+  movements,
+  sales,
+  reservations,
+  openReceipt,
+}: {
+  party: Party;
+  onClose: () => void;
+  movements: ReturnType<typeof useInventory>["movements"];
+  sales: ReturnType<typeof useInventory>["sales"];
+  reservations: ReturnType<typeof useInventory>["reservations"];
+  openReceipt: (id: string) => void;
+}) {
   const { parties } = useInventory();
   const exists = parties.some((item) => item.id === party.id);
   const [form, setForm] = useState({
@@ -142,9 +162,15 @@ function PartyForm({ party, onClose }: { party: Party; onClose: () => void }) {
     email: party.email,
     address: party.address,
     note: party.note,
+    wishes: party.wishes ?? "",
+    identity: party.identity ?? { documentType: "", documentNumber: "", documentDate: "", documentAuthority: "", birth: "" },
   });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const partyMovements = movements.filter((move) => move.partyId === party.id);
+  const partySales = sales.filter((sale) => sale.partyId === party.id);
+  const partyReservations = reservations.filter((reservation) => reservation.partyId === party.id);
+  const activeReservations = partyReservations.filter((reservation) => reservation.status === "active");
 
   async function save() {
     const name = form.name.trim();
@@ -169,6 +195,11 @@ function PartyForm({ party, onClose }: { party: Party; onClose: () => void }) {
         email: form.email.trim(),
         address: form.address.trim(),
         note: form.note.trim(),
+        wishes: form.kind === "client" ? form.wishes.trim() : party.wishes,
+        identity:
+          form.kind === "fournisseur" && Object.values(form.identity).some((value) => value?.trim())
+            ? form.identity
+            : party.identity,
         updatedAt: nowIso(),
       });
       bumpInventory();
@@ -180,6 +211,10 @@ function PartyForm({ party, onClose }: { party: Party; onClose: () => void }) {
   }
 
   async function remove() {
+    if (activeReservations.length) {
+      setError("Annulez ou convertissez les réservations actives avant de supprimer ce client.");
+      return;
+    }
     if (
       !(await confirmAction({
         title: "Supprimer cette fiche",
@@ -190,9 +225,10 @@ function PartyForm({ party, onClose }: { party: Party; onClose: () => void }) {
     ) {
       return;
     }
-    await db.transaction("rw", db.parties, db.movements, async () => {
+    await db.transaction("rw", db.parties, db.movements, db.sales, async () => {
       await db.parties.delete(party.id);
       await db.movements.where("partyId").equals(party.id).modify({ partyId: undefined });
+      await db.sales.where("partyId").equals(party.id).modify({ partyId: undefined });
     });
     bumpInventory();
     onClose();
@@ -244,6 +280,72 @@ function PartyForm({ party, onClose }: { party: Party; onClose: () => void }) {
         <Field label="Note">
           <textarea rows={2} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
         </Field>
+        {form.kind === "client" ? (
+          <Field
+            label="Ce que recherche ce client"
+            hint="Une envie par ligne (ex. « buffet chêne », « chaises cannées »). Le tableau de bord vous prévient quand un article correspondant est en stock."
+          >
+            <textarea
+              rows={3}
+              value={form.wishes}
+              onChange={(e) => setForm({ ...form, wishes: e.target.value })}
+              placeholder={"buffet chêne\nmiroir doré"}
+            />
+          </Field>
+        ) : (
+          <details className="seller-id" open={Boolean(form.identity.documentNumber)}>
+            <summary>Pièce d&apos;identité (vendeur particulier, registre des achats)</summary>
+            <div className="two-col">
+              <Field label="Nature de la pièce">
+                <input value={form.identity.documentType} onChange={(e) => setForm({ ...form, identity: { ...form.identity, documentType: e.target.value } })} />
+              </Field>
+              <Field label="Numéro">
+                <input value={form.identity.documentNumber} onChange={(e) => setForm({ ...form, identity: { ...form.identity, documentNumber: e.target.value } })} />
+              </Field>
+              <Field label="Délivrée le">
+                <input type="date" value={form.identity.documentDate} onChange={(e) => setForm({ ...form, identity: { ...form.identity, documentDate: e.target.value } })} />
+              </Field>
+              <Field label="Par (autorité)">
+                <input value={form.identity.documentAuthority} onChange={(e) => setForm({ ...form, identity: { ...form.identity, documentAuthority: e.target.value } })} />
+              </Field>
+            </div>
+            <Field label="Date et lieu de naissance">
+              <input value={form.identity.birth ?? ""} onChange={(e) => setForm({ ...form, identity: { ...form.identity, birth: e.target.value } })} />
+            </Field>
+          </details>
+        )}
+        {exists && (partyMovements.length || partyReservations.length) ? (
+          <section className="party-history">
+            <h3>Historique</h3>
+            <div className="history-summary">
+              <span>{partySales.filter((sale) => sale.status === "active").length} vente(s)</span>
+              <span>{partyReservations.length} réservation(s)</span>
+              <strong>
+                {money(
+                  partyMovements
+                    .filter((move) => !move.voidedAt && move.type === "sortie" && move.reason === "vente")
+                    .reduce((sum, move) => sum + move.quantity * move.unitPrice, 0),
+                )}
+              </strong>
+            </div>
+            <ul>
+              {partySales.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map((sale) => (
+                <li key={sale.id}>
+                  <span>{formatDate(sale.date)}</span>
+                  <span>Vente {sale.receiptNumber}{sale.status === "voided" ? " · annulée" : ""}</span>
+                  <button type="button" className="text-btn" onClick={() => openReceipt(sale.id)}>Bon</button>
+                </li>
+              ))}
+              {partyReservations.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8).map((reservation) => (
+                <li key={reservation.id}>
+                  <span>{formatDate(reservation.createdAt)}</span>
+                  <span>Réservation · {reservation.status}</span>
+                  <span>{money(reservation.depositCents / 100)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         <footer className="modal-actions">
           {exists ? (

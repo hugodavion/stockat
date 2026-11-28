@@ -1,0 +1,292 @@
+"use client";
+
+import { findByCode } from "@/lib/barcode";
+import { useMemo, useState } from "react";
+import { Button, Field, Modal } from "@/components/ui";
+import { useInventoryContext } from "@/components/InventoryProvider";
+import { fromDateInput, money, nowIso, parseAmount, parseQty, toDateInput } from "@/lib/format";
+import { saveSale, type SaleLineInput } from "@/lib/sales";
+import { withSettings } from "@/lib/settings";
+import { settlementOf } from "@/lib/settlement";
+import type { DeliveryStatus, PaymentMethod, Settings } from "@/lib/types";
+import { splitMoney } from "@/lib/vat";
+
+type DraftLine = SaleLineInput & { key: string };
+
+export function SaleForm() {
+  const {
+    saleOpen,
+    saleInitialProductId,
+    saleReservationId,
+    closeSale,
+    openReceipt,
+    rows,
+    parties,
+    reservations,
+    settings,
+  } = useInventoryContext();
+  if (!saleOpen) return null;
+  return (
+    <SaleFormInner
+      key={`${saleInitialProductId ?? "sale"}:${saleReservationId ?? ""}`}
+      initialProductId={saleInitialProductId}
+      initialReservationId={saleReservationId}
+      close={closeSale}
+      openReceipt={openReceipt}
+      rows={rows}
+      parties={parties}
+      reservations={reservations}
+      settings={settings}
+    />
+  );
+}
+
+function SaleFormInner({
+  initialProductId,
+  initialReservationId,
+  close,
+  openReceipt,
+  rows,
+  parties,
+  reservations,
+  settings,
+}: {
+  initialProductId: string | null;
+  initialReservationId: string | null;
+  close: () => void;
+  openReceipt: (id: string) => void;
+  rows: ReturnType<typeof useInventoryContext>["rows"];
+  parties: ReturnType<typeof useInventoryContext>["parties"];
+  reservations: ReturnType<typeof useInventoryContext>["reservations"];
+  settings: Settings | undefined;
+}) {
+  const presetReservation = reservations.find(
+    (item) => item.id === initialReservationId && item.status === "active",
+  );
+  const initial = rows.find((row) => row.id === (presetReservation?.productId ?? initialProductId));
+  const [lines, setLines] = useState<DraftLine[]>(
+    initial
+      ? [{
+          key: crypto.randomUUID(),
+          productId: initial.id,
+          quantity: presetReservation?.quantity ?? 1,
+          unitPrice: initial.salePrice,
+        }]
+      : [],
+  );
+  const [codeInput, setCodeInput] = useState("");
+  const [codeError, setCodeError] = useState("");
+  const [selectedProduct, setSelectedProduct] = useState("");
+  const [partyId, setPartyId] = useState(presetReservation?.partyId ?? "");
+  const [reservationId, setReservationId] = useState(presetReservation?.id ?? "");
+  const [date, setDate] = useState(toDateInput(nowIso()));
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("non_renseigne");
+  const [paymentReference, setPaymentReference] = useState("");
+  const [deliveryStatus, setDeliveryStatus] = useState<DeliveryStatus>("non_requise");
+  const [deliveryPlannedAt, setDeliveryPlannedAt] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [deliveryFee, setDeliveryFee] = useState("0");
+  const [deliveryNote, setDeliveryNote] = useState("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const clients = parties.filter((item) => item.kind === "client");
+  const activeReservations = reservations.filter(
+    (item) => item.status === "active" && (!partyId || item.partyId === partyId),
+  );
+  const settlement = useMemo(() => {
+    const price = (amount: number) =>
+      splitMoney(
+        amount,
+        withSettings({
+          vatRate: settings?.vatRate ?? 20,
+          pricesAreTtc: settings?.pricesAreTtc === 0 ? 0 : 1,
+        }),
+      ).ttc;
+    const goodsCents = Math.round(
+      lines.reduce((sum, line) => sum + price(line.quantity * line.unitPrice), 0) * 100,
+    );
+    const deliveryCents = Math.round(price(Math.max(0, parseAmount(deliveryFee))) * 100);
+    const depositCents = reservations.find((item) => item.id === reservationId)?.depositCents ?? 0;
+    return settlementOf(goodsCents + deliveryCents, depositCents);
+  }, [lines, deliveryFee, reservationId, reservations, settings]);
+
+  function addLine() {
+    const row = rows.find((item) => item.id === selectedProduct);
+    if (!row) return;
+    setLines((current) => {
+      const hit = current.find((item) => item.productId === row.id);
+      if (hit) return current.map((item) => item.productId === row.id ? { ...item, quantity: item.quantity + 1 } : item);
+      return [...current, { key: crypto.randomUUID(), productId: row.id, quantity: 1, unitPrice: row.salePrice }];
+    });
+    setSelectedProduct("");
+  }
+
+  async function submit(print: boolean) {
+    setBusy(true);
+    setError("");
+    try {
+      const id = await saveSale({
+        lines: lines.map(({ productId, quantity, unitPrice }) => ({ productId, quantity, unitPrice })),
+        date: fromDateInput(date),
+        partyId: partyId || undefined,
+        reservationId: reservationId || undefined,
+        paymentMethod,
+        paymentReference,
+        deliveryStatus,
+        deliveryPlannedAt: deliveryPlannedAt || undefined,
+        deliveryAddress,
+        deliveryFee: parseAmount(deliveryFee),
+        deliveryNote,
+        note,
+      });
+      close();
+      if (print) openReceipt(id);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Impossible d’enregistrer la vente.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={close} wide title="Nouvelle vente" subtitle="Plusieurs meubles, un seul bon de vente.">
+      <form className="form-stack" onSubmit={(event) => { event.preventDefault(); void submit(false); }}>
+        <div className="sale-add-line">
+          <Field label="Ajouter un article">
+            <select value={selectedProduct} onChange={(e) => setSelectedProduct(e.target.value)}>
+              <option value="">Choisir dans le stock</option>
+              {rows.filter((row) => (row.sellable ?? row.available) > 0).map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.reference} · {row.name} · dispo {row.sellable ?? row.available}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Button type="button" variant="secondary" disabled={!selectedProduct} onClick={addLine}>Ajouter</Button>
+          <Field label="Ou par référence" hint={codeError || undefined}>
+            <input
+              value={codeInput}
+              placeholder="ex. TBL-012, puis Entrée"
+              onChange={(e) => {
+                setCodeInput(e.target.value);
+                setCodeError("");
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || !codeInput.trim()) return;
+                event.preventDefault();
+                const found = findByCode(codeInput, rows.filter((row) => (row.sellable ?? row.available) > 0));
+                if (!found) {
+                  setCodeError(`Aucun article disponible ne porte la référence « ${codeInput.trim()} ».`);
+                  return;
+                }
+                setLines((current) =>
+                  current.some((line) => line.productId === found.id)
+                    ? current
+                    : [...current, { key: crypto.randomUUID(), productId: found.id, quantity: 1, unitPrice: found.salePrice }],
+                );
+                setCodeInput("");
+              }}
+            />
+          </Field>
+        </div>
+        {lines.length ? (
+          <div className="sale-lines">
+            {lines.map((line) => {
+              const row = rows.find((item) => item.id === line.productId);
+              return (
+                <div className="sale-line" key={line.key}>
+                  <div><strong>{row?.reference}</strong><span>{row?.name}</span></div>
+                  <input aria-label={`Quantité ${row?.name}`} type="number" min="1" max={row?.available} step="1" value={line.quantity}
+                    onChange={(e) => setLines((current) => current.map((item) => item.key === line.key ? { ...item, quantity: parseQty(e.target.value) } : item))} />
+                  <input aria-label={`Prix ${row?.name}`} type="number" min="0.01" step="0.01" value={line.unitPrice}
+                    onChange={(e) => setLines((current) => current.map((item) => item.key === line.key ? { ...item, unitPrice: parseAmount(e.target.value) } : item))} />
+                  <strong>{money(line.quantity * line.unitPrice)}</strong>
+                  <button type="button" className="text-btn" onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))}>Retirer</button>
+                </div>
+              );
+            })}
+          </div>
+        ) : <p className="muted">Ajoutez au moins un article.</p>}
+        <div className="two-col">
+          <Field label="Client">
+            <select value={partyId} onChange={(e) => setPartyId(e.target.value)}>
+              <option value="">Client de passage</option>
+              {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Réservation à convertir">
+            <select value={reservationId} onChange={(e) => {
+              const id = e.target.value;
+              setReservationId(id);
+              const reservation = reservations.find((item) => item.id === id);
+              if (reservation) {
+                setPartyId(reservation.partyId);
+                const product = rows.find((item) => item.id === reservation.productId);
+                if (product) {
+                  setLines((current) => {
+                    const existing = current.find((item) => item.productId === product.id);
+                    if (existing) return current.map((item) => item.productId === product.id ? { ...item, quantity: Math.max(item.quantity, reservation.quantity) } : item);
+                    return [...current, { key: crypto.randomUUID(), productId: product.id, quantity: reservation.quantity, unitPrice: product.salePrice }];
+                  });
+                }
+              }
+            }}>
+              <option value="">Aucune</option>
+              {activeReservations.map((item) => {
+                const row = rows.find((product) => product.id === item.productId);
+                return <option key={item.id} value={item.id}>{row?.reference} · échéance {new Date(item.expiresAt).toLocaleDateString("fr-FR")}</option>;
+              })}
+            </select>
+          </Field>
+        </div>
+        <div className="three-col">
+          <Field label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="Paiement">
+            <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
+              <option value="non_renseigne">Non renseigné</option><option value="especes">Espèces</option>
+              <option value="carte">Carte</option><option value="virement">Virement</option>
+              <option value="cheque">Chèque</option><option value="autre">Autre</option>
+            </select>
+          </Field>
+          <Field label="Référence paiement"><input value={paymentReference} onChange={(e) => setPaymentReference(e.target.value)} /></Field>
+        </div>
+        <div className="three-col">
+          <Field label="Livraison">
+            <select value={deliveryStatus} onChange={(e) => setDeliveryStatus(e.target.value as DeliveryStatus)}>
+              <option value="non_requise">Retrait boutique</option><option value="a_planifier">À planifier</option>
+              <option value="planifiee">Planifiée</option><option value="livree">Livrée</option>
+            </select>
+          </Field>
+          <Field label="Date prévue"><input type="date" value={deliveryPlannedAt} onChange={(e) => setDeliveryPlannedAt(e.target.value)} /></Field>
+          <Field label="Frais de livraison"><input type="number" min="0" step="0.01" value={deliveryFee} onChange={(e) => setDeliveryFee(e.target.value)} /></Field>
+        </div>
+        {deliveryStatus !== "non_requise" ? (
+          <>
+            <Field label="Adresse de livraison"><textarea rows={2} value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} /></Field>
+            <Field label="Note livraison"><input value={deliveryNote} onChange={(e) => setDeliveryNote(e.target.value)} /></Field>
+          </>
+        ) : null}
+        <Field label="Note de vente"><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <p className="recap recap-box">
+          Total du bon : <strong>{money(settlement.dueCents / 100)}</strong>
+          {settlement.depositCents > 0 ? (
+            <>
+              . Acompte déjà versé : <strong>{money(settlement.depositCents / 100)}</strong>
+              . {settlement.balanceCents < 0 ? "À rembourser" : "Reste à encaisser"} : <strong>{money(Math.abs(settlement.balanceCents) / 100)}</strong>
+            </>
+          ) : null}
+          . Rien n’est écrit avant l’enregistrement.
+        </p>
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        <footer className="modal-actions">
+          <Button type="button" variant="ghost" onClick={close}>Annuler</Button>
+          <div className="page-actions">
+            <Button type="submit" disabled={busy || !lines.length}>Enregistrer</Button>
+            <Button type="button" variant="secondary" disabled={busy || !lines.length} onClick={() => void submit(true)}>Enregistrer et imprimer</Button>
+          </div>
+        </footer>
+      </form>
+    </Modal>
+  );
+}

@@ -2,7 +2,7 @@ import { bumpInventory, db } from "@/lib/db";
 import { newId, nowIso } from "@/lib/format";
 import { saveMovement } from "@/lib/movements";
 import { upsertParty } from "@/lib/parties";
-import { guessCategory, nextReference } from "@/lib/assistant/parse";
+import { guessCategory, normalizeReference } from "@/lib/assistant/parse";
 import { stockOf } from "@/lib/stock";
 import type { MovementReason, MovementType, PartyKind, Product, ProductStatus } from "@/lib/types";
 
@@ -62,13 +62,9 @@ export async function createProductFromChat(input: {
   }
   const existing = await db.products.toArray();
   const category = input.category || guessCategory(input.name);
-  const reference =
-    input.reference?.trim() ||
-    nextReference(
-      category,
-      existing.map((item) => item.reference),
-    );
-  const referenceNormalized = reference.trim().replace(/\s+/g, " ").toLocaleLowerCase("fr");
+  const reference = normalizeReference(input.reference ?? "");
+  if (!reference) throw new Error("La référence est obligatoire.");
+  const referenceNormalized = reference.toLocaleLowerCase("fr");
   if (existing.some((item) => (item.referenceNormalized ?? item.reference.toLocaleLowerCase("fr")) === referenceNormalized)) {
     throw new Error("Cette référence existe déjà.");
   }
