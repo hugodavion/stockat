@@ -182,7 +182,9 @@ export function dimensionsOf(
 
 /** Prix d'etiquette : "1 250 €" pour un montant rond, "89,90 €" sinon. */
 export function tagPrice(value: number): string {
-  const text = money(value);
+  // L'espace fine des milliers (U+202F) n'existe pas dans la police serif des
+  // etiquettes : on la remplace par une espace insecable classique.
+  const text = money(value).replace(/ /g, " ");
   return Number.isInteger(Math.round(value * 100) / 100) ? text.replace(/[,.]00(?=\s*€)/, "") : text;
 }
 
