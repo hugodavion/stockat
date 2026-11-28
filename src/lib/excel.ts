@@ -52,6 +52,7 @@ export function buildWorkbookXml(
     inventoryCounts?: InventoryCount[];
   } = {},
 ): string {
+  const customFields = settings?.customFields ?? [];
   const byId = new Map(rows.map((item) => [item.id, item]));
 
   const articles = [
@@ -67,7 +68,8 @@ export function buildWorkbookXml(
       cell("Seuil d'alerte"),
       cell("Prix d'achat"),
       cell("Prix de vente"),
-      cell("Valeur du stock"),
+      cell("Valeur du stock (achat)"),
+      cell("Valeur du stock (vente)"),
       cell("Alerte"),
       cell("Réservé"),
       cell("Vendable"),
@@ -80,6 +82,7 @@ export function buildWorkbookXml(
       cell("Emplacement"),
       cell("Provenance"),
       cell("Facture fournisseur"),
+      ...customFields.map((field) => cell(field.label)),
     ]),
     ...rows.map((item) =>
       row([
@@ -95,6 +98,7 @@ export function buildWorkbookXml(
         cell(item.purchasePrice, "Number"),
         cell(item.salePrice, "Number"),
         cell(Math.max(item.stockValue, 0), "Number"),
+        cell(Math.max(item.saleValue, 0), "Number"),
         cell(item.isAlert ? "Oui" : "Non"),
         cell(item.reservedQuantity ?? 0, "Number"),
         cell(item.sellable ?? item.available, "Number"),
@@ -113,6 +117,7 @@ export function buildWorkbookXml(
         cell(item.storageLocation ?? ""),
         cell(item.provenance ?? ""),
         cell(item.supplierInvoiceNumber ?? ""),
+        ...customFields.map((field) => cell(item.extra?.[field.id] ?? "")),
       ]),
     ),
   ];
@@ -168,6 +173,16 @@ export function buildWorkbookXml(
     row([cell("Marge du mois"), cell(stats.monthMargin, "Number")]),
     row([cell("Marge de l'annee"), cell(stats.yearMargin, "Number")]),
     row([cell("Valeur du stock (prix d'achat)"), cell(stats.stockValue, "Number")]),
+    row([cell("Valeur du stock (prix de vente)"), cell(stats.saleValue, "Number")]),
+    row([cell("Marge potentielle du stock"), cell(stats.potentialMargin, "Number")]),
+    ...(stats.margins
+      ? [
+          row([cell("Marge de l'annee TTC"), cell(stats.margins.year.ttc, "Number")]),
+          row([cell("Marge de l'annee HT (TVA classique)"), cell(stats.margins.year.ht, "Number")]),
+          row([cell("Marge de l'annee nette (TVA sur marge)"), cell(stats.margins.year.vatOnMargin, "Number")]),
+          row([cell("TVA due sur la marge (annee)"), cell(stats.margins.year.vatDueOnMargin, "Number")]),
+        ]
+      : []),
     row([cell("Articles en catalogue"), cell(stats.productCount, "Number")]),
     row([cell("Pieces en stock"), cell(stats.piecesInStock, "Number")]),
     row([cell("Articles sous le seuil"), cell(stats.alertCount, "Number")]),
@@ -244,6 +259,20 @@ ${sheet("Ventes", sales)}
 ${sheet("Réservations", reservations)}
 ${sheet("Restauration", restoration)}
 ${sheet("Tableau de bord", dashboard)}
+</Workbook>`;
+}
+
+/** Classeur d'une seule feuille (en-tetes + lignes), lisible par Excel. */
+export function buildSimpleWorkbook(name: string, header: string[], lines: (string | number)[][]): string {
+  const rows = [
+    row(header.map((value) => cell(value))),
+    ...lines.map((line) => row(line.map((value) => cell(value, typeof value === "number" ? "Number" : "String")))),
+  ];
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+ xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+${sheet(name, rows)}
 </Workbook>`;
 }
 

@@ -9,6 +9,8 @@ import type {
   MovementType,
   Party,
   PartyKind,
+  PaymentMethod,
+  SellerIdentity,
 } from "@/lib/types";
 
 const REASONS: Record<MovementType, MovementReason[]> = {
@@ -26,7 +28,29 @@ export type SaveMovementInput = {
   date: string;
   party: string;
   note: string;
+  paymentMethod?: PaymentMethod;
+  /** Piece d'identite du vendeur (achat a un particulier, registre des achats). */
+  sellerId?: SellerIdentity;
 };
+
+const PAYMENT_METHODS = new Set<PaymentMethod>(["especes", "cheque", "carte", "virement", "autre"]);
+
+function validPayment(value: unknown): PaymentMethod | undefined {
+  return PAYMENT_METHODS.has(value as PaymentMethod) ? (value as PaymentMethod) : undefined;
+}
+
+function cleanSellerId(value: SellerIdentity | undefined): SellerIdentity | undefined {
+  if (!value) return undefined;
+  const clean = (text: unknown) => (typeof text === "string" ? text.trim().slice(0, 200) : "");
+  const out: SellerIdentity = {
+    documentType: clean(value.documentType),
+    documentNumber: clean(value.documentNumber),
+    documentDate: clean(value.documentDate),
+    documentAuthority: clean(value.documentAuthority),
+    birth: clean(value.birth),
+  };
+  return Object.values(out).some(Boolean) ? out : undefined;
+}
 
 function requiredText(value: unknown, label: string) {
   if (typeof value !== "string" || !value.trim()) {
@@ -59,14 +83,24 @@ function normalizeName(value: string) {
   return value.trim().replace(/\s+/g, " ").toLocaleLowerCase("fr");
 }
 
-async function partySnapshot(kind: PartyKind, rawName: string): Promise<Party | undefined> {
+async function partySnapshot(
+  kind: PartyKind,
+  rawName: string,
+  identity?: SellerIdentity,
+): Promise<Party | undefined> {
   const name = rawName.trim().replace(/\s+/g, " ");
   if (!name) return undefined;
   const normalized = normalizeName(name);
   const existing = (await db.parties.where("kind").equals(kind).toArray()).find(
     (item) => normalizeName(item.name) === normalized,
   );
-  if (existing) return existing;
+  if (existing) {
+    if (identity) {
+      await db.parties.update(existing.id, { identity, updatedAt: nowIso() });
+      return { ...existing, identity };
+    }
+    return existing;
+  }
   const now = nowIso();
   const party: Party = {
     id: newId(),
@@ -77,6 +111,7 @@ async function partySnapshot(kind: PartyKind, rawName: string): Promise<Party | 
     email: "",
     address: "",
     note: "",
+    identity,
     createdAt: now,
     updatedAt: now,
   };
@@ -140,7 +175,9 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
 
       const settings = await db.settings.get("main");
       const kind: PartyKind = input.type === "entree" ? "fournisseur" : "client";
-      const party = await partySnapshot(kind, input.party);
+      const isPurchase = input.type === "entree" && input.reason === "achat";
+      const sellerId = isPurchase ? cleanSellerId(input.sellerId) : undefined;
+      const party = await partySnapshot(kind, input.party, sellerId);
       const now = nowIso();
       if (editing) {
         await db.movements.update(editing.id, { voidedAt: now, updatedAt: now });
@@ -187,6 +224,8 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
         createdAt: now,
         updatedAt: now,
         reversalOfId: editing?.id,
+        paymentMethod: isPurchase ? validPayment(input.paymentMethod) : undefined,
+        sellerId,
         migrationQuality: "exact",
       };
       await db.movements.add(movement);
