@@ -34,9 +34,9 @@ afterAll(async () => {
 });
 
 describe("sauvegardes", () => {
-  it("exporte un instantané transactionnel v4 restaurable", async () => {
+  it("exporte un instantané transactionnel v5 restaurable", async () => {
     const backup = await exportBackup();
-    expect(backup.version).toBe(4);
+    expect(backup.version).toBe(5);
     await db.products.clear();
     await importBackup(backup);
     expect(await db.products.get(product.id)).toMatchObject({
@@ -92,5 +92,38 @@ describe("sauvegardes", () => {
     backup.products.push({ ...backup.products[0], id: "p2", reference: "tbl-001" });
     await expect(importBackup(backup)).rejects.toThrow("double");
     expect(await db.products.count()).toBe(1);
+  });
+
+  it("garde les photos dans un export manuel et les restaure", async () => {
+    const PHOTO = "data:image/jpeg;base64,/9j/AAAA";
+    const [first] = await db.products.toArray();
+    await db.photos.add({ id: "ph1", productId: first.id, dataUrl: PHOTO, createdAt: first.createdAt });
+    await db.products.update(first.id, { photoIds: ["ph1"] });
+    const backup = await exportBackup();
+    expect(backup.photos).toHaveLength(1);
+    await db.photos.clear();
+    await importBackup(JSON.parse(JSON.stringify(backup)));
+    expect(await db.photos.get("ph1")).toMatchObject({ productId: first.id, dataUrl: PHOTO });
+    expect((await db.products.get(first.id))?.photoIds).toEqual(["ph1"]);
+  });
+
+  it("n'embarque pas les photos dans la sauvegarde automatique", async () => {
+    const [first] = await db.products.toArray();
+    await db.photos.add({ id: "ph1", productId: first.id, dataUrl: "data:image/jpeg;base64,/9j/AAAA", createdAt: first.createdAt });
+    await db.products.update(first.id, { photoIds: ["ph1"] });
+    const backup = await exportBackup({ photos: false });
+    expect(backup.photos).toBeUndefined();
+    expect(backup.products.find((item) => item.id === first.id)?.photoIds).toEqual(["ph1"]);
+  });
+
+  it("convertit l'ancienne photo integree d'une sauvegarde 1.1.3 (v4)", async () => {
+    const PHOTO = "data:image/jpeg;base64,/9j/AAAA";
+    const backup = await exportBackup();
+    const legacy = { ...backup, version: 4, photos: undefined, products: backup.products.map((item) => ({ ...item, photoIds: undefined, photo: PHOTO })) };
+    await importBackup(JSON.parse(JSON.stringify(legacy)));
+    const restored = (await db.products.toArray())[0];
+    expect(restored.photo).toBeNull();
+    expect(restored.photoIds).toHaveLength(1);
+    expect((await db.photos.get(restored.photoIds![0]))?.dataUrl).toBe(PHOTO);
   });
 });

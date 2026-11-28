@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { forgetPhoto, loadPhoto, MAX_PHOTOS, photoIdsOf, rememberPhoto } from "@/lib/photos";
+import { cleanExtra } from "@/lib/customFields";
 import { Button, Field, Modal } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { CategorySelect } from "@/components/CategorySelect";
@@ -25,7 +27,7 @@ const empty = {
   initialStock: "1",
   alertThreshold: "0",
   notes: "",
-  photo: null as string | null,
+  extra: {} as Record<string, string>,
   status: "en_stock" as ProductStatus,
   widthCm: "",
   heightCm: "",
@@ -45,6 +47,8 @@ const empty = {
   purchaseDate: toDateInput(new Date().toISOString()),
 };
 
+type FormPhoto = { id: string; dataUrl: string; isNew: boolean };
+
 function formFrom(product?: Product) {
   if (!product) return empty;
   return {
@@ -57,7 +61,7 @@ function formFrom(product?: Product) {
     initialStock: String(product.initialStock),
     alertThreshold: String(product.alertThreshold),
     notes: product.notes,
-    photo: product.photo,
+    extra: { ...(product.extra ?? {}) },
     status: product.status ?? "en_stock",
     widthCm: product.widthCm == null ? "" : String(product.widthCm),
     heightCm: product.heightCm == null ? "" : String(product.heightCm),
@@ -132,18 +136,67 @@ function ProductFormInner({
   history: ReturnType<typeof movementsOf>;
   row?: ReturnType<typeof useInventory>["rows"][number];
 }) {
+  const { settings } = useInventory();
+  const customFields = settings?.customFields ?? [];
   const [form, setForm] = useState(() => formFrom(existing));
+  const [photos, setPhotos] = useState<FormPhoto[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function onPhoto(file: File | undefined) {
-    if (!file) return;
+  // Photos existantes : chargees a l'ouverture (une ancienne photo integree
+  // devient la photo principale de la galerie a l'enregistrement).
+  useEffect(() => {
+    if (!existing) return;
+    let alive = true;
+    const ids = photoIdsOf(existing);
+    void Promise.all(ids.map((id) => loadPhoto(id).then((dataUrl) => ({ id, dataUrl })))).then((loaded) => {
+      if (!alive) return;
+      const list: FormPhoto[] = loaded
+        .filter((item): item is { id: string; dataUrl: string } => Boolean(item.dataUrl))
+        .map((item) => ({ ...item, isNew: false }));
+      if (!ids.length && existing.photo) list.push({ id: newId(), dataUrl: existing.photo, isNew: true });
+      setPhotos(list);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [existing]);
+
+  async function onPhotos(files: FileList | null | undefined) {
+    if (!files?.length) return;
+    const room = MAX_PHOTOS - photos.length;
+    if (room <= 0) {
+      setError(`${MAX_PHOTOS} photos maximum par article.`);
+      return;
+    }
     try {
-      const photo = await compressImage(file);
-      setForm((prev) => ({ ...prev, photo }));
+      const added: FormPhoto[] = [];
+      for (const file of Array.from(files).slice(0, room)) {
+        added.push({ id: newId(), dataUrl: await compressImage(file), isNew: true });
+      }
+      setPhotos((current) => [...current, ...added].slice(0, MAX_PHOTOS));
+      setError(files.length > room ? `${MAX_PHOTOS} photos maximum : les suivantes n'ont pas été ajoutées.` : "");
     } catch {
       setError("Impossible de lire la photo.");
     }
+  }
+
+  function makeMain(id: string) {
+    setPhotos((current) => {
+      const picked = current.find((item) => item.id === id);
+      return picked ? [picked, ...current.filter((item) => item.id !== id)] : current;
+    });
+  }
+
+  /** Ajoute les nouvelles photos et retire celles enlevees de la galerie. */
+  async function writePhotos(productId: string, stamp: string) {
+    const keep = new Set(photos.map((item) => item.id));
+    const removed = existing ? photoIdsOf(existing).filter((id) => !keep.has(id)) : [];
+    for (const photo of photos.filter((item) => item.isNew)) {
+      await db.photos.put({ id: photo.id, productId, dataUrl: photo.dataUrl, createdAt: stamp });
+    }
+    if (removed.length) await db.photos.bulkDelete(removed);
+    removed.forEach(forgetPhoto);
   }
 
   async function save() {
@@ -189,7 +242,9 @@ function ProductFormInner({
             ? 0
             : Math.max(0, parseQty(form.initialStock)),
         alertThreshold: Math.max(0, parseQty(form.alertThreshold)),
-        photo: form.photo,
+        photo: null,
+        photoIds: photos.map((item) => item.id),
+        extra: cleanExtra(form.extra, customFields),
         notes: form.notes.trim(),
         widthCm: form.widthCm.trim() ? parseAmount(form.widthCm) : null,
         heightCm: form.heightCm.trim() ? parseAmount(form.heightCm) : null,
@@ -242,13 +297,18 @@ function ProductFormInner({
           updatedAt: stamp,
           migrationQuality: "exact",
         };
-        await db.transaction("rw", db.products, db.movements, async () => {
+        await db.transaction("rw", db.products, db.movements, db.photos, async () => {
+          await writePhotos(payload.id, stamp);
           await db.products.add(payload);
           await db.movements.add(movement);
         });
       } else {
-        await db.products.put(payload);
+        await db.transaction("rw", db.products, db.photos, async () => {
+          await writePhotos(payload.id, stamp);
+          await db.products.put(payload);
+        });
       }
+      for (const photo of photos) rememberPhoto(photo.id, photo.dataUrl);
       bumpInventory();
       closeProduct();
     } catch (cause) {
@@ -297,21 +357,57 @@ function ProductFormInner({
         }}
       >
         <div className="photo-field">
-          {form.photo ? (
+          {photos[0] ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={form.photo} alt="" className="photo-preview" />
+            <img src={photos[0].dataUrl} alt="" className="photo-preview" />
           ) : (
             <div className="photo-placeholder">Pas de photo</div>
           )}
-          <label className="btn btn-secondary photo-btn">
-            Ajouter une photo
-            <input
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={(event) => void onPhoto(event.target.files?.[0])}
-            />
-          </label>
+          {photos.length > 1 ? (
+            <ul className="photo-thumbs" aria-label="Autres photos">
+              {photos.slice(1).map((photo, index) => (
+                <li key={photo.id}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photo.dataUrl} alt={`Photo ${index + 2}`} />
+                  <span className="photo-thumb-actions">
+                    <button type="button" className="text-btn" onClick={() => makeMain(photo.id)}>
+                      Principale
+                    </button>
+                    <button
+                      type="button"
+                      className="text-btn"
+                      onClick={() => setPhotos((current) => current.filter((item) => item.id !== photo.id))}
+                    >
+                      Retirer
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {photos.length < MAX_PHOTOS ? (
+            <label className="btn btn-secondary photo-btn">
+              {photos.length ? "Ajouter des photos" : "Ajouter une photo"}
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(event) => {
+                  void onPhotos(event.target.files);
+                  event.target.value = "";
+                }}
+              />
+            </label>
+          ) : null}
+          {photos[0] ? (
+            <button type="button" className="text-btn" onClick={() => setPhotos((current) => current.slice(1))}>
+              Retirer la photo principale
+            </button>
+          ) : null}
+          <small className="muted">
+            {photos.length}/{MAX_PHOTOS} photos
+          </small>
         </div>
 
         <div className="form-fields">
@@ -352,6 +448,21 @@ function ProductFormInner({
               placeholder="Essence, dimensions, etat..."
             />
           </Field>
+          {customFields.length ? (
+            <div className="two-col custom-fields">
+              {customFields.map((field) => (
+                <Field key={field.id} label={field.label}>
+                  <input
+                    value={form.extra[field.id] ?? ""}
+                    maxLength={200}
+                    onChange={(e) =>
+                      setForm((current) => ({ ...current, extra: { ...current.extra, [field.id]: e.target.value } }))
+                    }
+                  />
+                </Field>
+              ))}
+            </div>
+          ) : null}
           <div className="three-col">
             <Field label="Matière">
               <input value={form.material} onChange={(e) => setForm({ ...form, material: e.target.value })} placeholder="Chêne, rotin, laiton..." />
