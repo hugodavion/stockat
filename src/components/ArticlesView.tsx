@@ -9,7 +9,8 @@ import { useInventory } from "@/hooks/useInventory";
 import { categoryList } from "@/lib/categories";
 import { isDesktop } from "@/lib/desktop";
 import { money, qty } from "@/lib/format";
-import { buildRows } from "@/lib/stock";
+import { buildRows, daysSince, DEFAULT_DORMANT_DAYS } from "@/lib/stock";
+import { formatAge } from "@/lib/format-age";
 import { useMainPhoto } from "@/lib/photos";
 import { STATUS_LABEL, STATUSES } from "@/lib/status";
 import type { ProductRow, ProductStatus } from "@/lib/types";
@@ -31,6 +32,9 @@ export function ArticlesView() {
   });
   const [onlyAlert, setOnlyAlert] = useState(params.get("alerte") === "1");
   const [archivedOnly, setArchivedOnly] = useState(false);
+  const [onlyDormant, setOnlyDormant] = useState(params.get("dormants") === "1");
+  const dormantDays = settings?.dormantDays ?? DEFAULT_DORMANT_DAYS;
+  const dormantCount = rows.filter((item) => (daysSince(item.inStockSince) ?? 0) >= dormantDays).length;
   const archivedRows = useMemo(
     () => buildRows(products, movements, true).filter((item) => item.archived === 1),
     [products, movements],
@@ -41,6 +45,7 @@ export function ArticlesView() {
     const q = search.trim().toLowerCase();
     return sourceRows.filter((item) => {
       if (onlyAlert && !item.isAlert) return false;
+      if (onlyDormant && (daysSince(item.inStockSince) ?? 0) < dormantDays) return false;
       if (category !== "tous" && item.category !== category) return false;
       if (status !== "tous" && item.status !== status) return false;
       if (!q) return true;
@@ -50,7 +55,7 @@ export function ArticlesView() {
         item.description.toLowerCase().includes(q)
       );
     });
-  }, [sourceRows, search, category, onlyAlert, status]);
+  }, [sourceRows, search, category, onlyAlert, onlyDormant, dormantDays, status]);
 
   const totals = useMemo(
     () =>
@@ -110,6 +115,7 @@ export function ArticlesView() {
           onClick={() => {
             setStatus("tous");
             setOnlyAlert(false);
+            setOnlyDormant(false);
             setArchivedOnly(false);
           }}
         >
@@ -155,6 +161,18 @@ export function ArticlesView() {
           }}
         >
           Archivés · {qty(archivedRows.length)}
+        </button>
+        <button
+          type="button"
+          className={onlyDormant ? "on alert" : "alert"}
+          aria-pressed={onlyDormant}
+          title={`En stock depuis plus de ${dormantDays} jours`}
+          onClick={() => {
+            setArchivedOnly(false);
+            setOnlyDormant((value) => !value);
+          }}
+        >
+          En stock depuis longtemps · {qty(dormantCount)}
         </button>
       </fieldset>
 
@@ -228,6 +246,7 @@ export function ArticlesView() {
             <ArticleCard
               key={item.id}
               item={item}
+              dormantDays={dormantDays}
               onOpen={() => openProduct(item.id)}
               onSell={() => openMovement({ type: "sortie", productId: item.id, reason: "vente" })}
               onBuy={() => openMovement({ type: "entree", productId: item.id, reason: "achat" })}
@@ -242,6 +261,7 @@ export function ArticlesView() {
 }
 
 function ArticleCard({
+  dormantDays,
   item,
   onOpen,
   onSell,
@@ -250,6 +270,7 @@ function ArticleCard({
   onLabel,
 }: {
   item: ProductRow;
+  dormantDays: number;
   onOpen: () => void;
   onSell: () => void;
   onBuy: () => void;
@@ -281,6 +302,11 @@ function ArticleCard({
           {item.name}
         </button>
         {item.description ? <p className="article-desc">{item.description}</p> : null}
+        {item.inStockSince ? (
+          <p className={`age-badge ${(daysSince(item.inStockSince) ?? 0) >= dormantDays ? "dormant" : ""}`}>
+            En stock depuis {formatAge(daysSince(item.inStockSince))}
+          </p>
+        ) : null}
         <div className="article-facts">
           <div>
             <span>Vendable</span>

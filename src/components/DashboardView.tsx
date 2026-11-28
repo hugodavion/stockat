@@ -5,13 +5,32 @@ import { Button, Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
 import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
-import { formatDate, formatDateLong, isSameMonth, isSameYear, money, qty } from "@/lib/format";
+import { formatDate, formatDateLong, isSameMonth, isSameYear, money, qty, nowIso } from "@/lib/format";
 import { deliveryOf } from "@/lib/settlement";
 import { splitMovementMoney } from "@/lib/vat";
+import { daysSince, DEFAULT_DORMANT_DAYS } from "@/lib/stock";
+import { formatAge } from "@/lib/format-age";
+import { wishMatches } from "@/lib/clients";
+import { bumpInventory, db } from "@/lib/db";
 import { MARGIN_MODES, marginLabel, marginModeOf, pickMargin } from "@/lib/margin";
 
 export function DashboardView() {
-  const { stats, alerts, recent, rows, products, movements, sales: saleDocs, settings, ready } = useInventory();
+  const { stats, alerts, recent, rows, products, movements, sales: saleDocs, settings, parties, ready } = useInventory();
+  const dormantDays = settings?.dormantDays ?? DEFAULT_DORMANT_DAYS;
+  const dormant = rows
+    .filter((row) => (daysSince(row.inStockSince) ?? 0) >= dormantDays)
+    .sort((a, b) => (a.inStockSince ?? "").localeCompare(b.inStockSince ?? ""));
+  const matches = wishMatches(parties, rows);
+
+  async function markNotified(partyId: string, productId: string) {
+    const party = parties.find((item) => item.id === partyId);
+    if (!party) return;
+    await db.parties.update(partyId, {
+      notifiedProductIds: [...(party.notifiedProductIds ?? []), productId],
+      updatedAt: nowIso(),
+    });
+    bumpInventory();
+  }
   const marginMode = marginModeOf(settings);
   const { openMovement, openProduct } = useInventoryContext();
   const maxRevenue = Math.max(...stats.months.map((item) => item.revenue), 1);
@@ -189,6 +208,67 @@ export function DashboardView() {
           )}
         </section>
       </div>
+
+      {matches.length || dormant.length ? (
+        <div className="dash-split">
+          {matches.length ? (
+            <section className="panel panel-alert">
+              <div className="panel-head">
+                <h2>Clients à prévenir</h2>
+                <span>
+                  {matches.length} article{matches.length > 1 ? "s" : ""} correspond{matches.length > 1 ? "ent" : ""} à
+                  leurs recherches
+                </span>
+              </div>
+              <ul className="wish-list">
+                {matches.slice(0, 8).map((match) => (
+                  <li key={`${match.party.id}-${match.product.id}`}>
+                    <span>
+                      <strong>{match.party.name}</strong>
+                      {match.party.phone ? <small> · {match.party.phone}</small> : null}
+                      <br />
+                      <small>
+                        cherche « {match.wish} » →{" "}
+                        <button type="button" className="linkish" onClick={() => openProduct(match.product.id)}>
+                          {match.product.reference} · {match.product.name}
+                        </button>
+                      </small>
+                    </span>
+                    <Button type="button" variant="secondary" onClick={() => void markNotified(match.party.id, match.product.id)}>
+                      Prévenu
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {dormant.length ? (
+            <section className="panel">
+              <div className="panel-head">
+                <h2>En stock depuis longtemps</h2>
+                <Link href="/articles?dormants=1">
+                  {dormant.length} pièce{dormant.length > 1 ? "s" : ""} depuis plus de {formatAge(dormantDays)}
+                </Link>
+              </div>
+              <ul className="alert-list">
+                {dormant.slice(0, 6).map((item) => (
+                  <li key={item.id}>
+                    <button type="button" onClick={() => openProduct(item.id)}>
+                      <span>
+                        <strong>{item.reference}</strong>
+                        {item.name}
+                      </span>
+                      <em>
+                        {formatAge(daysSince(item.inStockSince))} · {money(item.salePrice)}
+                      </em>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
+      ) : null}
 
       <section className="panel">
         <div className="panel-head">

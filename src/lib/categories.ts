@@ -50,6 +50,15 @@ export function categoryList(
   return normalizeCategories([...base, ...products.map((item) => item.category)]) ?? [];
 }
 
+export const PAYMENT_LABEL: Record<string, string> = {
+  non_renseigne: "",
+  especes: "Espèces",
+  carte: "Carte bancaire",
+  virement: "Virement",
+  cheque: "Chèque",
+  autre: "Autre",
+};
+
 export const REASON_LABEL: Record<string, string> = {
   achat: "Achat",
   livraison: "Livraison fournisseur",

@@ -162,6 +162,8 @@ function PartyForm({
     email: party.email,
     address: party.address,
     note: party.note,
+    wishes: party.wishes ?? "",
+    identity: party.identity ?? { documentType: "", documentNumber: "", documentDate: "", documentAuthority: "", birth: "" },
   });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -193,6 +195,11 @@ function PartyForm({
         email: form.email.trim(),
         address: form.address.trim(),
         note: form.note.trim(),
+        wishes: form.kind === "client" ? form.wishes.trim() : party.wishes,
+        identity:
+          form.kind === "fournisseur" && Object.values(form.identity).some((value) => value?.trim())
+            ? form.identity
+            : party.identity,
         updatedAt: nowIso(),
       });
       bumpInventory();
@@ -273,6 +280,40 @@ function PartyForm({
         <Field label="Note">
           <textarea rows={2} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
         </Field>
+        {form.kind === "client" ? (
+          <Field
+            label="Ce que recherche ce client"
+            hint="Une envie par ligne (ex. « buffet chêne », « chaises cannées »). Le tableau de bord vous prévient quand un article correspondant est en stock."
+          >
+            <textarea
+              rows={3}
+              value={form.wishes}
+              onChange={(e) => setForm({ ...form, wishes: e.target.value })}
+              placeholder={"buffet chêne\nmiroir doré"}
+            />
+          </Field>
+        ) : (
+          <details className="seller-id" open={Boolean(form.identity.documentNumber)}>
+            <summary>Pièce d&apos;identité (vendeur particulier, registre des achats)</summary>
+            <div className="two-col">
+              <Field label="Nature de la pièce">
+                <input value={form.identity.documentType} onChange={(e) => setForm({ ...form, identity: { ...form.identity, documentType: e.target.value } })} />
+              </Field>
+              <Field label="Numéro">
+                <input value={form.identity.documentNumber} onChange={(e) => setForm({ ...form, identity: { ...form.identity, documentNumber: e.target.value } })} />
+              </Field>
+              <Field label="Délivrée le">
+                <input type="date" value={form.identity.documentDate} onChange={(e) => setForm({ ...form, identity: { ...form.identity, documentDate: e.target.value } })} />
+              </Field>
+              <Field label="Par (autorité)">
+                <input value={form.identity.documentAuthority} onChange={(e) => setForm({ ...form, identity: { ...form.identity, documentAuthority: e.target.value } })} />
+              </Field>
+            </div>
+            <Field label="Date et lieu de naissance">
+              <input value={form.identity.birth ?? ""} onChange={(e) => setForm({ ...form, identity: { ...form.identity, birth: e.target.value } })} />
+            </Field>
+          </details>
+        )}
         {exists && (partyMovements.length || partyReservations.length) ? (
           <section className="party-history">
             <h3>Historique</h3>
