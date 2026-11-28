@@ -15,7 +15,7 @@ import { ReservationForm } from "@/components/ReservationForm";
 import { RestorationForm } from "@/components/RestorationForm";
 import { SaleForm } from "@/components/SaleForm";
 import { InventorySessionForm } from "@/components/InventorySessionForm";
-import { ProductLabel } from "@/components/ProductLabel";
+import { LabelsPrint } from "@/components/LabelsPrint";
 import { PhotoPhone } from "@/components/PhotoPhone";
 import { AssistantPanel } from "@/components/AssistantPanel";
 import { Button } from "@/components/ui";
@@ -114,7 +114,7 @@ function ShellInner({ children }: { children: ReactNode }) {
       <InventorySessionForm />
       <AdjustForm />
       <ReceiptPrint />
-      <ProductLabel />
+      <LabelsPrint />
       <PhotoPhone />
       <AssistantPanel />
     </div>
