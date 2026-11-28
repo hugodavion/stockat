@@ -12,6 +12,8 @@ const stats: InventoryStats = {
   restorationCount: 0,
   piecesInStock: 3,
   stockValue: 280,
+  saleValue: 0,
+  potentialMargin: 0,
   monthRevenue: 0,
   yearRevenue: 0,
   totalRevenue: 0,
@@ -43,7 +45,9 @@ const table: ProductRow = {
   available: 2,
   isAlert: false,
   isOut: false,
+  inStockSince: null,
   stockValue: 200,
+  saleValue: 0,
   potentialMargin: 300,
 };
 
@@ -57,6 +61,8 @@ const chair: ProductRow = {
   salePrice: 80,
   available: 1,
   stockValue: 80,
+  saleValue: 0,
+  potentialMargin: 0,
 };
 
 const snapshot = {

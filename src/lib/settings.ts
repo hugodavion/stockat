@@ -1,4 +1,13 @@
-import type { Settings, ThemeId } from "@/lib/types";
+import { normalizeCategories } from "@/lib/categories";
+import { normalizeCustomFields } from "@/lib/customFields";
+import type { MarginMode, Settings, ThemeId } from "@/lib/types";
+
+const MARGIN_MODE_IDS = new Set<MarginMode>(["ttc", "ht", "tva-marge"]);
+
+function validDormantDays(value: unknown): number | undefined {
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n >= 7 && n <= 3650 ? n : undefined;
+}
 
 export const THEMES: { id: ThemeId; label: string; description: string }[] = [
   { id: "terre", label: "Terre cuite", description: "Chaleureux et artisanal" },
@@ -29,7 +38,7 @@ export function withSettings(
   partial: Partial<Settings> = {},
   current?: Partial<Settings> | null,
 ): Settings {
-  const merged = {
+  const merged: Settings = {
     ...SETTINGS_DEFAULTS,
     ...current,
     ...partial,
@@ -43,6 +52,16 @@ export function withSettings(
     pricesAreTtc: ((partial.pricesAreTtc ?? current?.pricesAreTtc ?? 1) === 0 ? 0 : 1) as 0 | 1,
     exampleLoaded: ((partial.exampleLoaded ?? current?.exampleLoaded ?? 0) === 1 ? 1 : 0) as 0 | 1,
     onboarded: ((partial.onboarded ?? current?.onboarded ?? 0) === 1 ? 1 : 0) as 0 | 1,
+    categories: normalizeCategories(partial.categories ?? current?.categories),
+    marginMode: MARGIN_MODE_IDS.has((partial.marginMode ?? current?.marginMode) as MarginMode)
+      ? ((partial.marginMode ?? current?.marginMode) as MarginMode)
+      : undefined,
+    customFields: normalizeCustomFields(partial.customFields ?? current?.customFields),
+    dormantDays: validDormantDays(partial.dormantDays ?? current?.dormantDays),
   };
+  if (!merged.categories) delete merged.categories;
+  if (!merged.marginMode) delete merged.marginMode;
+  if (!merged.customFields) delete merged.customFields;
+  if (!merged.dormantDays) delete merged.dormantDays;
   return merged;
 }

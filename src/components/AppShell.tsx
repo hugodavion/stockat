@@ -18,6 +18,7 @@ import { InventorySessionForm } from "@/components/InventorySessionForm";
 import { LabelsPrint } from "@/components/LabelsPrint";
 import { PhotoPhone } from "@/components/PhotoPhone";
 import { AssistantPanel } from "@/components/AssistantPanel";
+import { UpdateBanner } from "@/components/UpdateBanner";
 import { Button } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
 
@@ -104,6 +105,7 @@ function ShellInner({ children }: { children: ReactNode }) {
         </div>
       </aside>
       <main className="main" id="contenu-principal" tabIndex={-1}>
+        <UpdateBanner />
         {children}
       </main>
       <ProductForm />

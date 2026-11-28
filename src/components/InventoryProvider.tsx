@@ -181,7 +181,10 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         setProducts(nextProducts);
         setMovements(nextMovements);
-        setSettings(nextSettings);
+        // Garde la meme reference si rien n'a change : evite des recalculs en cascade.
+        setSettings((previous) =>
+          previous && JSON.stringify(previous) === JSON.stringify(nextSettings) ? previous : nextSettings,
+        );
         setParties(nextParties);
         setSales(nextSales);
         setReservations(nextReservations);
@@ -217,8 +220,8 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     [products, movements, reservations, restorationCosts],
   );
   const stats = useMemo(
-    () => buildStats(products, rows, movements, sales),
-    [products, rows, movements, sales],
+    () => buildStats(products, rows, movements, sales, settings?.marginMode),
+    [products, rows, movements, sales, settings?.marginMode],
   );
   const alerts = useMemo(
     () => rows.filter((row) => row.isAlert).sort((a, b) => a.available - b.available),

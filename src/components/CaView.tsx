@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
@@ -7,11 +8,14 @@ import { useInventory } from "@/hooks/useInventory";
 import { formatDate, money, monthKey, qty } from "@/lib/format";
 import { deliveryOf } from "@/lib/settlement";
 import { splitMovementMoney } from "@/lib/vat";
+import { addMargins, EMPTY_MARGINS, MARGIN_MODES, marginLabel, marginModeOf, pickMargin, saleMargins } from "@/lib/margin";
+import { deliveryMargins, saleCost } from "@/lib/stock";
 
 type Period = "mois" | "annee" | "tout";
 
 export function CaView() {
-  const { movements, products, sales: saleDocs, stats, ready } = useInventory();
+  const { movements, products, sales: saleDocs, stats, settings, ready } = useInventory();
+  const marginMode = marginModeOf(settings);
   const { openProduct, openReceipt } = useInventoryContext();
   const [period, setPeriod] = useState<Period>("mois");
   const byId = useMemo(() => new Map(products.map((item) => [item.id, item])), [products]);
@@ -33,6 +37,7 @@ export function CaView() {
     const now = new Date();
     let revenue = 0;
     let cost = 0;
+    let margins = EMPTY_MARGINS;
     let ht = 0;
     let vat = 0;
     let ttc = 0;
@@ -41,10 +46,9 @@ export function CaView() {
       revenue += Number.isSafeInteger(move.unitPriceCents)
         ? ((move.unitPriceCents ?? 0) * move.quantity) / 100
         : move.unitPrice * move.quantity;
-      const product = byId.get(move.productId);
-      cost += Number.isSafeInteger(move.unitCostCents)
-        ? ((move.unitCostCents ?? 0) * move.quantity) / 100
-        : (move.unitCost ?? product?.purchasePrice ?? 0) * move.quantity;
+      const moveCost = saleCost(move, byId);
+      cost += moveCost;
+      margins = addMargins(margins, saleMargins(move, moveCost));
       const parts = splitMovementMoney(move);
       ht += parts.ht;
       vat += parts.vat;
@@ -60,14 +64,25 @@ export function CaView() {
       if (!inPeriod) continue;
       const sample = sales.find((move) => move.saleId === sale.id && !move.voidedAt);
       const part = deliveryOf(sale, sample);
+      margins = addMargins(margins, deliveryMargins(part));
       revenue += part.entered;
       ht += part.ht;
       vat += part.vat;
       ttc += part.ttc;
       if (sample?.vatRate != null) rates.add(sample.vatRate);
     }
-    return { revenue, cost, margin: revenue - cost, count: sales.length, ht, vat, ttc, rates: [...rates] };
-  }, [sales, saleDocs, byId, period]);
+    return {
+      revenue,
+      cost,
+      margins,
+      margin: pickMargin(margins, settings?.marginMode),
+      count: sales.length,
+      ht,
+      vat,
+      ttc,
+      rates: [...rates],
+    };
+  }, [sales, saleDocs, byId, period, settings?.marginMode]);
 
   const byProduct = useMemo(() => {
     const map = new Map<string, { name: string; reference: string; qty: number; revenue: number; margin: number }>();
@@ -133,7 +148,7 @@ export function CaView() {
           </em>
         </article>
         <article className="stat-card">
-          <span>Marge brute</span>
+          <span>{marginLabel(marginMode)}</span>
           <strong>{money(totals.margin)}</strong>
           <em>Cout d'achat {money(totals.cost)}</em>
         </article>
@@ -141,6 +156,26 @@ export function CaView() {
           <span>Ventes</span>
           <strong>{qty(totals.count)}</strong>
         </article>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>La marge selon votre régime de TVA</h2>
+          <Link href="/parametres">Choisir la marge mise en avant</Link>
+        </div>
+        <div className="margin-compare">
+          {MARGIN_MODES.map((item) => (
+            <article key={item.id} className={item.id === marginMode ? "is-current" : undefined}>
+              <span>
+                {item.label}
+                {item.id === marginMode ? <small> · mise en avant</small> : null}
+              </span>
+              <strong>{money(pickMargin(totals.margins, item.id))}</strong>
+              <em>{item.hint}</em>
+              {item.id === "tva-marge" ? <em>TVA due sur la marge : {money(totals.margins.vatDueOnMargin)}</em> : null}
+            </article>
+          ))}
+        </div>
       </section>
 
       <div className="dash-split">
@@ -205,20 +240,15 @@ export function CaView() {
                   <th className="num">Qte</th>
                   <th className="num">Prix</th>
                   <th className="num">CA TTC</th>
-                  <th className="num">Marge</th>
+                  <th className="num">Marge {MARGIN_MODES.find((item) => item.id === marginMode)?.short}</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
                 {sales.map((move) => {
                   const product = byId.get(move.productId);
-                  const revenue = Number.isSafeInteger(move.unitPriceCents)
-                    ? ((move.unitPriceCents ?? 0) * move.quantity) / 100
-                    : move.unitPrice * move.quantity;
-                  const cost = Number.isSafeInteger(move.unitCostCents)
-                    ? ((move.unitCostCents ?? 0) * move.quantity) / 100
-                    : (move.unitCost ?? product?.purchasePrice ?? 0) * move.quantity;
-                  const margin = revenue - cost;
+                  const margin = pickMargin(saleMargins(move, saleCost(move, byId)), settings?.marginMode);
+                  const ttc = splitMovementMoney(move).ttc;
                   return (
                     <tr key={move.id}>
                       <td>{formatDate(move.date)}</td>
@@ -230,7 +260,7 @@ export function CaView() {
                       <td>{move.party || "-"}</td>
                       <td className="num">{qty(move.quantity)}</td>
                       <td className="num">{money(move.unitPrice)}</td>
-                      <td className="num">{money(revenue)}</td>
+                      <td className="num">{money(ttc)}</td>
                       <td className="num">{money(margin)}</td>
                       <td className="num">
                         <button type="button" className="text-btn" onClick={() => openReceipt(move.saleId ?? move.id)}>

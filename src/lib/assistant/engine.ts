@@ -43,7 +43,7 @@ import type {
 import { money, nowIso, qty } from "@/lib/format";
 import { STATUS_LABEL } from "@/lib/status";
 import { splitMoney } from "@/lib/vat";
-import { CATEGORIES } from "@/lib/categories";
+import { CATEGORIES, cleanCategory } from "@/lib/categories";
 import type { Party, PartyKind, ProductRow, Settings } from "@/lib/types";
 
 export type { AssistantDraft, AssistantSession, AssistantSnapshot, PendingWrite, ValueOrigin };
@@ -808,7 +808,8 @@ export function getCreateSheet(session: AssistantSession): CreateSheetValues | n
 }
 
 function knownCategory(value: string): string {
-  return (CATEGORIES as readonly string[]).includes(value) ? value : "";
+  // Les categories creees par l'utilisateur sont aussi acceptees.
+  return (CATEGORIES as readonly string[]).includes(value) ? value : cleanCategory(value);
 }
 
 function draftFromSheet(sheet: CreateSheetValues, patch: CreateSheetPatch): AssistantDraft {
