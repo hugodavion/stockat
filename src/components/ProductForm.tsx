@@ -13,7 +13,8 @@ import { compressImage } from "@/lib/image";
 import { formatDate, fromDateInput, money, newId, nowIso, parseAmount, parseQty, qty, toDateInput } from "@/lib/format";
 import { normalizeReference } from "@/lib/assistant/parse";
 import { useInventory } from "@/hooks/useInventory";
-import { buildRows, movementsOf } from "@/lib/stock";
+import { buildRows, movementsOf, daysSince } from "@/lib/stock";
+import { formatAge } from "@/lib/format-age";
 import { nextStatus, STATUS_LABEL, STATUSES } from "@/lib/status";
 import type { Movement, Product, ProductStatus } from "@/lib/types";
 
@@ -635,6 +636,12 @@ function ProductFormInner({
               <span>Disponible</span>
               <strong>{qty(row.available)}</strong>
             </div>
+            {row.inStockSince ? (
+              <div>
+                <span>En stock depuis</span>
+                <strong>{formatAge(daysSince(row.inStockSince))}</strong>
+              </div>
+            ) : null}
           </div>
         ) : null}
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { findByCode } from "@/lib/barcode";
 import { useMemo, useState } from "react";
 import { Button, Field, Modal } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
@@ -73,6 +74,8 @@ function SaleFormInner({
         }]
       : [],
   );
+  const [codeInput, setCodeInput] = useState("");
+  const [codeError, setCodeError] = useState("");
   const [selectedProduct, setSelectedProduct] = useState("");
   const [partyId, setPartyId] = useState(presetReservation?.partyId ?? "");
   const [reservationId, setReservationId] = useState(presetReservation?.id ?? "");
@@ -161,6 +164,31 @@ function SaleFormInner({
             </select>
           </Field>
           <Button type="button" variant="secondary" disabled={!selectedProduct} onClick={addLine}>Ajouter</Button>
+          <Field label="Ou par référence" hint={codeError || undefined}>
+            <input
+              value={codeInput}
+              placeholder="ex. TBL-012, puis Entrée"
+              onChange={(e) => {
+                setCodeInput(e.target.value);
+                setCodeError("");
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || !codeInput.trim()) return;
+                event.preventDefault();
+                const found = findByCode(codeInput, rows.filter((row) => (row.sellable ?? row.available) > 0));
+                if (!found) {
+                  setCodeError(`Aucun article disponible ne porte la référence « ${codeInput.trim()} ».`);
+                  return;
+                }
+                setLines((current) =>
+                  current.some((line) => line.productId === found.id)
+                    ? current
+                    : [...current, { key: crypto.randomUUID(), productId: found.id, quantity: 1, unitPrice: found.salePrice }],
+                );
+                setCodeInput("");
+              }}
+            />
+          </Field>
         </div>
         {lines.length ? (
           <div className="sale-lines">
