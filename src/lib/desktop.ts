@@ -16,6 +16,8 @@ type StockatDesktop = {
   saveFile: (filename: string, content: string) => Promise<string | null>;
   completeLocal?: (prompt: string) => Promise<string>;
   localLlmReady?: () => Promise<boolean>;
+  previewPrint?: () => Promise<string>;
+  printDocument?: () => Promise<boolean>;
   photoLanStart?: () => Promise<PhotoLanSession>;
   photoLanStop?: () => Promise<void>;
   onPhotoLanRequest?: (

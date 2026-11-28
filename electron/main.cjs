@@ -568,6 +568,35 @@ ipcMain.handle("photo-lan:stop", async (event) => {
   await stopPhotoLan();
 });
 
+// Electron n'a pas l'apercu d'impression de Chrome : window.print() ouvre
+// directement la boite Windows. On genere donc un PDF (styles @media print)
+// et on l'ouvre dans le lecteur PDF du systeme pour servir d'apercu.
+ipcMain.handle("print:preview", async (event) => {
+  assertTrustedIpc(event);
+  const pdf = await event.sender.printToPDF({
+    printBackground: true,
+    preferCSSPageSize: true,
+    pageSize: "A4",
+  });
+  const folder = path.join(app.getPath("temp"), "Stockat");
+  ensureDir(folder);
+  const file = path.join(folder, `apercu-${stampName()}.pdf`);
+  fs.writeFileSync(file, pdf);
+  const error = await shell.openPath(file);
+  if (error) throw new Error(`Impossible d'ouvrir l'apercu : ${error}`);
+  return file;
+});
+
+ipcMain.handle("print:document", async (event) => {
+  assertTrustedIpc(event);
+  return new Promise((resolve, reject) => {
+    event.sender.print({ silent: false, printBackground: true, copies: 1 }, (success, reason) => {
+      if (success || reason === "cancelled") resolve(success);
+      else reject(new Error(`Impression impossible : ${reason}`));
+    });
+  });
+});
+
 ipcMain.handle("llm:ready", async (event) => {
   assertTrustedIpc(event);
   return localLlm.ready();
