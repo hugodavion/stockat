@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { forgetPhoto, loadPhoto, rememberPhoto } from "@/lib/photos";
 import { Button, Modal } from "@/components/ui";
 import { bumpInventory, db } from "@/lib/db";
 import { isDesktop, type PhotoLanSession } from "@/lib/desktop";
-import { nowIso } from "@/lib/format";
+import { newId, nowIso } from "@/lib/format";
 import { compressImage } from "@/lib/image";
 
 export function openPhotoPhone() {
@@ -30,7 +31,7 @@ export function PhotoPhone() {
             id: product.id,
             reference: product.reference,
             name: product.name,
-            hasPhoto: Boolean(product.photo),
+            hasPhoto: Boolean(product.photoIds?.length || product.photo),
           }));
       }
       const id = request.payload?.id;
@@ -38,7 +39,8 @@ export function PhotoPhone() {
       if (request.channel === "photo") {
         const product = await db.products.get(id);
         if (!product || product.archived === 1) return null;
-        return product.photo;
+        const mainId = product.photoIds?.[0];
+        return mainId ? await loadPhoto(mainId) : product.photo;
       }
       if (request.channel === "save") {
         const product = await db.products.get(id);
@@ -53,7 +55,16 @@ export function PhotoPhone() {
         const bytes = new Uint8Array(binary.length);
         for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
         const photo = await compressImage(new File([bytes], "photo.jpg", { type }));
-        await db.products.update(product.id, { photo, updatedAt: nowIso() });
+        // Remplace la photo principale, garde les autres photos de la galerie.
+        const photoId = newId();
+        const previous = product.photoIds ?? [];
+        await db.transaction("rw", db.products, db.photos, async () => {
+          await db.photos.put({ id: photoId, productId: product.id, dataUrl: photo, createdAt: nowIso() });
+          if (previous[0]) await db.photos.delete(previous[0]);
+          await db.products.update(product.id, { photo: null, photoIds: [photoId, ...previous.slice(1)], updatedAt: nowIso() });
+        });
+        if (previous[0]) forgetPhoto(previous[0]);
+        rememberPhoto(photoId, photo);
         bumpInventory();
         return { reference: product.reference, name: product.name };
       }

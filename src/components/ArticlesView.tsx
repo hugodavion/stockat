@@ -10,6 +10,7 @@ import { categoryList } from "@/lib/categories";
 import { isDesktop } from "@/lib/desktop";
 import { money, qty } from "@/lib/format";
 import { buildRows } from "@/lib/stock";
+import { useMainPhoto } from "@/lib/photos";
 import { STATUS_LABEL, STATUSES } from "@/lib/status";
 import type { ProductRow, ProductStatus } from "@/lib/types";
 
@@ -255,6 +256,7 @@ function ArticleCard({
   onReserve: () => void;
   onLabel: () => void;
 }) {
+  const photo = useMainPhoto(item);
   return (
     <article className={`article-card ${item.isOut ? "is-out" : item.isAlert ? "is-alert" : ""}`}>
       <button
@@ -263,9 +265,9 @@ function ArticleCard({
         onClick={onOpen}
         aria-label={`Ouvrir la fiche de ${item.name}`}
       >
-        {item.photo ? (
+        {photo ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={item.photo} alt="" />
+          <img src={photo} alt="" loading="lazy" />
         ) : (
           <span className="article-fallback">{item.category}</span>
         )}

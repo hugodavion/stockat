@@ -1,5 +1,6 @@
 import Dexie, { type Table } from "dexie";
 import { formatReceiptNumber } from "@/lib/receipts";
+import { newId } from "@/lib/format";
 import { SETTINGS_DEFAULTS, withSettings } from "@/lib/settings";
 import { stockOf } from "@/lib/stock";
 import type {
@@ -12,9 +13,11 @@ import type {
   RestorationCost,
   Sale,
   Settings,
+  Photo,
 } from "@/lib/types";
 
 export class InventoryDB extends Dexie {
+  photos!: Table<Photo, string>;
   products!: Table<Product, string>;
   movements!: Table<Movement, string>;
   settings!: Table<Settings, string>;
@@ -184,6 +187,37 @@ export class InventoryDB extends Dexie {
             purchaseUnitCostCents: purchaseCost,
             restorationUnitCostCents: 0,
           });
+        }
+      });
+    // 1.2.0 : les photos quittent la fiche article pour une table a part.
+    // Les fiches se chargent sans les images et les sauvegardes automatiques
+    // n'ont plus a recopier toutes les photos a chaque modification.
+    this.version(5)
+      .stores({
+        products: "id, &referenceNormalized, reference, category, archived, name, status, storageLocation",
+        movements:
+          "id, productId, date, type, reason, partyId, receiptNumber, voidedAt, saleId, inventorySessionId, [partyId+date]",
+        settings: "id",
+        parties: "id, kind, name, [kind+nameNormalized]",
+        sales: "id, receiptNumber, date, partyId, status, paymentMethod, deliveryStatus, [partyId+date]",
+        reservations: "id, productId, partyId, status, expiresAt, [productId+status], [partyId+createdAt]",
+        restorationCosts: "id, productId, date, kind, voidedAt, [productId+date]",
+        inventorySessions: "id, status, startedAt",
+        inventoryCounts: "id, sessionId, productId, movementId, &[sessionId+productId]",
+        photos: "id, productId",
+      })
+      .upgrade(async (tx) => {
+        const products = (await tx.table("products").toArray()) as Product[];
+        for (const product of products) {
+          if (!product.photo || product.photoIds?.length) continue;
+          const id = newId();
+          await tx.table("photos").add({
+            id,
+            productId: product.id,
+            dataUrl: product.photo,
+            createdAt: product.updatedAt || product.createdAt,
+          } satisfies Photo);
+          await tx.table("products").update(product.id, { photoIds: [id], photo: null });
         }
       });
   }

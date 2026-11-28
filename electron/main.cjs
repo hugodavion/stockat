@@ -42,6 +42,8 @@ protocol.registerSchemesAsPrivileged([
 
 let mainWindow = null;
 let restartForUpdate = false;
+const PHOTO_ID = /^[A-Za-z0-9-]{8,80}$/;
+const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 let closeRequested = false;
 let closeAllowed = false;
 let closeTimer = null;
@@ -138,7 +140,7 @@ function validateBackupJson(json) {
   }
   if (
     !data ||
-    (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4) ||
+    (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5) ||
     !Array.isArray(data.products) ||
     !Array.isArray(data.movements)
   ) {
@@ -592,6 +594,65 @@ ipcMain.handle("update:install", async (event) => {
 function sendUpdateState(state) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("update:state", state);
 }
+
+function photoDirs() {
+  const store = readStore();
+  const dirs = [path.join(backupDirFrom(store), "photos")];
+  if (store.extraDir) dirs.push(path.join(store.extraDir, "photos"));
+  return dirs;
+}
+
+function photoFile(dir, id) {
+  if (typeof id !== "string" || !PHOTO_ID.test(id)) throw new TypeError("Identifiant de photo invalide.");
+  return path.join(dir, `${id}.jpg`);
+}
+
+// Les photos sont copiees une seule fois dans le dossier de sauvegarde
+// (elles ne changent jamais : une nouvelle photo a un nouvel identifiant).
+ipcMain.handle("backup:photoIndex", async (event) => {
+  assertTrustedIpc(event);
+  const [dir] = photoDirs();
+  try {
+    return fs
+      .readdirSync(dir)
+      .filter((name) => name.endsWith(".jpg"))
+      .map((name) => name.slice(0, -4));
+  } catch {
+    return [];
+  }
+});
+
+ipcMain.handle("backup:savePhoto", async (event, id, dataUrl) => {
+  assertTrustedIpc(event);
+  const match = typeof dataUrl === "string" ? dataUrl.match(/^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/) : null;
+  if (!match) throw new TypeError("Photo invalide.");
+  const bytes = Buffer.from(match[1], "base64");
+  if (bytes.length > MAX_PHOTO_BYTES) throw new RangeError("Photo trop volumineuse.");
+  for (const dir of photoDirs()) {
+    try {
+      ensureDir(dir);
+      const file = photoFile(dir, id);
+      if (!fs.existsSync(file)) atomicWrite(file, bytes);
+    } catch (error) {
+      if (dir === photoDirs()[0]) throw error;
+    }
+  }
+  return true;
+});
+
+ipcMain.handle("backup:readPhoto", async (event, id) => {
+  assertTrustedIpc(event);
+  for (const dir of photoDirs()) {
+    try {
+      const bytes = fs.readFileSync(photoFile(dir, id));
+      if (bytes.length > MAX_PHOTO_BYTES) continue;
+      return `data:image/jpeg;base64,${bytes.toString("base64")}`;
+    } catch {
+      /* photo absente de ce dossier */
+    }
+  }
+  return null;
+});
 
 // Electron n'a pas l'apercu d'impression de Chrome : window.print() ouvre
 // directement la boite Windows. On genere donc un PDF (styles @media print)

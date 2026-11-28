@@ -2472,6 +2472,98 @@ button:disabled {
   margin-right: 6px;
 }
 
+/* ---------- Galerie photos ---------- */
+
+.photo-thumbs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.photo-thumbs li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.photo-thumbs img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+
+.photo-thumb-actions {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+}
+
+/* ---------- Age du stock ---------- */
+
+.age-badge {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.age-badge.dormant {
+  color: var(--alert);
+  font-weight: 600;
+}
+
+/* ---------- Fiche client ---------- */
+
+.party-history h3 {
+  margin: 8px 0 6px;
+  font-size: 15px;
+}
+
+.party-history h3 small {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.party-history ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.party-history li {
+  display: grid;
+  grid-template-columns: 90px 1fr auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.wish-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 18px 14px;
+}
+
+.wish-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.wish-list small {
+  color: var(--muted);
+}
+
 .is-voided {
   opacity: 0.58;
   text-decoration: line-through;

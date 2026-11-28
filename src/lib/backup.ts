@@ -1,12 +1,14 @@
 import { bumpInventory, db } from "@/lib/db";
 import { formatReceiptNumber } from "@/lib/receipts";
 import { withSettings } from "@/lib/settings";
+import { newId } from "@/lib/format";
 import { asStatus } from "@/lib/status";
 import type {
   InventoryCount,
   InventorySession,
   Movement,
   Party,
+  Photo,
   Product,
   Reservation,
   RestorationCost,
@@ -15,7 +17,7 @@ import type {
 } from "@/lib/types";
 
 export type BackupFile = {
-  version: 1 | 2 | 3 | 4;
+  version: 1 | 2 | 3 | 4 | 5;
   exportedAt: string;
   settings: Settings | undefined;
   products: Product[];
@@ -26,7 +28,15 @@ export type BackupFile = {
   restorationCosts?: RestorationCost[];
   inventorySessions?: InventorySession[];
   inventoryCounts?: InventoryCount[];
+  /**
+   * v5 : photos des articles. Presentes dans un export manuel (fichier autonome).
+   * Absentes des sauvegardes automatiques : les photos sont alors copiees une
+   * fois pour toutes, en fichiers, dans le sous-dossier "photos" de la sauvegarde.
+   */
+  photos?: Photo[];
 };
+
+const PHOTO_DATA_URL = /^data:image\/(jpeg|png|webp);base64,/i;
 
 function normalizeProduct(product: Product): Product {
   const reference = product.reference.trim().replace(/\s+/g, " ").toUpperCase();
@@ -36,6 +46,7 @@ function normalizeProduct(product: Product): Product {
     referenceNormalized: reference.toLocaleLowerCase("fr"),
     status: asStatus(product.status),
     photo: product.photo ?? null,
+    photoIds: Array.isArray(product.photoIds) ? product.photoIds.filter((id) => typeof id === "string") : undefined,
     archived: product.archived === 1 ? 1 : 0,
     widthCm: product.widthCm ?? null,
     heightCm: product.heightCm ?? null,
@@ -88,14 +99,15 @@ function normalizeMovement(
   };
 }
 
-export async function exportBackup(): Promise<BackupFile> {
+export async function exportBackup(options: { photos?: boolean } = {}): Promise<BackupFile> {
+  const withPhotos = options.photos !== false;
   return db.transaction("r", [
     db.settings, db.products, db.movements, db.parties, db.sales, db.reservations,
-    db.restorationCosts, db.inventorySessions, db.inventoryCounts,
+    db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos,
   ], async () => {
     const settings = await db.settings.get("main");
-    return {
-      version: 4 as const,
+    const file: BackupFile = {
+      version: 5 as const,
       exportedAt: new Date().toISOString(),
       settings: settings ?? undefined,
       products: await db.products.toArray(),
@@ -107,7 +119,14 @@ export async function exportBackup(): Promise<BackupFile> {
       inventorySessions: await db.inventorySessions.toArray(),
       inventoryCounts: await db.inventoryCounts.toArray(),
     };
+    if (withPhotos) file.photos = await db.photos.toArray();
+    return file;
   });
+}
+
+/** Identifiants de toutes les photos (pour la copie incrementale des sauvegardes). */
+export async function listPhotoIds(): Promise<string[]> {
+  return (await db.photos.toCollection().primaryKeys()) as string[];
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -130,7 +149,7 @@ function validNumber(value: unknown, options: { integer?: boolean; min?: number 
 function assertBackup(data: unknown): asserts data is BackupFile {
   if (
     !isObject(data) ||
-    (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4) ||
+    (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5) ||
     !validText(data.exportedAt, 100) ||
     !Array.isArray(data.products) ||
     !Array.isArray(data.movements) ||
@@ -141,7 +160,8 @@ function assertBackup(data: unknown): asserts data is BackupFile {
     (data.reservations != null && !Array.isArray(data.reservations)) ||
     (data.restorationCosts != null && !Array.isArray(data.restorationCosts)) ||
     (data.inventorySessions != null && !Array.isArray(data.inventorySessions)) ||
-    (data.inventoryCounts != null && !Array.isArray(data.inventoryCounts))
+    (data.inventoryCounts != null && !Array.isArray(data.inventoryCounts)) ||
+    (data.photos != null && (!Array.isArray(data.photos) || data.photos.length > 200_000))
   ) {
     throw new Error("Fichier de sauvegarde invalide");
   }
@@ -169,7 +189,11 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       !validNumber(value.alertThreshold, { integer: true, min: 0 }) ||
       (value.photo != null &&
         (!validText(value.photo, 5_000_000) ||
-          !/^data:image\/(jpeg|png|webp);base64,/i.test(value.photo)))
+          !/^data:image\/(jpeg|png|webp);base64,/i.test(value.photo))) ||
+      (value.photoIds != null &&
+        (!Array.isArray(value.photoIds) ||
+          value.photoIds.length > 50 ||
+          !value.photoIds.every((id) => validText(id, 200))))
     ) {
       throw new Error("Une fiche article de la sauvegarde est invalide.");
     }
@@ -179,6 +203,17 @@ function assertBackup(data: unknown): asserts data is BackupFile {
     }
     productIds.add(value.id);
     references.add(reference);
+  }
+  for (const value of Array.isArray(data.photos) ? data.photos : []) {
+    if (
+      !isObject(value) ||
+      !validText(value.id, 200) ||
+      !validText(value.productId, 200) ||
+      !validText(value.dataUrl, 12_000_000) ||
+      !PHOTO_DATA_URL.test(value.dataUrl)
+    ) {
+      throw new Error("Une photo de la sauvegarde est invalide.");
+    }
   }
   const partyIds = new Set<string>();
   for (const value of Array.isArray(data.parties) ? data.parties : []) {
@@ -300,6 +335,7 @@ export async function importBackup(value: unknown) {
     nameNormalized: party.name.trim().replace(/\s+/g, " ").toLocaleLowerCase("fr"),
   }));
   const products = data.products.map(normalizeProduct);
+  const photos = await collectPhotos(products, Array.isArray(data.photos) ? data.photos : []);
   const productsById = new Map(products.map((product) => [product.id, product]));
   const partiesById = new Map(parties.map((party) => [party.id, party]));
   const settings = data.settings ? withSettings({}, data.settings) : undefined;
@@ -373,8 +409,10 @@ export async function importBackup(value: unknown) {
   }
   await db.transaction("rw", [
     db.products, db.movements, db.settings, db.parties, db.sales, db.reservations,
-    db.restorationCosts, db.inventorySessions, db.inventoryCounts,
+    db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos,
   ], async () => {
+    await db.photos.clear();
+    if (photos.length) await db.photos.bulkAdd(photos);
     await db.products.clear();
     await db.movements.clear();
     await db.settings.clear();
@@ -397,11 +435,47 @@ export async function importBackup(value: unknown) {
   bumpInventory();
 }
 
+/**
+ * Rassemble les photos a restaurer :
+ * - photos integrees au fichier (export manuel v5),
+ * - sinon, fichiers du dossier de sauvegarde (sauvegarde automatique v5),
+ * - ancienne photo integree a la fiche (sauvegardes v1 a v4), convertie.
+ * Une photo introuvable est simplement retiree de la fiche.
+ */
+async function collectPhotos(products: Product[], embedded: Photo[]): Promise<Photo[]> {
+  const byId = new Map(embedded.map((photo) => [photo.id, photo]));
+  const out: Photo[] = [];
+  const stamp = new Date().toISOString();
+  for (const product of products) {
+    const kept: string[] = [];
+    for (const id of product.photoIds ?? []) {
+      let photo = byId.get(id);
+      if (!photo && typeof window !== "undefined" && window.stockat?.readBackupPhoto) {
+        const dataUrl = await window.stockat.readBackupPhoto(id).catch(() => null);
+        if (dataUrl) photo = { id, productId: product.id, dataUrl, createdAt: stamp };
+      }
+      if (photo) {
+        out.push({ ...photo, productId: product.id, createdAt: photo.createdAt || stamp });
+        kept.push(id);
+      }
+    }
+    if (!kept.length && product.photo) {
+      const id = newId();
+      out.push({ id, productId: product.id, dataUrl: product.photo, createdAt: stamp });
+      kept.push(id);
+    }
+    product.photoIds = kept;
+    product.photo = null;
+  }
+  return out;
+}
+
 export async function resetAll() {
   await db.transaction("rw", [
     db.products, db.movements, db.settings, db.parties, db.sales, db.reservations,
-    db.restorationCosts, db.inventorySessions, db.inventoryCounts,
+    db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos,
   ], async () => {
+    await db.photos.clear();
     await db.products.clear();
     await db.movements.clear();
     await db.settings.clear();
