@@ -12,6 +12,8 @@ const stats: InventoryStats = {
   restorationCount: 0,
   piecesInStock: 2,
   stockValue: 200,
+  saleValue: 0,
+  potentialMargin: 0,
   monthRevenue: 0,
   yearRevenue: 0,
   totalRevenue: 0,
@@ -43,7 +45,9 @@ const table: ProductRow = {
   available: 2,
   isAlert: false,
   isOut: false,
+  inStockSince: null,
   stockValue: 200,
+  saleValue: 0,
   potentialMargin: 300,
 };
 
@@ -140,21 +144,29 @@ describe("assistant", () => {
     expect(first.text).not.toMatch(/Table de ferme/i);
 
     const second = await handleAssistantTurn("achat 80 vente 220", first.session, snapshot);
-    expect(second.confirmable).toBe(true);
-    expect(second.pending?.kind).toBe("createProduct");
-    if (second.pending?.kind === "createProduct") {
-      expect(second.pending.movement).toBe("purchase");
-      expect(second.pending.purchasePrice).toBe(80);
-      expect(second.pending.salePrice).toBe(220);
-      expect(second.pending.initialStock).toBe(0);
-      expect(second.pending.quantity).toBe(1);
-      expect(second.pending.party).toMatch(/BUIR/i);
-      expect(second.pending.partyKind).toBe("fournisseur");
-    }
-    expect(second.text).toMatch(/FICHE ARTICLE/i);
-    expect(second.text).toMatch(/ENTRÉE/i);
+    expect(second.confirmable).toBe(false);
+    expect(second.pending).toBeNull();
+    expect(second.text).toMatch(/référence/i);
+    expect(second.session.draft?.purchasePrice).toBe(80);
+    expect(second.session.draft?.salePrice).toBe(220);
 
-    const cancelled = await handleAssistantTurn("non", second.session, snapshot);
+    const third = await handleAssistantTurn("référence KH-01", second.session, snapshot);
+    expect(third.confirmable).toBe(true);
+    expect(third.pending?.kind).toBe("createProduct");
+    if (third.pending?.kind === "createProduct") {
+      expect(third.pending.reference).toBe("KH-01");
+      expect(third.pending.movement).toBe("purchase");
+      expect(third.pending.purchasePrice).toBe(80);
+      expect(third.pending.salePrice).toBe(220);
+      expect(third.pending.initialStock).toBe(0);
+      expect(third.pending.quantity).toBe(1);
+      expect(third.pending.party).toMatch(/BUIR/i);
+      expect(third.pending.partyKind).toBe("fournisseur");
+    }
+    expect(third.text).toMatch(/FICHE ARTICLE/i);
+    expect(third.text).toMatch(/ENTRÉE/i);
+
+    const cancelled = await handleAssistantTurn("non", third.session, snapshot);
     const sale = await handleAssistantTurn("vends la table 250", cancelled.session, snapshot);
     expect(sale.pending?.kind).toBe("sale");
     if (sale.pending?.kind === "sale") {
@@ -177,8 +189,14 @@ describe("assistant", () => {
     expect(bought.suggestions?.length).toBeGreaterThan(0);
 
     const priced = await handleAssistantTurn("purchase 80 sale 220", bought.session, snapshot);
-    expect(priced.confirmable).toBe(true);
-    expect(priced.pending?.kind).toBe("createProduct");
+    expect(priced.confirmable).toBe(false);
+    expect(priced.pending).toBeNull();
+    expect(priced.text).toMatch(/référence/i);
+
+    const named = await handleAssistantTurn("reference CT-12", priced.session, snapshot);
+    expect(named.confirmable).toBe(true);
+    expect(named.pending?.kind).toBe("createProduct");
+    if (named.pending?.kind === "createProduct") expect(named.pending.reference).toBe("CT-12");
   });
 
   it("ouvre une fiche à côté et accepte un patch sans bloquer", async () => {
@@ -200,17 +218,30 @@ describe("assistant", () => {
       snapshot,
     );
     expect(priced.replacePending).toBe(false);
-    expect(priced.reply?.confirmable).toBe(true);
-    expect(priced.session.pending?.kind).toBe("createProduct");
-    if (priced.session.pending?.kind === "createProduct") {
-      expect(priced.session.pending.purchasePrice).toBe(80);
-      expect(priced.session.pending.salePrice).toBe(220);
-      expect(priced.session.pending.purchaseOrigin).toBe("fiche");
-      expect(priced.session.pending.party).toMatch(/BUIR/i);
+    expect(priced.reply).toBeNull();
+    expect(priced.session.pending).toBeNull();
+    expect(priced.session.draft?.purchasePrice).toBe(80);
+    expect(priced.session.draft?.salePrice).toBe(220);
+
+    const duplicate = patchCreateSheet(priced.session, { reference: "TBL-001" }, snapshot);
+    expect(duplicate.reply?.confirmable).toBe(false);
+    expect(duplicate.session.pending).toBeNull();
+    expect(duplicate.reply?.text).toMatch(/déjà utilisée/i);
+
+    const withRef = patchCreateSheet(priced.session, { reference: "KH-01" }, snapshot);
+    expect(withRef.replacePending).toBe(false);
+    expect(withRef.reply?.confirmable).toBe(true);
+    expect(withRef.session.pending?.kind).toBe("createProduct");
+    if (withRef.session.pending?.kind === "createProduct") {
+      expect(withRef.session.pending.reference).toBe("KH-01");
+      expect(withRef.session.pending.purchasePrice).toBe(80);
+      expect(withRef.session.pending.salePrice).toBe(220);
+      expect(withRef.session.pending.purchaseOrigin).toBe("fiche");
+      expect(withRef.session.pending.party).toMatch(/BUIR/i);
     }
 
     const renamed = patchCreateSheet(
-      priced.session,
+      withRef.session,
       { name: "Table basse kharat noyer" },
       snapshot,
     );

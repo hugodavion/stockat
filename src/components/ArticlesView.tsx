@@ -1,20 +1,29 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
+import { openPhotoPhone } from "@/components/PhotoPhone";
 import { Button, Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
-import { CATEGORIES } from "@/lib/categories";
+import { categoryList } from "@/lib/categories";
+import { isDesktop } from "@/lib/desktop";
 import { money, qty } from "@/lib/format";
-import { buildRows } from "@/lib/stock";
+import { buildRows, daysSince, DEFAULT_DORMANT_DAYS } from "@/lib/stock";
+import { formatAge } from "@/lib/format-age";
+import { useMainPhoto } from "@/lib/photos";
 import { STATUS_LABEL, STATUSES } from "@/lib/status";
 import type { ProductRow, ProductStatus } from "@/lib/types";
 
+function subscribeDesktop() {
+  return () => {};
+}
+
 export function ArticlesView() {
   const params = useSearchParams();
-  const { products, movements, rows, stats, ready } = useInventory();
-  const { openProduct, openMovement } = useInventoryContext();
+  const { products, movements, rows, stats, settings, ready } = useInventory();
+  const { openProduct, openMovement, openReservation, openInventory, openLabel, openLabels } = useInventoryContext();
+  const desktop = useSyncExternalStore(subscribeDesktop, isDesktop, () => false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("tous");
   const [status, setStatus] = useState<"tous" | ProductStatus>(() => {
@@ -23,6 +32,9 @@ export function ArticlesView() {
   });
   const [onlyAlert, setOnlyAlert] = useState(params.get("alerte") === "1");
   const [archivedOnly, setArchivedOnly] = useState(false);
+  const [onlyDormant, setOnlyDormant] = useState(params.get("dormants") === "1");
+  const dormantDays = settings?.dormantDays ?? DEFAULT_DORMANT_DAYS;
+  const dormantCount = rows.filter((item) => (daysSince(item.inStockSince) ?? 0) >= dormantDays).length;
   const archivedRows = useMemo(
     () => buildRows(products, movements, true).filter((item) => item.archived === 1),
     [products, movements],
@@ -33,6 +45,7 @@ export function ArticlesView() {
     const q = search.trim().toLowerCase();
     return sourceRows.filter((item) => {
       if (onlyAlert && !item.isAlert) return false;
+      if (onlyDormant && (daysSince(item.inStockSince) ?? 0) < dormantDays) return false;
       if (category !== "tous" && item.category !== category) return false;
       if (status !== "tous" && item.status !== status) return false;
       if (!q) return true;
@@ -42,7 +55,24 @@ export function ArticlesView() {
         item.description.toLowerCase().includes(q)
       );
     });
-  }, [sourceRows, search, category, onlyAlert, status]);
+  }, [sourceRows, search, category, onlyAlert, onlyDormant, dormantDays, status]);
+
+  const totals = useMemo(
+    () =>
+      filtered.reduce(
+        (sum, item) => {
+          const pieces = Math.max(item.available, 0);
+          return {
+            pieces: sum.pieces + pieces,
+            sale: sum.sale + pieces * item.salePrice,
+            purchase: sum.purchase + pieces * item.purchasePrice,
+          };
+        },
+        { pieces: 0, sale: 0, purchase: 0 },
+      ),
+    [filtered],
+  );
+  const categories = useMemo(() => categoryList(settings, products), [settings, products]);
 
   if (!ready) {
     return (
@@ -64,6 +94,8 @@ export function ArticlesView() {
           </p>
         </div>
         <div className="page-actions">
+          {desktop ? <Button variant="secondary" onClick={openPhotoPhone}>Photo du téléphone</Button> : null}
+          <Button variant="secondary" onClick={openInventory}>Inventaire guidé</Button>
           <Button variant="entry" onClick={() => openMovement({ type: "entree", reason: "achat" })}>
             Achat
           </Button>
@@ -83,6 +115,7 @@ export function ArticlesView() {
           onClick={() => {
             setStatus("tous");
             setOnlyAlert(false);
+            setOnlyDormant(false);
             setArchivedOnly(false);
           }}
         >
@@ -129,6 +162,18 @@ export function ArticlesView() {
         >
           Archivés · {qty(archivedRows.length)}
         </button>
+        <button
+          type="button"
+          className={onlyDormant ? "on alert" : "alert"}
+          aria-pressed={onlyDormant}
+          title={`En stock depuis plus de ${dormantDays} jours`}
+          onClick={() => {
+            setArchivedOnly(false);
+            setOnlyDormant((value) => !value);
+          }}
+        >
+          En stock depuis longtemps · {qty(dormantCount)}
+        </button>
       </fieldset>
 
       <div className="toolbar">
@@ -151,14 +196,35 @@ export function ArticlesView() {
           onChange={(e) => setCategory(e.target.value)}
         >
           <option value="tous">Toutes les catégories</option>
-          {CATEGORIES.map((item) => (
+          {categories.map((item) => (
             <option key={item}>{item}</option>
           ))}
         </select>
         <span className="toolbar-count" role="status" aria-live="polite">
           {filtered.length} meuble{filtered.length > 1 ? "s" : ""}
         </span>
+        {filtered.length > 0 ? (
+          <Button type="button" variant="secondary" onClick={() => openLabels(filtered.map((item) => item.id))}>
+            Imprimer des étiquettes
+          </Button>
+        ) : null}
       </div>
+      {filtered.length > 0 ? (
+        <p className="toolbar-totals" aria-label="Valeur des articles affichés">
+          <span>
+            Valeur de vente <strong>{money(totals.sale)}</strong>
+          </span>
+          <span>
+            Valeur d&apos;achat <strong>{money(totals.purchase)}</strong>
+          </span>
+          <span>
+            Marge potentielle <strong>{money(totals.sale - totals.purchase)}</strong>
+          </span>
+          <span>
+            {qty(totals.pieces)} pièce{totals.pieces > 1 ? "s" : ""} en stock
+          </span>
+        </p>
+      ) : null}
 
       {filtered.length === 0 ? (
         <Empty
@@ -180,9 +246,12 @@ export function ArticlesView() {
             <ArticleCard
               key={item.id}
               item={item}
+              dormantDays={dormantDays}
               onOpen={() => openProduct(item.id)}
               onSell={() => openMovement({ type: "sortie", productId: item.id, reason: "vente" })}
               onBuy={() => openMovement({ type: "entree", productId: item.id, reason: "achat" })}
+              onReserve={() => openReservation(item.id)}
+              onLabel={() => openLabel(item.id)}
             />
           ))}
         </div>
@@ -192,16 +261,23 @@ export function ArticlesView() {
 }
 
 function ArticleCard({
+  dormantDays,
   item,
   onOpen,
   onSell,
   onBuy,
+  onReserve,
+  onLabel,
 }: {
   item: ProductRow;
+  dormantDays: number;
   onOpen: () => void;
   onSell: () => void;
   onBuy: () => void;
+  onReserve: () => void;
+  onLabel: () => void;
 }) {
+  const photo = useMainPhoto(item);
   return (
     <article className={`article-card ${item.isOut ? "is-out" : item.isAlert ? "is-alert" : ""}`}>
       <button
@@ -210,9 +286,9 @@ function ArticleCard({
         onClick={onOpen}
         aria-label={`Ouvrir la fiche de ${item.name}`}
       >
-        {item.photo ? (
+        {photo ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={item.photo} alt="" />
+          <img src={photo} alt="" loading="lazy" />
         ) : (
           <span className="article-fallback">{item.category}</span>
         )}
@@ -226,10 +302,15 @@ function ArticleCard({
           {item.name}
         </button>
         {item.description ? <p className="article-desc">{item.description}</p> : null}
+        {item.inStockSince ? (
+          <p className={`age-badge ${(daysSince(item.inStockSince) ?? 0) >= dormantDays ? "dormant" : ""}`}>
+            En stock depuis {formatAge(daysSince(item.inStockSince))}
+          </p>
+        ) : null}
         <div className="article-facts">
           <div>
-            <span>En stock</span>
-            <strong className={item.isAlert || item.isOut ? "alert-text" : ""}>{qty(item.available)}</strong>
+            <span>Vendable</span>
+            <strong className={item.isAlert || item.isOut ? "alert-text" : ""}>{qty(item.sellable ?? item.available)}</strong>
           </div>
           <div>
             <span>Achat</span>
@@ -241,8 +322,11 @@ function ArticleCard({
           </div>
         </div>
         <div className="article-actions">
-          <Button type="button" variant="exit" disabled={item.available <= 0} onClick={onSell}>
+          <Button type="button" variant="exit" disabled={(item.sellable ?? item.available) <= 0} onClick={onSell}>
             Vendre
+          </Button>
+          <Button type="button" variant="secondary" disabled={(item.sellable ?? item.available) <= 0} onClick={onReserve}>
+            Réserver
           </Button>
           <Button type="button" variant="entry" onClick={onBuy}>
             Achat
@@ -250,6 +334,7 @@ function ArticleCard({
           <Button type="button" variant="secondary" onClick={onOpen}>
             Fiche
           </Button>
+          <button type="button" className="text-btn" onClick={onLabel}>Étiquette</button>
         </div>
       </div>
     </article>

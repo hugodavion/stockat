@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { Button, Field } from "@/components/ui";
 import type { CreateSheetPatch, CreateSheetValues } from "@/lib/assistant/engine";
-import { CATEGORIES } from "@/lib/categories";
+import { CategorySelect } from "@/components/CategorySelect";
 import { parseAmount, parseQty } from "@/lib/format";
 
 function priceText(value: number | null): string {
@@ -47,6 +47,7 @@ export function AssistantCreateSheet({
   const [sale, setSale] = useState(priceText(sheet.salePrice));
   const [party, setParty] = useState(sheet.party);
   const [quantity, setQuantity] = useState(String(sheet.quantity));
+  const [reference, setReference] = useState(sheet.reference);
   const [seen, setSeen] = useState(() => sheetStamp(sheet));
   const stamp = sheetStamp(sheet);
   if (stamp !== seen) {
@@ -56,12 +57,14 @@ export function AssistantCreateSheet({
     setSale(priceText(sheet.salePrice));
     setParty(sheet.party);
     setQuantity(String(sheet.quantity));
+    setReference(sheet.reference);
   }
   const nameRef = useRef<HTMLInputElement>(null);
   const purchaseRef = useRef<HTMLInputElement>(null);
   const saleRef = useRef<HTMLInputElement>(null);
   const partyRef = useRef<HTMLInputElement>(null);
   const quantityRef = useRef<HTMLInputElement>(null);
+  const referenceRef = useRef<HTMLInputElement>(null);
 
   function commitPricesFrom(purchaseRaw: string, saleRaw: string) {
     onPatch({
@@ -88,6 +91,20 @@ export function AssistantCreateSheet({
         </p>
       </div>
       <div className="assistant-sheet-fields">
+        <Field label="Référence" hint="Vous la saisissez. Deux articles ne peuvent pas partager la même.">
+          <input
+            ref={referenceRef}
+            value={reference}
+            disabled={busy}
+            placeholder="ex. TBL-012"
+            autoComplete="off"
+            onChange={(event) => setReference(event.target.value)}
+            onBlur={() => {
+              const value = (referenceRef.current?.value ?? reference).trim();
+              if (value.toLocaleUpperCase("fr") !== sheet.reference) onPatch({ reference: value });
+            }}
+          />
+        </Field>
         <Field label="Nom">
           <input
             ref={nameRef}
@@ -105,17 +122,11 @@ export function AssistantCreateSheet({
           />
         </Field>
         <Field label="Catégorie">
-          <select
+          <CategorySelect
             value={sheet.category}
             disabled={busy}
-            onChange={(event) => onPatch({ category: event.target.value })}
-          >
-            {CATEGORIES.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
+            onChange={(category) => onPatch({ category })}
+          />
         </Field>
         <div className="two-col">
           <Field label="Prix d'achat">
@@ -184,7 +195,6 @@ export function AssistantCreateSheet({
             }}
           />
         </Field>
-        {sheet.reference ? <p className="assistant-sheet-ref">Référence prévue : {sheet.reference}</p> : null}
       </div>
       <div className="assistant-sheet-actions">
         {sheet.confirmable ? (
@@ -198,7 +208,11 @@ export function AssistantCreateSheet({
           </>
         ) : (
           <p className="assistant-sheet-hint">
-            Prix d'achat et prix de vente pour proposer l'enregistrement.
+            {sheet.purchasePrice == null || sheet.salePrice == null
+              ? sheet.reference.trim()
+                ? "Prix d'achat et prix de vente pour proposer l'enregistrement."
+                : "Prix d'achat, prix de vente et référence pour proposer l'enregistrement."
+              : "Saisissez la référence pour proposer l'enregistrement."}
           </p>
         )}
       </div>

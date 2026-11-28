@@ -23,7 +23,9 @@ const table: ProductRow = {
   available: 2,
   isAlert: false,
   isOut: false,
+  inStockSince: null,
   stockValue: 200,
+  saleValue: 0,
   potentialMargin: 300,
 };
 

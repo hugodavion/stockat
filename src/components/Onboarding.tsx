@@ -3,14 +3,13 @@
 import { useState } from "react";
 import { Button, Field } from "@/components/ui";
 import { saveSettings } from "@/lib/db";
-import { loadExample } from "@/lib/seed";
 
 export function Onboarding({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function start(withExample: boolean) {
+  async function start() {
     if (!name.trim()) {
       setError("Indiquez le nom de la boutique avant de continuer.");
       return;
@@ -20,10 +19,9 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
     try {
       await saveSettings({
         businessName: name.trim(),
-        exampleLoaded: withExample ? 1 : 0,
+        exampleLoaded: 0,
         onboarded: 1,
       });
-      if (withExample) await loadExample();
       onDone();
     } catch {
       setError("Impossible de préparer le registre. Réessayez.");
@@ -33,7 +31,14 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="welcome">
-      <div className="welcome-card" aria-busy={busy}>
+      <form
+        className="welcome-card"
+        aria-busy={busy}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void start();
+        }}
+      >
         <p className="eyebrow">Stockat</p>
         <h1>On commence ici, une seule fois.</h1>
         <p className="lead">
@@ -56,34 +61,22 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           Le stock d’ouverture correspond à ce que vous possédez avant la première entrée ou vente.
           Toute correction ultérieure sera enregistrée dans le journal.
         </p>
-        {error ? <p className="form-error" role="alert">{error}</p> : null}
-        <div className="welcome-choices">
-          <div className="welcome-choice">
-            <p>
-              <strong>Vous avez vos meubles.</strong> L’outil s’ouvre vide. Vous ajoutez les
-              articles un par un, à la main ou dans « Par écrit ».
-            </p>
-            <Button disabled={busy} onClick={() => void start(false)}>
-              Entrer dans Stockat
-            </Button>
-          </div>
-          <div className="welcome-choice">
-            <p>
-              <strong>Vous voulez d’abord regarder.</strong> On met quelques meubles fictifs pour
-              visiter. Ce n’est pas votre vrai stock. Un bandeau en haut du tableau permet de
-              quitter l’exemple et d’ouvrir votre registre vide.
-            </p>
-            <Button variant="secondary" disabled={busy} onClick={() => void start(true)}>
-              Ouvrir avec un exemple
-            </Button>
-          </div>
+        {error ? (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="welcome-actions">
+          <Button type="submit" disabled={busy}>
+            Entrer dans Stockat
+          </Button>
         </div>
         {busy ? (
           <p className="sr-only" role="status" aria-live="polite">
             Préparation de Stockat...
           </p>
         ) : null}
-      </div>
+      </form>
     </div>
   );
 }

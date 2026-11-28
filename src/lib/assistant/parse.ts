@@ -27,21 +27,6 @@ const QTY_WORDS: Record<string, number> = {
   ten: 10,
 };
 
-const PREFIX: Record<string, string> = {
-  Table: "TBL",
-  Chaise: "CHS",
-  Fauteuil: "FAU",
-  Canapé: "CAN",
-  Buffet: "BFF",
-  Commode: "CMD",
-  Armoire: "ARM",
-  Lit: "LIT",
-  Luminaire: "LMP",
-  Miroir: "MIR",
-  Déco: "DEC",
-  Autre: "ART",
-};
-
 const UNIT =
   "piece|pieces|exemplaire|exemplaires|item|items|chairs?|chaises?|tables?|fauteuils?|armchairs?|canapes?|sofas?|buffets?|commodes?|sideboards?|wardrobes?|armoires?|miroirs?|mirrors?|lampes?|lamps?|tabourets?|stools?|lits?|beds?|meubles?|furniture|articles?";
 
@@ -168,14 +153,21 @@ export function guessCategory(name: string): string {
   return "Autre";
 }
 
-export function nextReference(category: string, references: string[]): string {
-  const prefix = PREFIX[category] ?? "ART";
-  let max = 0;
-  for (const ref of references) {
-    const m = ref.toUpperCase().match(new RegExp(`^${prefix}-(\\d+)$`));
-    if (m) max = Math.max(max, Number(m[1]));
+export function normalizeReference(value: string): string {
+  return value.trim().replace(/\s+/g, " ").toLocaleUpperCase("fr");
+}
+
+export function extractReference(text: string): string | null {
+  const labeled = text.match(
+    /(?:\br[ée]f(?:[ée]rence)?|\breference\b|\bcode\b)\s*[:#-]?\s*([A-Za-z0-9][A-Za-z0-9._-]{0,39})/i,
+  );
+  if (labeled) {
+    const value = normalizeReference(labeled[1].replace(/[.,;:!?]+$/, ""));
+    return value || null;
   }
-  return `${prefix}-${String(max + 1).padStart(3, "0")}`;
+  const bare = text.trim().match(/^([A-Za-z][A-Za-z0-9._-]{1,39})$/);
+  if (!bare || /^(oui|non|ok|okay|achat|vente|yes|no)$/i.test(bare[1])) return null;
+  return normalizeReference(bare[1]);
 }
 
 export function extractAchatVente(text: string): { purchase?: number; sale?: number } {
@@ -353,5 +345,3 @@ export function stripIntent(text: string): string {
     .replace(/^(le|la|les|un|une|des|the|a|an)\s+/i, "")
     .trim();
 }
-
-export { PREFIX };

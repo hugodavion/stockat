@@ -1,8 +1,11 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, shell } = require("electron");
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { pathToFileURL } = require("url");
 const localLlm = require("./localLlm.cjs");
+const { createPhotoLan } = require("./photoLan.cjs");
+const updater = require("./updater.cjs");
 
 const KEEP = 30;
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
@@ -38,10 +41,15 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 let mainWindow = null;
+let restartForUpdate = false;
+const PHOTO_ID = /^[A-Za-z0-9-]{8,80}$/;
+const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 let closeRequested = false;
 let closeAllowed = false;
 let closeTimer = null;
 let latestBackupJson = null;
+let photoLan = null;
+let photoLanStart = null;
 
 function asErrorMessage(error) {
   return error instanceof Error ? error.message : String(error);
@@ -132,7 +140,7 @@ function validateBackupJson(json) {
   }
   if (
     !data ||
-    (data.version !== 1 && data.version !== 2 && data.version !== 3) ||
+    (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5) ||
     !Array.isArray(data.products) ||
     !Array.isArray(data.movements)
   ) {
@@ -450,6 +458,231 @@ ipcMain.handle("backup:open", async (event) => {
   return dir;
 });
 
+ipcMain.handle("backup:latest", async (event) => {
+  assertTrustedIpc(event);
+  const file = path.join(backupDirFrom(readStore()), "stockat-dernier.json");
+  const json = fs.readFileSync(file, "utf8");
+  validateBackupJson(json);
+  return json;
+});
+
+ipcMain.handle("backup:close-failed", async (event, message) => {
+  assertTrustedIpc(event);
+  if (!closeRequested) return;
+  if (closeTimer) clearTimeout(closeTimer);
+  closeTimer = null;
+  const choice = dialog.showMessageBoxSync(mainWindow ?? undefined, {
+    type: "warning",
+    title: "Sauvegarde impossible",
+    message: "La sauvegarde finale n’a pas pu être créée.",
+    detail: typeof message === "string" ? message.slice(0, 2_000) : "",
+    buttons: ["Rester dans Stockat", "Quitter sans nouvelle sauvegarde"],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  });
+  if (choice === 1) {
+    try {
+      writeCachedBackupAtClose();
+    } catch {
+      // L’utilisateur a explicitement choisi de quitter.
+    }
+    finishClose();
+  } else {
+    closeRequested = false;
+  }
+});
+
+function askPhotoRenderer(channel, payload) {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    return Promise.reject(new Error("Stockat n'est pas prêt."));
+  }
+  const id = crypto.randomUUID();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      ipcMain.removeAllListeners(`photo-lan:reply:${id}`);
+      reject(new Error("Le registre n'a pas répondu."));
+    }, 12_000);
+    ipcMain.once(`photo-lan:reply:${id}`, (event, message) => {
+      clearTimeout(timer);
+      try {
+        assertTrustedIpc(event);
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      if (!message || message.ok !== true) reject(new Error(message?.error || "Échec."));
+      else resolve(message.result);
+    });
+    mainWindow.webContents.send("photo-lan:request", { id, channel, payload });
+  });
+}
+
+function stopPhotoLan() {
+  const current = photoLan;
+  const pending = photoLanStart;
+  photoLan = null;
+  return Promise.resolve(pending)
+    .catch(() => undefined)
+    .then(() => {
+      const running = current || photoLan;
+      photoLan = null;
+      return running ? running.stop() : undefined;
+    });
+}
+
+ipcMain.handle("photo-lan:start", async (event) => {
+  assertTrustedIpc(event);
+  if (photoLan?.info()) return photoLan.info();
+  if (photoLanStart) return photoLanStart;
+  const html = fs.readFileSync(path.join(__dirname, "phone-photo.html"), "utf8");
+  const session = createPhotoLan({
+    port: 47321,
+    html,
+    getItems: () => askPhotoRenderer("list", null),
+    getPhoto: (id) => askPhotoRenderer("photo", { id }),
+    savePhoto: (id, file) =>
+      askPhotoRenderer("save", {
+        id,
+        type: file.type,
+        data: file.buffer.toString("base64"),
+      }),
+    onSaved: (result) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("photo-lan:saved", result);
+    },
+  });
+  photoLanStart = session
+    .start()
+    .then((info) => {
+      photoLan = session;
+      return info;
+    })
+    .catch(async (error) => {
+      await session.stop();
+      throw error;
+    })
+    .finally(() => {
+      photoLanStart = null;
+    });
+  return photoLanStart;
+});
+
+ipcMain.handle("photo-lan:stop", async (event) => {
+  assertTrustedIpc(event);
+  await stopPhotoLan();
+});
+
+ipcMain.handle("update:state", async (event) => {
+  assertTrustedIpc(event);
+  return updater.getState();
+});
+
+ipcMain.handle("update:check", async (event) => {
+  assertTrustedIpc(event);
+  return updater.check();
+});
+
+ipcMain.handle("update:install", async (event) => {
+  assertTrustedIpc(event);
+  if (updater.getState().status !== "ready") return false;
+  restartForUpdate = true;
+  // Passe par la fermeture normale : sauvegarde finale, puis installation (will-quit).
+  setImmediate(() => mainWindow?.close());
+  return true;
+});
+
+function sendUpdateState(state) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("update:state", state);
+}
+
+function photoDirs() {
+  const store = readStore();
+  const dirs = [path.join(backupDirFrom(store), "photos")];
+  if (store.extraDir) dirs.push(path.join(store.extraDir, "photos"));
+  return dirs;
+}
+
+function photoFile(dir, id) {
+  if (typeof id !== "string" || !PHOTO_ID.test(id)) throw new TypeError("Identifiant de photo invalide.");
+  return path.join(dir, `${id}.jpg`);
+}
+
+// Les photos sont copiees une seule fois dans le dossier de sauvegarde
+// (elles ne changent jamais : une nouvelle photo a un nouvel identifiant).
+ipcMain.handle("backup:photoIndex", async (event) => {
+  assertTrustedIpc(event);
+  const [dir] = photoDirs();
+  try {
+    return fs
+      .readdirSync(dir)
+      .filter((name) => name.endsWith(".jpg"))
+      .map((name) => name.slice(0, -4));
+  } catch {
+    return [];
+  }
+});
+
+ipcMain.handle("backup:savePhoto", async (event, id, dataUrl) => {
+  assertTrustedIpc(event);
+  const match = typeof dataUrl === "string" ? dataUrl.match(/^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/) : null;
+  if (!match) throw new TypeError("Photo invalide.");
+  const bytes = Buffer.from(match[1], "base64");
+  if (bytes.length > MAX_PHOTO_BYTES) throw new RangeError("Photo trop volumineuse.");
+  for (const dir of photoDirs()) {
+    try {
+      ensureDir(dir);
+      const file = photoFile(dir, id);
+      if (!fs.existsSync(file)) atomicWrite(file, bytes);
+    } catch (error) {
+      if (dir === photoDirs()[0]) throw error;
+    }
+  }
+  return true;
+});
+
+ipcMain.handle("backup:readPhoto", async (event, id) => {
+  assertTrustedIpc(event);
+  for (const dir of photoDirs()) {
+    try {
+      const bytes = fs.readFileSync(photoFile(dir, id));
+      if (bytes.length > MAX_PHOTO_BYTES) continue;
+      return `data:image/jpeg;base64,${bytes.toString("base64")}`;
+    } catch {
+      /* photo absente de ce dossier */
+    }
+  }
+  return null;
+});
+
+// Electron n'a pas l'apercu d'impression de Chrome : window.print() ouvre
+// directement la boite Windows. On genere donc un PDF (styles @media print)
+// et on l'ouvre dans le lecteur PDF du systeme pour servir d'apercu.
+ipcMain.handle("print:preview", async (event) => {
+  assertTrustedIpc(event);
+  const pdf = await event.sender.printToPDF({
+    printBackground: true,
+    preferCSSPageSize: true,
+    pageSize: "A4",
+  });
+  const folder = path.join(app.getPath("temp"), "Stockat");
+  ensureDir(folder);
+  const file = path.join(folder, `apercu-${stampName()}.pdf`);
+  fs.writeFileSync(file, pdf);
+  const error = await shell.openPath(file);
+  if (error) throw new Error(`Impossible d'ouvrir l'apercu : ${error}`);
+  return file;
+});
+
+ipcMain.handle("print:document", async (event) => {
+  assertTrustedIpc(event);
+  return new Promise((resolve, reject) => {
+    event.sender.print({ silent: false, printBackground: true, copies: 1 }, (success, reason) => {
+      if (success || reason === "cancelled") resolve(success);
+      else reject(new Error(`Impression impossible : ${reason}`));
+    });
+  });
+});
+
 ipcMain.handle("llm:ready", async (event) => {
   assertTrustedIpc(event);
   return localLlm.ready();
@@ -505,9 +738,18 @@ if (!gotLock) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
   });
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
-    return boot();
+    await boot();
+    updater.start(sendUpdateState);
+  });
+  app.on("before-quit", () => {
+    void stopPhotoLan();
   });
   app.on("window-all-closed", () => app.quit());
+  // Une mise a jour telechargee s'installe a la fermeture (sauvegarde deja faite).
+  // Si l'utilisateur a clique « Redemarrer », Stockat se relance tout seul.
+  app.on("will-quit", () => {
+    updater.installIfReady(restartForUpdate);
+  });
 }

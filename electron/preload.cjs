@@ -30,6 +30,9 @@ const api = Object.freeze({
   clearExtraDir: () => ipcRenderer.invoke("backup:clearExtra"),
   getBackupInfo: () => ipcRenderer.invoke("backup:info"),
   openBackupFolder: () => ipcRenderer.invoke("backup:open"),
+  readLatestBackup: () => ipcRenderer.invoke("backup:latest"),
+  reportCloseBackupFailure: (message) =>
+    ipcRenderer.invoke("backup:close-failed", typeof message === "string" ? message : ""),
   saveFile: (filename, content) =>
     ipcRenderer.invoke(
       "file:save",
@@ -43,6 +46,45 @@ const api = Object.freeze({
     return ipcRenderer.invoke("llm:local", prompt);
   },
   localLlmReady: () => ipcRenderer.invoke("llm:ready"),
+  previewPrint: () => ipcRenderer.invoke("print:preview"),
+  printDocument: () => ipcRenderer.invoke("print:document"),
+  backupPhotoIndex: () => ipcRenderer.invoke("backup:photoIndex"),
+  backupPhoto: (id, dataUrl) => ipcRenderer.invoke("backup:savePhoto", String(id), checkedText(dataUrl, "La photo")),
+  readBackupPhoto: (id) => ipcRenderer.invoke("backup:readPhoto", String(id)),
+  getUpdateState: () => ipcRenderer.invoke("update:state"),
+  checkForUpdate: () => ipcRenderer.invoke("update:check"),
+  installUpdate: () => ipcRenderer.invoke("update:install"),
+  onUpdateState: (callback) => {
+    if (typeof callback !== "function") throw new TypeError("Rappel invalide.");
+    const handler = (_event, state) => callback(state);
+    ipcRenderer.on("update:state", handler);
+    return () => ipcRenderer.removeListener("update:state", handler);
+  },
+  photoLanStart: () => ipcRenderer.invoke("photo-lan:start"),
+  photoLanStop: () => ipcRenderer.invoke("photo-lan:stop"),
+  onPhotoLanRequest: (handler) => {
+    if (typeof handler !== "function") throw new TypeError("Gestionnaire invalide.");
+    const listener = (_event, message) => {
+      Promise.resolve()
+        .then(() => handler(message))
+        .then(
+          (result) => ipcRenderer.send(`photo-lan:reply:${message.id}`, { ok: true, result }),
+          (error) =>
+            ipcRenderer.send(`photo-lan:reply:${message.id}`, {
+              ok: false,
+              error: error instanceof Error ? error.message : "Échec.",
+            }),
+        );
+    };
+    ipcRenderer.on("photo-lan:request", listener);
+    return () => ipcRenderer.removeListener("photo-lan:request", listener);
+  },
+  onPhotoLanSaved: (handler) => {
+    if (typeof handler !== "function") throw new TypeError("Gestionnaire invalide.");
+    const listener = (_event, payload) => handler(payload);
+    ipcRenderer.on("photo-lan:saved", listener);
+    return () => ipcRenderer.removeListener("photo-lan:saved", listener);
+  },
 });
 
 contextBridge.exposeInMainWorld("stockat", api);

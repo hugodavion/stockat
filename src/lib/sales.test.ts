@@ -1,0 +1,141 @@
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { db, ensureSettings } from "@/lib/db";
+import { saveReservation } from "@/lib/reservations";
+import { addRestorationCost } from "@/lib/restoration";
+import { saveSale, voidSale } from "@/lib/sales";
+import { stockOf } from "@/lib/stock";
+import type { Party, Product } from "@/lib/types";
+
+const product: Product = {
+  id: "p1",
+  reference: "TBL-001",
+  referenceNormalized: "tbl-001",
+  name: "Table",
+  description: "",
+  category: "Table",
+  purchasePrice: 100,
+  salePrice: 250,
+  initialStock: 1,
+  alertThreshold: 0,
+  photo: null,
+  notes: "",
+  status: "en_stock",
+  archived: 0,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
+const chair: Product = {
+  ...product,
+  id: "p2",
+  reference: "CHS-001",
+  referenceNormalized: "chs-001",
+  name: "Chaise",
+  initialStock: 2,
+};
+
+const client: Party = {
+  id: "c1",
+  kind: "client",
+  name: "Mme Martin",
+  phone: "",
+  email: "",
+  address: "",
+  note: "",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
+beforeEach(async () => {
+  await db.delete();
+  await db.open();
+  await ensureSettings();
+  await db.products.bulkAdd([product, chair]);
+  await db.parties.add(client);
+});
+
+afterAll(async () => {
+  await db.delete();
+});
+
+describe("ventes groupées", () => {
+  it("écrit un seul bon pour plusieurs meubles", async () => {
+    const saleId = await saveSale({
+      lines: [
+        { productId: product.id, quantity: 1, unitPrice: 250 },
+        { productId: chair.id, quantity: 2, unitPrice: 80 },
+      ],
+      date: "2026-10-22T12:00:00.000Z",
+      partyId: client.id,
+      paymentMethod: "carte",
+      deliveryStatus: "a_planifier",
+      deliveryFee: 40,
+    });
+    const sale = await db.sales.get(saleId);
+    const lines = await db.movements.where("saleId").equals(saleId).toArray();
+    expect(sale).toMatchObject({
+      receiptNumber: "INV-2026-000001",
+      paymentMethod: "carte",
+      deliveryFeeCents: 4_000,
+      customerName: "Mme Martin",
+      status: "active",
+    });
+    expect(lines).toHaveLength(2);
+    expect(new Set(lines.map((line) => line.receiptNumber))).toEqual(new Set(["INV-2026-000001"]));
+    expect(stockOf(product, await db.movements.toArray()).available).toBe(0);
+    expect(stockOf(chair, await db.movements.toArray()).available).toBe(0);
+  });
+
+  it("intègre le coût de restauration dans la marge", async () => {
+    await addRestorationCost({
+      productId: product.id,
+      kind: "materiaux",
+      date: "2026-10-01T12:00:00.000Z",
+      description: "Vernis",
+      amount: 30,
+    });
+    const saleId = await saveSale({
+      lines: [{ productId: product.id, quantity: 1, unitPrice: 250 }],
+      date: "2026-10-22T12:00:00.000Z",
+      paymentMethod: "especes",
+      deliveryStatus: "non_requise",
+    });
+    const line = (await db.movements.where("saleId").equals(saleId).toArray())[0];
+    expect(line.purchaseUnitCostCents).toBe(10_000);
+    expect(line.restorationUnitCostCents).toBe(3_000);
+    expect(line.unitCostCents).toBe(13_000);
+  });
+
+  it("convertit une réservation et refuse de vendre le stock réservé à un autre client", async () => {
+    const future = new Date();
+    future.setDate(future.getDate() + 7);
+    const reservationId = await saveReservation({
+      productId: product.id,
+      partyId: client.id,
+      quantity: 1,
+      expiresAt: future.toISOString(),
+      deposit: 50,
+      depositPaymentMethod: "especes",
+    });
+    await expect(
+      saveSale({
+        lines: [{ productId: product.id, quantity: 1, unitPrice: 250 }],
+        date: new Date().toISOString(),
+        paymentMethod: "carte",
+        deliveryStatus: "non_requise",
+      }),
+    ).rejects.toThrow("disponible");
+    const saleId = await saveSale({
+      lines: [{ productId: product.id, quantity: 1, unitPrice: 250 }],
+      date: new Date().toISOString(),
+      partyId: client.id,
+      reservationId,
+      paymentMethod: "carte",
+      deliveryStatus: "non_requise",
+    });
+    expect((await db.reservations.get(reservationId))?.status).toBe("converted");
+    await voidSale(saleId);
+    expect((await db.reservations.get(reservationId))?.status).toBe("active");
+    expect((await db.products.get(product.id))?.status).toBe("reserve");
+  });
+});
