@@ -41,7 +41,7 @@ const movement: Movement = {
 };
 
 describe("migrations du registre", () => {
-  it.each([1, 2, 3])("migre sans perte un registre v%s vers v4", async (version) => {
+  it.each([1, 2, 3])("migre sans perte un registre v%s vers v5", async (version) => {
     const name = `stockat-migration-v${version}-${crypto.randomUUID()}`;
     names.push(name);
     const old = new Dexie(name);
@@ -91,7 +91,7 @@ describe("migrations du registre", () => {
 
     const migrated = new InventoryDB(name);
     await migrated.open();
-    expect(migrated.verno).toBe(4);
+    expect(migrated.verno).toBe(5);
     expect(await migrated.products.get("p1")).toMatchObject({
       referenceNormalized: "tbl-001",
       material: "",
@@ -105,6 +105,46 @@ describe("migrations du registre", () => {
       customerName: "Mme Martin",
       status: "active",
     });
+    migrated.close();
+  });
+
+  it("deplace la photo d'un registre 1.1.3 (v4) dans la table photos, sans rien perdre", async () => {
+    const name = `stockat-migration-v4-${crypto.randomUUID()}`;
+    names.push(name);
+    const PHOTO = "data:image/jpeg;base64,/9j/AAAA";
+    // Base telle qu'elle existe chez un client en 1.1.3.
+    const old = new Dexie(name);
+    old.version(4).stores({
+      products: "id, &referenceNormalized, reference, category, archived, name, status, storageLocation",
+      movements:
+        "id, productId, date, type, reason, partyId, receiptNumber, voidedAt, saleId, inventorySessionId, [partyId+date]",
+      settings: "id",
+      parties: "id, kind, name, [kind+nameNormalized]",
+      sales: "id, receiptNumber, date, partyId, status, paymentMethod, deliveryStatus, [partyId+date]",
+      reservations: "id, productId, partyId, status, expiresAt, [productId+status], [partyId+createdAt]",
+      restorationCosts: "id, productId, date, kind, voidedAt, [productId+date]",
+      inventorySessions: "id, status, startedAt",
+      inventoryCounts: "id, sessionId, productId, movementId, &[sessionId+productId]",
+    });
+    await old.open();
+    await old.table("products").bulkAdd([
+      { ...product, referenceNormalized: "tbl-001", photo: PHOTO, material: "Chêne", widthCm: 180 },
+      { ...product, id: "p2", reference: "chs-001", referenceNormalized: "chs-001", photo: null },
+    ]);
+    await old.table("sales").add({ id: "s1", receiptNumber: "INV-2025-000001", date: movement.date, status: "active" });
+    await old.table("movements").add({ ...movement, saleId: "s1", unitPriceCents: 25_000, unitCostCents: 10_000, vatRate: 20 });
+    old.close();
+
+    const migrated = new InventoryDB(name);
+    await migrated.open();
+    expect(migrated.verno).toBe(5);
+    const table = await migrated.products.get("p1");
+    expect(table).toMatchObject({ photo: null, material: "Chêne", widthCm: 180 });
+    expect(table?.photoIds).toHaveLength(1);
+    expect(await migrated.photos.get(table!.photoIds![0])).toMatchObject({ productId: "p1", dataUrl: PHOTO });
+    expect((await migrated.products.get("p2"))?.photoIds).toBeUndefined();
+    expect(await migrated.movements.get("m1")).toMatchObject({ saleId: "s1", unitPriceCents: 25_000 });
+    expect(await migrated.sales.get("s1")).toMatchObject({ receiptNumber: "INV-2025-000001" });
     migrated.close();
   });
 });

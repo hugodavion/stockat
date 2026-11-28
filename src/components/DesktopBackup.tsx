@@ -1,26 +1,52 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { exportBackup } from "@/lib/backup";
-import { inventoryBus } from "@/lib/db";
+import { exportBackup, listPhotoIds } from "@/lib/backup";
+import { db, inventoryBus } from "@/lib/db";
 import type { Settings } from "@/lib/types";
+
+/** Copie dans le dossier de sauvegarde les photos qui n'y sont pas encore. */
+async function syncPhotos() {
+  const desktop = window.stockat;
+  if (!desktop?.backupPhotoIndex || !desktop.backupPhoto) return;
+  const saved = new Set(await desktop.backupPhotoIndex());
+  for (const id of await listPhotoIds()) {
+    if (saved.has(id)) continue;
+    const photo = await db.photos.get(id);
+    if (photo) await desktop.backupPhoto(id, photo.dataUrl);
+  }
+}
 
 export function DesktopBackup({ settings, ready }: { settings?: Settings; ready: boolean }) {
   const [error, setError] = useState("");
 
+  // Ne depend que d'un booleen : les reglages sont recharges (nouvel objet) a
+  // chaque modification, ce qui relancait l'effet et declenchait une sauvegarde
+  // complete immediate au lieu d'attendre le regroupement prevu.
+  const enabled = ready && Boolean(settings) && settings?.onboarded !== 0;
+
   useEffect(() => {
-    if (!ready || !settings || settings.onboarded === 0) return;
+    if (!enabled) return;
     if (typeof window === "undefined" || !window.stockat?.saveBackup) return;
 
     let timer: number | undefined;
     let active = true;
     let currentSave: Promise<void> | null = null;
-    async function persist() {
-      if (currentSave) return currentSave;
+    let rerun = false;
+    async function persist(): Promise<void> {
+      if (currentSave) {
+        // Une sauvegarde est en cours : on en refera une juste apres, pour
+        // inclure la modification arrivee entre-temps.
+        rerun = true;
+        return currentSave;
+      }
       currentSave = (async () => {
         try {
-          const data = await exportBackup();
+          // Sans les photos : elles sont copiees une seule fois, en fichiers,
+          // a cote de la sauvegarde (voir syncPhotos).
+          const data = await exportBackup({ photos: false });
           await window.stockat?.saveBackup(JSON.stringify(data));
+          await syncPhotos();
           if (active) setError("");
         } catch (saveError) {
           console.error(saveError);
@@ -33,6 +59,10 @@ export function DesktopBackup({ settings, ready }: { settings?: Settings; ready:
           }
         } finally {
           currentSave = null;
+          if (rerun && active) {
+            rerun = false;
+            void persist();
+          }
         }
       })();
       return currentSave;
@@ -66,7 +96,7 @@ export function DesktopBackup({ settings, ready }: { settings?: Settings; ready:
       window.removeEventListener("stockat:before-close", onBeforeClose);
       window.clearTimeout(timer);
     };
-  }, [ready, settings, settings?.onboarded]);
+  }, [enabled]);
 
   return error ? (
     <p className="toast" role="alert">
