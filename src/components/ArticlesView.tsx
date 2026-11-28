@@ -6,7 +6,7 @@ import { openPhotoPhone } from "@/components/PhotoPhone";
 import { Button, Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
-import { CATEGORIES } from "@/lib/categories";
+import { categoryList } from "@/lib/categories";
 import { isDesktop } from "@/lib/desktop";
 import { money, qty } from "@/lib/format";
 import { buildRows } from "@/lib/stock";
@@ -19,7 +19,7 @@ function subscribeDesktop() {
 
 export function ArticlesView() {
   const params = useSearchParams();
-  const { products, movements, rows, stats, ready } = useInventory();
+  const { products, movements, rows, stats, settings, ready } = useInventory();
   const { openProduct, openMovement, openReservation, openInventory, openLabel, openLabels } = useInventoryContext();
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop, () => false);
   const [search, setSearch] = useState("");
@@ -50,6 +50,23 @@ export function ArticlesView() {
       );
     });
   }, [sourceRows, search, category, onlyAlert, status]);
+
+  const totals = useMemo(
+    () =>
+      filtered.reduce(
+        (sum, item) => {
+          const pieces = Math.max(item.available, 0);
+          return {
+            pieces: sum.pieces + pieces,
+            sale: sum.sale + pieces * item.salePrice,
+            purchase: sum.purchase + pieces * item.purchasePrice,
+          };
+        },
+        { pieces: 0, sale: 0, purchase: 0 },
+      ),
+    [filtered],
+  );
+  const categories = useMemo(() => categoryList(settings, products), [settings, products]);
 
   if (!ready) {
     return (
@@ -160,7 +177,7 @@ export function ArticlesView() {
           onChange={(e) => setCategory(e.target.value)}
         >
           <option value="tous">Toutes les catégories</option>
-          {CATEGORIES.map((item) => (
+          {categories.map((item) => (
             <option key={item}>{item}</option>
           ))}
         </select>
@@ -173,6 +190,22 @@ export function ArticlesView() {
           </Button>
         ) : null}
       </div>
+      {filtered.length > 0 ? (
+        <p className="toolbar-totals" aria-label="Valeur des articles affichés">
+          <span>
+            Valeur de vente <strong>{money(totals.sale)}</strong>
+          </span>
+          <span>
+            Valeur d&apos;achat <strong>{money(totals.purchase)}</strong>
+          </span>
+          <span>
+            Marge potentielle <strong>{money(totals.sale - totals.purchase)}</strong>
+          </span>
+          <span>
+            {qty(totals.pieces)} pièce{totals.pieces > 1 ? "s" : ""} en stock
+          </span>
+        </p>
+      ) : null}
 
       {filtered.length === 0 ? (
         <Empty
