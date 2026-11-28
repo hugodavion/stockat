@@ -8,9 +8,11 @@ import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { formatDate, formatDateLong, isSameMonth, isSameYear, money, qty } from "@/lib/format";
 import { deliveryOf } from "@/lib/settlement";
 import { splitMovementMoney } from "@/lib/vat";
+import { MARGIN_MODES, marginLabel, marginModeOf, pickMargin } from "@/lib/margin";
 
 export function DashboardView() {
   const { stats, alerts, recent, rows, products, movements, sales: saleDocs, settings, ready } = useInventory();
+  const marginMode = marginModeOf(settings);
   const { openMovement, openProduct } = useInventoryContext();
   const maxRevenue = Math.max(...stats.months.map((item) => item.revenue), 1);
   const sales = movements.filter(
@@ -105,9 +107,15 @@ export function DashboardView() {
           </em>
         </article>
         <article className="stat-card">
-          <span>Marge du mois</span>
+          <span>{marginLabel(marginMode)} du mois</span>
           <strong>{money(stats.monthMargin)}</strong>
-          <em>CA moins prix d'achat des pieces vendues</em>
+          {stats.margins ? (
+            <em>
+              {MARGIN_MODES.filter((item) => item.id !== marginMode)
+                .map((item) => `${item.short} ${money(pickMargin(stats.margins!.month, item.id))}`)
+                .join(" · ")}
+            </em>
+          ) : null}
         </article>
         <article className="stat-card">
           <span>CA de l'année</span>
@@ -116,13 +124,17 @@ export function DashboardView() {
             HT {money(year.ht)} · TVA {money(year.vat)}
           </em>
         </article>
-        <article className="stat-card">
+        <Link href="/articles" className="stat-card stat-card-link">
           <span>Valeur du stock</span>
-          <strong>{money(stats.stockValue)}</strong>
+          <strong>{money(stats.saleValue)}</strong>
           <em>
-            {qty(stats.piecesInStock)} piece{stats.piecesInStock > 1 ? "s" : ""} · {qty(stats.productCount)} references
+            au prix de vente{settings?.pricesAreTtc === 0 ? " (HT)" : ""} · achat {money(stats.stockValue)}
           </em>
-        </article>
+          <em>
+            Marge potentielle {money(stats.potentialMargin)} · {qty(stats.piecesInStock)} piece
+            {stats.piecesInStock > 1 ? "s" : ""}
+          </em>
+        </Link>
       </section>
 
       <div className="dash-split">

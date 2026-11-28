@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Button, Field, Modal } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
-import { CATEGORIES, REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
+import { CategorySelect } from "@/components/CategorySelect";
+import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { confirmAction } from "@/components/ConfirmHost";
 import { bumpInventory, db } from "@/lib/db";
 import { compressImage } from "@/lib/image";
@@ -329,14 +330,10 @@ function ProductFormInner({
               />
             </Field>
             <Field label="Categorie">
-              <select
+              <CategorySelect
                 value={form.category}
-                onChange={(e) => setForm({ ...form, category: e.target.value })}
-              >
-                {CATEGORIES.map((item) => (
-                  <option key={item}>{item}</option>
-                ))}
-              </select>
+                onChange={(category) => setForm((current) => ({ ...current, category }))}
+              />
             </Field>
           </div>
           <Field label="Nom / description">

@@ -1,5 +1,6 @@
 import type {
   InventoryStats,
+  MarginMode,
   MonthPoint,
   Movement,
   Product,
@@ -9,6 +10,8 @@ import type {
   Sale,
 } from "@/lib/types";
 import { formatMonth, isSameMonth, isSameYear, monthKey } from "@/lib/format";
+import { addMargins, EMPTY_MARGINS, pickMargin, saleMargins, type MarginSet } from "@/lib/margin";
+import { deliveryOf } from "@/lib/settlement";
 
 export function stockOf(product: Product, movements: Movement[]) {
   let entries = 0;
@@ -22,6 +25,57 @@ export function stockOf(product: Product, movements: Movement[]) {
   return { entries, exits, available };
 }
 
+/**
+ * Entrees / sorties par article et date d'arrivee en stock, en un seul
+ * passage chronologique sur le journal (auparavant le journal etait relu
+ * pour chaque article).
+ */
+function flowsByProduct(products: Product[], movements: Movement[]) {
+  const flows = new Map<string, { entries: number; exits: number; level: number; since: string | null }>();
+  for (const product of products) {
+    flows.set(product.id, {
+      entries: 0,
+      exits: 0,
+      level: product.initialStock,
+      since: product.initialStock > 0 ? product.createdAt : null,
+    });
+  }
+  const ordered = movements
+    .filter((move) => !move.voidedAt && flows.has(move.productId))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+  const seen = new Set<string>();
+  for (const move of ordered) {
+    const flow = flows.get(move.productId)!;
+    // Fiche creee apres coup (achat saisi a une date passee) : le stock
+    // d'ouverture existait au moins depuis le premier mouvement.
+    if (!seen.has(move.productId)) {
+      seen.add(move.productId);
+      if (flow.level > 0 && flow.since && move.date < flow.since) flow.since = move.date;
+    }
+    const before = flow.level;
+    if (move.type === "entree") {
+      flow.entries += move.quantity;
+      flow.level += move.quantity;
+    } else {
+      flow.exits += move.quantity;
+      flow.level -= move.quantity;
+    }
+    if (before <= 0 && flow.level > 0) flow.since = move.date;
+    else if (flow.level <= 0) flow.since = null;
+  }
+  return flows;
+}
+
+/** Nombre de jours entiers depuis une date ISO. */
+export function daysSince(iso: string | null | undefined, now = new Date()): number | null {
+  if (!iso) return null;
+  const time = new Date(iso).getTime();
+  if (Number.isNaN(time)) return null;
+  return Math.max(0, Math.floor((now.getTime() - time) / 86_400_000));
+}
+
+export const DEFAULT_DORMANT_DAYS = 180;
+
 export function buildRows(
   products: Product[],
   movements: Movement[],
@@ -29,16 +83,26 @@ export function buildRows(
   reservations: Reservation[] = [],
   restorationCosts: RestorationCost[] = [],
 ): ProductRow[] {
-  return products
-    .filter((product) => includeArchived || product.archived === 0)
+  const kept = products.filter((product) => includeArchived || product.archived === 0);
+  const flows = flowsByProduct(kept, movements);
+  const now = new Date().toISOString();
+  const reserved = new Map<string, number>();
+  for (const item of reservations) {
+    if (item.status !== "active" || item.expiresAt <= now) continue;
+    reserved.set(item.productId, (reserved.get(item.productId) ?? 0) + item.quantity);
+  }
+  const restoration = new Map<string, number>();
+  for (const item of restorationCosts) {
+    if (item.voidedAt) continue;
+    restoration.set(item.productId, (restoration.get(item.productId) ?? 0) + item.amountCents / 100);
+  }
+  return kept
     .map((product) => {
-      const { entries, exits, available } = stockOf(product, movements);
-      const reservedQuantity = reservations
-        .filter((item) => item.productId === product.id && item.status === "active" && item.expiresAt > new Date().toISOString())
-        .reduce((sum, item) => sum + item.quantity, 0);
-      const restorationCost = restorationCosts
-        .filter((item) => item.productId === product.id && !item.voidedAt)
-        .reduce((sum, item) => sum + item.amountCents / 100, 0);
+      const flow = flows.get(product.id);
+      const entries = flow?.entries ?? 0;
+      const exits = flow?.exits ?? 0;
+      const available = product.initialStock + entries - exits;
+      const reservedQuantity = reserved.get(product.id) ?? 0;
       return {
         ...product,
         entries,
@@ -49,8 +113,10 @@ export function buildRows(
         isAlert:
           product.alertThreshold > 0 && available <= product.alertThreshold,
         stockValue: available * product.purchasePrice,
+        saleValue: available * product.salePrice,
         potentialMargin: (product.salePrice - product.purchasePrice) * available,
-        restorationCost,
+        inStockSince: available > 0 ? flow?.since ?? product.createdAt : null,
+        restorationCost: restoration.get(product.id) ?? 0,
         reservedQuantity,
         sellable: Math.max(0, available - reservedQuantity),
       };
@@ -58,19 +124,36 @@ export function buildRows(
     .sort((a, b) => a.reference.localeCompare(b.reference, "fr"));
 }
 
-function saleCost(move: Movement, products: Product[]): number {
+export function saleCost(move: Movement, products: Product[] | Map<string, Product>): number {
   if (move.voidedAt || move.type !== "sortie" || move.reason !== "vente") return 0;
   if (Number.isSafeInteger(move.unitCostCents)) return ((move.unitCostCents ?? 0) * move.quantity) / 100;
   if (Number.isFinite(move.unitCost)) return (move.unitCost ?? 0) * move.quantity;
-  const product = products.find((item) => item.id === move.productId);
+  const product =
+    products instanceof Map ? products.get(move.productId) : products.find((item) => item.id === move.productId);
   return (product?.purchasePrice ?? 0) * move.quantity;
 }
 
-function saleRevenue(move: Movement): number {
+export function saleRevenue(move: Movement): number {
   if (move.voidedAt || move.type !== "sortie" || move.reason !== "vente") return 0;
   return Number.isSafeInteger(move.unitPriceCents)
     ? ((move.unitPriceCents ?? 0) * move.quantity) / 100
     : move.unitPrice * move.quantity;
+}
+
+/**
+ * Frais de livraison : une prestation sans cout d'achat. Comme avant, ils
+ * comptent entierement dans la marge historique (montant saisi) ; pour les
+ * autres lectures on prend le TTC ou le HT (la TVA sur marge ne s'applique
+ * pas a une prestation de livraison : TVA normale).
+ */
+export function deliveryMargins(delivery: ReturnType<typeof deliveryOf>): MarginSet {
+  return {
+    entered: delivery.entered,
+    ttc: delivery.ttc,
+    ht: delivery.ht,
+    vatOnMargin: delivery.ht,
+    vatDueOnMargin: 0,
+  };
 }
 
 export function buildStats(
@@ -78,6 +161,8 @@ export function buildStats(
   rows: ProductRow[],
   movements: Movement[],
   sales: Sale[] = [],
+  /** Marge mise en avant. Absent = calcul historique (prix tel que saisi). */
+  marginMode?: MarginMode,
 ): InventoryStats {
   const months: MonthPoint[] = [];
   const now = new Date();
@@ -94,58 +179,51 @@ export function buildStats(
     });
   }
   const byKey = new Map(months.map((item) => [item.key, item]));
+  const productsById = new Map(products.map((item) => [item.id, item]));
 
   let totalRevenue = 0;
-  let totalMargin = 0;
   let monthRevenue = 0;
   let yearRevenue = 0;
-  let monthMargin = 0;
-  let yearMargin = 0;
   let monthSales = 0;
+  let monthMargins = EMPTY_MARGINS;
+  let yearMargins = EMPTY_MARGINS;
+  let totalMargins = EMPTY_MARGINS;
 
-  for (const move of movements) {
-    const revenue = saleRevenue(move);
-    if (!revenue) continue;
-    const cost = saleCost(move, products);
-    const margin = revenue - cost;
+  const add = (date: string, revenue: number, cost: number, margins: MarginSet, countsAsSale: boolean) => {
+    const margin = pickMargin(margins, marginMode);
     totalRevenue += revenue;
-    totalMargin += margin;
-    if (isSameYear(move.date)) {
+    totalMargins = addMargins(totalMargins, margins);
+    if (isSameYear(date)) {
       yearRevenue += revenue;
-      yearMargin += margin;
+      yearMargins = addMargins(yearMargins, margins);
     }
-    if (isSameMonth(move.date)) {
+    if (isSameMonth(date)) {
       monthRevenue += revenue;
-      monthMargin += margin;
-      monthSales += 1;
+      monthMargins = addMargins(monthMargins, margins);
+      if (countsAsSale) monthSales += 1;
     }
-    const bucket = byKey.get(monthKey(move.date));
+    const bucket = byKey.get(monthKey(date));
     if (bucket) {
       bucket.revenue += revenue;
       bucket.cost += cost;
       bucket.margin += margin;
-      bucket.salesCount += 1;
+      if (countsAsSale) bucket.salesCount += 1;
     }
+  };
+
+  const firstLineOfSale = new Map<string, Movement>();
+  for (const move of movements) {
+    const revenue = saleRevenue(move);
+    if (!revenue) continue;
+    if (move.saleId && !firstLineOfSale.has(move.saleId)) firstLineOfSale.set(move.saleId, move);
+    const cost = saleCost(move, productsById);
+    add(move.date, revenue, cost, saleMargins(move, cost), true);
   }
 
   for (const sale of sales) {
     if (sale.status === "voided" || !sale.deliveryFeeCents) continue;
-    const revenue = sale.deliveryFeeCents / 100;
-    totalRevenue += revenue;
-    totalMargin += revenue;
-    if (isSameYear(sale.date)) {
-      yearRevenue += revenue;
-      yearMargin += revenue;
-    }
-    if (isSameMonth(sale.date)) {
-      monthRevenue += revenue;
-      monthMargin += revenue;
-    }
-    const bucket = byKey.get(monthKey(sale.date));
-    if (bucket) {
-      bucket.revenue += revenue;
-      bucket.margin += revenue;
-    }
+    const delivery = deliveryOf(sale, firstLineOfSale.get(sale.id));
+    add(sale.date, sale.deliveryFeeCents / 100, 0, deliveryMargins(delivery), false);
   }
 
   return {
@@ -156,12 +234,15 @@ export function buildStats(
     restorationCount: rows.filter((row) => row.status === "restauration").length,
     piecesInStock: rows.reduce((sum, row) => sum + Math.max(row.available, 0), 0),
     stockValue: rows.reduce((sum, row) => sum + Math.max(row.stockValue, 0), 0),
+    saleValue: rows.reduce((sum, row) => sum + Math.max(row.saleValue, 0), 0),
+    potentialMargin: rows.reduce((sum, row) => sum + (row.available > 0 ? row.potentialMargin : 0), 0),
     monthRevenue,
     yearRevenue,
     totalRevenue,
-    monthMargin,
-    yearMargin,
-    totalMargin,
+    monthMargin: pickMargin(monthMargins, marginMode),
+    yearMargin: pickMargin(yearMargins, marginMode),
+    totalMargin: pickMargin(totalMargins, marginMode),
+    margins: { month: monthMargins, year: yearMargins, total: totalMargins },
     monthSales,
     months,
   };

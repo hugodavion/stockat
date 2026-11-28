@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { Button, Field } from "@/components/ui";
 import type { CreateSheetPatch, CreateSheetValues } from "@/lib/assistant/engine";
-import { CATEGORIES } from "@/lib/categories";
+import { CategorySelect } from "@/components/CategorySelect";
 import { parseAmount, parseQty } from "@/lib/format";
 
 function priceText(value: number | null): string {
@@ -122,17 +122,11 @@ export function AssistantCreateSheet({
           />
         </Field>
         <Field label="Catégorie">
-          <select
+          <CategorySelect
             value={sheet.category}
             disabled={busy}
-            onChange={(event) => onPatch({ category: event.target.value })}
-          >
-            {CATEGORIES.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
+            onChange={(category) => onPatch({ category })}
+          />
         </Field>
         <div className="two-col">
           <Field label="Prix d'achat">

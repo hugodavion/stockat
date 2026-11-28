@@ -48,6 +48,15 @@ const api = Object.freeze({
   localLlmReady: () => ipcRenderer.invoke("llm:ready"),
   previewPrint: () => ipcRenderer.invoke("print:preview"),
   printDocument: () => ipcRenderer.invoke("print:document"),
+  getUpdateState: () => ipcRenderer.invoke("update:state"),
+  checkForUpdate: () => ipcRenderer.invoke("update:check"),
+  installUpdate: () => ipcRenderer.invoke("update:install"),
+  onUpdateState: (callback) => {
+    if (typeof callback !== "function") throw new TypeError("Rappel invalide.");
+    const handler = (_event, state) => callback(state);
+    ipcRenderer.on("update:state", handler);
+    return () => ipcRenderer.removeListener("update:state", handler);
+  },
   photoLanStart: () => ipcRenderer.invoke("photo-lan:start"),
   photoLanStop: () => ipcRenderer.invoke("photo-lan:stop"),
   onPhotoLanRequest: (handler) => {

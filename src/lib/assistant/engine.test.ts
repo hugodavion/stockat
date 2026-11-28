@@ -12,6 +12,8 @@ const stats: InventoryStats = {
   restorationCount: 0,
   piecesInStock: 2,
   stockValue: 200,
+  saleValue: 0,
+  potentialMargin: 0,
   monthRevenue: 0,
   yearRevenue: 0,
   totalRevenue: 0,
@@ -43,7 +45,9 @@ const table: ProductRow = {
   available: 2,
   isAlert: false,
   isOut: false,
+  inStockSince: null,
   stockValue: 200,
+  saleValue: 0,
   potentialMargin: 300,
 };
 

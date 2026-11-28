@@ -5,6 +5,7 @@ const path = require("path");
 const { pathToFileURL } = require("url");
 const localLlm = require("./localLlm.cjs");
 const { createPhotoLan } = require("./photoLan.cjs");
+const updater = require("./updater.cjs");
 
 const KEEP = 30;
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
@@ -40,6 +41,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 let mainWindow = null;
+let restartForUpdate = false;
 let closeRequested = false;
 let closeAllowed = false;
 let closeTimer = null;
@@ -568,6 +570,29 @@ ipcMain.handle("photo-lan:stop", async (event) => {
   await stopPhotoLan();
 });
 
+ipcMain.handle("update:state", async (event) => {
+  assertTrustedIpc(event);
+  return updater.getState();
+});
+
+ipcMain.handle("update:check", async (event) => {
+  assertTrustedIpc(event);
+  return updater.check();
+});
+
+ipcMain.handle("update:install", async (event) => {
+  assertTrustedIpc(event);
+  if (updater.getState().status !== "ready") return false;
+  restartForUpdate = true;
+  // Passe par la fermeture normale : sauvegarde finale, puis installation (will-quit).
+  setImmediate(() => mainWindow?.close());
+  return true;
+});
+
+function sendUpdateState(state) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("update:state", state);
+}
+
 // Electron n'a pas l'apercu d'impression de Chrome : window.print() ouvre
 // directement la boite Windows. On genere donc un PDF (styles @media print)
 // et on l'ouvre dans le lecteur PDF du systeme pour servir d'apercu.
@@ -652,12 +677,18 @@ if (!gotLock) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
   });
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
-    return boot();
+    await boot();
+    updater.start(sendUpdateState);
   });
   app.on("before-quit", () => {
     void stopPhotoLan();
   });
   app.on("window-all-closed", () => app.quit());
+  // Une mise a jour telechargee s'installe a la fermeture (sauvegarde deja faite).
+  // Si l'utilisateur a clique « Redemarrer », Stockat se relance tout seul.
+  app.on("will-quit", () => {
+    updater.installIfReady(restartForUpdate);
+  });
 }

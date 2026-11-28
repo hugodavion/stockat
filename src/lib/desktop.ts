@@ -5,6 +5,12 @@ export type BackupInfo = {
   lastAt: string | null;
 };
 
+export type UpdateState = {
+  status: "idle" | "unsupported" | "checking" | "up-to-date" | "downloading" | "ready" | "error";
+  version: string | null;
+  error: string | null;
+};
+
 type StockatDesktop = {
   saveBackup: (json: string) => Promise<{ path: string; dir: string }>;
   chooseBackupDir: () => Promise<string | null>;
@@ -18,6 +24,10 @@ type StockatDesktop = {
   localLlmReady?: () => Promise<boolean>;
   previewPrint?: () => Promise<string>;
   printDocument?: () => Promise<boolean>;
+  getUpdateState?: () => Promise<UpdateState>;
+  checkForUpdate?: () => Promise<UpdateState>;
+  installUpdate?: () => Promise<boolean>;
+  onUpdateState?: (callback: (state: UpdateState) => void) => () => void;
   photoLanStart?: () => Promise<PhotoLanSession>;
   photoLanStop?: () => Promise<void>;
   onPhotoLanRequest?: (
