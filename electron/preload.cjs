@@ -46,6 +46,8 @@ const api = Object.freeze({
     return ipcRenderer.invoke("llm:local", prompt);
   },
   localLlmReady: () => ipcRenderer.invoke("llm:ready"),
+  previewPrint: () => ipcRenderer.invoke("print:preview"),
+  printDocument: () => ipcRenderer.invoke("print:document"),
   photoLanStart: () => ipcRenderer.invoke("photo-lan:start"),
   photoLanStop: () => ipcRenderer.invoke("photo-lan:stop"),
   onPhotoLanRequest: (handler) => {

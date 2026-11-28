@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { formatDate } from "@/lib/format";
@@ -15,11 +15,30 @@ export function ReceiptPrint() {
   const move = movements.find((item) => item.id === receiptId) ?? movements.find((item) => item.saleId === receiptId);
   const lines = sale ? movements.filter((item) => item.saleId === sale.id && !item.voidedAt) : move ? [move] : [];
   const dialog = useRef<HTMLDivElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const canPreview = typeof window !== "undefined" && Boolean(window.stockat?.previewPrint);
+
+  const run = async (action: "preview" | "print") => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const desktop = window.stockat;
+      if (action === "preview" && desktop?.previewPrint) await desktop.previewPrint();
+      else if (action === "print" && desktop?.printDocument) await desktop.printDocument();
+      else window.print();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!receiptId || !move) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    document.body.classList.add("printing-receipt");
+    document.body.classList.add("printing-doc");
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") closeReceipt();
     };
@@ -27,7 +46,7 @@ export function ReceiptPrint() {
     dialog.current?.querySelector<HTMLElement>("[data-initial-focus]")?.focus();
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      document.body.classList.remove("printing-receipt");
+      document.body.classList.remove("printing-doc");
       previous?.focus();
     };
   }, [closeReceipt, move, receiptId]);
@@ -49,24 +68,35 @@ export function ReceiptPrint() {
   const shop = sale?.businessName || move.businessName || settings?.businessName || "Stockat";
 
   return (
-    <div className="receipt-root">
+    <div className="receipt-root print-root">
+      <style>{"@media print { @page { size: A4; margin: 12mm; } }"}</style>
       <button className="modal-backdrop no-print" aria-label="Fermer" onClick={closeReceipt} type="button" />
-      <div ref={dialog} className="receipt-panel" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
+      <div ref={dialog} className="receipt-panel print-panel" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
         <header className="modal-head no-print">
           <div>
             <h2 id="receipt-title">Bon de vente</h2>
-            <p>A imprimer ou enregistrer en PDF depuis la boite d'impression.</p>
+            <p>Aperçu ouvre le bon en PDF ; Imprimer ouvre la boite d'impression (vérifiez l'imprimante choisie).</p>
           </div>
           <div className="page-actions">
             <Button type="button" variant="secondary" data-initial-focus onClick={closeReceipt}>
               Fermer
             </Button>
-            <Button type="button" onClick={() => window.print()}>
+            {canPreview ? (
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => void run("preview")}>
+                Aperçu
+              </Button>
+            ) : null}
+            <Button type="button" disabled={busy} onClick={() => void run("print")}>
               Imprimer
             </Button>
           </div>
         </header>
-        <article className="receipt-sheet">
+        {error ? (
+          <p className="no-print form-error" role="alert" style={{ margin: "8px 22px 0" }}>
+            {error}
+          </p>
+        ) : null}
+        <article className="receipt-sheet print-sheet">
           <header className="receipt-brand">
             <strong>{shop}</strong>
             {sale?.businessOwnerName || move.businessOwnerName || settings?.ownerName ? <span>{sale?.businessOwnerName || move.businessOwnerName || settings?.ownerName}</span> : null}

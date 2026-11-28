@@ -20,7 +20,7 @@ function subscribeDesktop() {
 export function ArticlesView() {
   const params = useSearchParams();
   const { products, movements, rows, stats, ready } = useInventory();
-  const { openProduct, openMovement, openReservation, openInventory, openLabel } = useInventoryContext();
+  const { openProduct, openMovement, openReservation, openInventory, openLabel, openLabels } = useInventoryContext();
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop, () => false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("tous");
@@ -167,6 +167,11 @@ export function ArticlesView() {
         <span className="toolbar-count" role="status" aria-live="polite">
           {filtered.length} meuble{filtered.length > 1 ? "s" : ""}
         </span>
+        {filtered.length > 0 ? (
+          <Button type="button" variant="secondary" onClick={() => openLabels(filtered.map((item) => item.id))}>
+            Imprimer des étiquettes
+          </Button>
+        ) : null}
       </div>
 
       {filtered.length === 0 ? (
