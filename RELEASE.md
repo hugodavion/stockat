@@ -18,11 +18,24 @@
 - Vérifier que le premier lancement demande uniquement le nom de la boutique, sans catalogue d'exemple.
 - Tester hors connexion : lancement, article avec référence saisie, entrée, vente, bon et annulation.
 - Vérifier qu'un nouveau bon porte un numéro `INV-`, et qu'un ancien numéro `LC-` n'est pas modifié.
-- Restaurer une sauvegarde v2 puis une sauvegarde v3.
+- Restaurer une sauvegarde v2, v3, v4 (1.1.x) puis v5 (export manuel avec photos).
+- Installer la 1.2.0 par-dessus une 1.1.3 contenant des photos : elles doivent rester visibles (passage de la base en v5).
+- Imprimer une seule étiquette sur une imprimante d'étiquettes : une seule étiquette doit sortir.
 - Vérifier la sauvegarde dans `Documents\Stockat\sauvegardes`.
 - Tester un dossier externe, puis son retrait pendant une sauvegarde.
 - Tester le compte Windows standard et un chemin contenant des accents.
 - Vérifier installation, désinstallation et version portable sur Windows x64.
+
+## Mise à jour automatique (depuis la 1.2.0)
+
+Stockat lit `latest.yml` à l'adresse `updateFeed` de `package.json` :
+`https://github.com/hugodavion/stockat-releases/releases/latest/download`.
+
+- Le dépôt `stockat` est privé : les clients ne peuvent pas y télécharger. Les mises à jour passent donc par un dépôt **public** `hugodavion/stockat-releases` qui ne contient que les installateurs (le code reste privé).
+- La CI y publie le Setup et `latest.yml` si le secret `RELEASES_TOKEN` est défini dans le dépôt `stockat` (jeton GitHub avec droit d'écriture sur `stockat-releases`). Sans ce secret, rien n'est publié et Stockat ne propose simplement pas de mise à jour.
+- Les clients en 1.1.x doivent installer la 1.2.0 une fois à la main (elle apporte le module de mise à jour).
+- La version portable ne se met pas à jour toute seule.
+- L'empreinte SHA-512 de l'installateur est vérifiée avant installation : un fichier modifié est refusé.
 
 ## Publier
 

@@ -1688,9 +1688,24 @@ button:disabled {
 .receipt-table th,
 .receipt-table td {
   text-align: left;
-  padding: 8px 0;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--line);
   vertical-align: top;
+}
+
+.receipt-table th:first-child,
+.receipt-table td:first-child {
+  padding-left: 0;
+}
+
+.receipt-table th:last-child,
+.receipt-table td:last-child {
+  padding-right: 0;
+}
+
+.receipt-table .num {
+  text-align: right;
+  white-space: nowrap;
 }
 
 .receipt-table small {
