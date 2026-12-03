@@ -3,6 +3,7 @@
  * and keeps a commission. Only that commission is the shop's revenue and
  * margin; the rest is owed to the depositor.
  */
+import { money } from "@/lib/format";
 import type { Consignment, Movement, Product } from "@/lib/types";
 
 /** Local day AAAA-MM-JJ (kept here: receiptsBook imports this module). */
@@ -82,4 +83,12 @@ export function shopSale(move: Movement): Movement {
     purchaseUnitCostCents: 0,
     restorationUnitCostCents: 0,
   };
+}
+
+/** Terms of a piece in a few words: "30 %" or "net 200,00 € garanti". */
+export function termsText(product: Pick<Product, "consignment">): string {
+  const terms = product.consignment;
+  if (!terms) return "";
+  if (typeof terms.commissionPercent === "number") return `${terms.commissionPercent} %`;
+  return `net ${money((terms.netCents ?? 0) / 100)}${terms.netGuaranteed ? " garanti" : ""}`;
 }

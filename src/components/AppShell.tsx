@@ -33,6 +33,8 @@ const LINKS = [
   { href: "/clients", label: "Clients et fournisseurs" },
   { href: "/registre", label: "Registre des achats" },
   { href: "/ca", label: "Chiffre d'affaires" },
+  // Optional tab, shown only when the consignment setting is on.
+  { href: "/depot-vente", label: "Dépôt-vente" },
   { href: "/parametres", label: "Réglages" },
 ];
 
@@ -129,7 +131,7 @@ function ShellInner({ children }: { children: ReactNode }) {
           </div>
         </div>
         <nav>
-          {LINKS.map((link) => (
+          {LINKS.filter((link) => link.href !== "/depot-vente" || settings?.consignment).map((link) => (
             <Link
               key={link.href}
               href={link.href}

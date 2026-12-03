@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DELIVERY_LABEL, MARGIN_SCHEME_MENTION, paymentLabel, receiptNotes, VAT_EXEMPT_MENTION } from "@/lib/receipt";
+import { CONSIGNMENT_MENTION, DELIVERY_LABEL, MARGIN_SCHEME_MENTION, paymentLabel, receiptNotes, VAT_EXEMPT_MENTION } from "@/lib/receipt";
 
 describe("mentions du bon de vente", () => {
   it("ajoute la mention de franchise de TVA pour une micro-entreprise", () => {
@@ -44,5 +44,12 @@ describe("mentions du bon de vente", () => {
     expect(paymentLabel("especes")).toBe("Espèces");
     expect(paymentLabel("non_renseigne")).toBe("non renseigné");
     expect(DELIVERY_LABEL.a_planifier).toBe("à planifier");
+  });
+});
+
+describe("bon de vente et depot-vente", () => {
+  it("mentionne la vente pour le compte d'un deposant", () => {
+    expect(receiptNotes(undefined, [{ vatRate: 20, consignmentCommissionCents: 7500 }]).notes).toContain(CONSIGNMENT_MENTION);
+    expect(receiptNotes(undefined, [{ vatRate: 20 }]).notes).not.toContain(CONSIGNMENT_MENTION);
   });
 });

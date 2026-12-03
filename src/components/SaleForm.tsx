@@ -120,7 +120,19 @@ function SaleFormInner({
   }, [globalPrice, lines, rows]);
   const pricedLines = lot.lines;
 
-  /** Typing one line price ends the global price: the split prices are kept as typed prices. */
+  /**
+ * Warning for a consigned piece priced below the net promised to its depositor,
+ * saying who bears the difference (empty otherwise).
+ */
+function belowNet(row: { consignment?: { netCents?: number; netGuaranteed?: boolean } } | undefined, unitPrice: number): string {
+  const net = row?.consignment?.netCents;
+  if (typeof net !== "number" || Math.round(unitPrice * 100) >= net) return "";
+  return row!.consignment!.netGuaranteed
+    ? `Sous le net promis (${money(net / 100)}) : la boutique paie la différence (net garanti).`
+    : `Sous le net promis (${money(net / 100)}) : le déposant reçoit le prix payé.`;
+}
+
+/** Typing one line price ends the global price: the split prices are kept as typed prices. */
   function editLinePrice(key: string, unitPrice: number) {
     setLines(pricedLines.map((item) => (item.key === key ? { ...item, unitPrice } : item)));
     setGlobalPrice(null);
@@ -239,6 +251,9 @@ function SaleFormInner({
                     onChange={(e) => editLinePrice(line.key, parseAmount(e.target.value))} />
                   <strong>{money(line.quantity * line.unitPrice)}</strong>
                   <button type="button" className="text-btn" onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))}>Retirer</button>
+                  {belowNet(row, line.unitPrice) ? (
+                    <small className="form-error sale-line-note">{belowNet(row, line.unitPrice)}</small>
+                  ) : null}
                 </div>
               );
             })}

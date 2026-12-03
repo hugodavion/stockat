@@ -18,6 +18,8 @@ import { useInventory } from "@/hooks/useInventory";
 import { buildRows, movementsOf, daysSince } from "@/lib/stock";
 import { formatAge } from "@/lib/format-age";
 import { nextStatus, STATUS_LABEL, STATUSES } from "@/lib/status";
+import { termsText } from "@/lib/consignment";
+import { settingsSnapshot } from "@/lib/movements";
 import type { Movement, Product, ProductStatus } from "@/lib/types";
 
 const empty = {
@@ -276,6 +278,8 @@ function ProductFormInner({
               ? Math.max(0, parseQty(form.purchaseQuantity))
               : Math.max(0, parseQty(form.initialStock)),
         ),
+        // Deposit terms are not edited here; keep them (and their payout) as they are.
+        consignment: existing?.consignment,
         archived: existing?.archived ?? 0,
         createdAt: existing?.createdAt ?? stamp,
         updatedAt: stamp,
@@ -303,6 +307,7 @@ function ProductFormInner({
           note: form.supplierInvoiceNumber.trim()
             ? `Facture fournisseur ${form.supplierInvoiceNumber.trim()}`
             : "",
+          ...settingsSnapshot(settings ?? undefined),
           createdAt: stamp,
           updatedAt: stamp,
           migrationQuality: "exact",
@@ -468,6 +473,14 @@ function ProductFormInner({
                 placeholder="0"
               />
             </Field>
+            {existing?.consignment ? (
+              <Field label="Dépôt-vente" hint="Les conditions se suivent dans l’onglet Dépôt-vente.">
+                <input
+                  readOnly
+                  value={`${parties.find((item) => item.id === existing.consignment!.partyId)?.name ?? "Déposant"} · ${termsText(existing)}`}
+                />
+              </Field>
+            ) : (
             <Field label="Prix d'achat">
               <input
                 type="number"
@@ -479,6 +492,7 @@ function ProductFormInner({
                 placeholder="0"
               />
             </Field>
+            )}
           </div>
           {!existing ? (
             <section className="purchase-block">
