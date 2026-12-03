@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { referencePrefix, suggestReference } from "@/lib/reference";
+import { normalizeReference, referencePrefix, suggestReference } from "@/lib/reference";
 
 describe("reference proposee", () => {
   it("prend le numero suivant de la categorie", () => {
@@ -11,6 +11,10 @@ describe("reference proposee", () => {
     expect(referencePrefix("Vaisselier")).toBe("VAI");
     expect(referencePrefix("Éclairage")).toBe("ECL");
     expect(referencePrefix("?")).toBe("ART");
+  });
+
+  it("normalise une reference saisie", () => {
+    expect(normalizeReference("  tbl-1   b ")).toBe("TBL-1 B");
   });
 
   it("ignore les references qui ne suivent pas le modele", () => {
