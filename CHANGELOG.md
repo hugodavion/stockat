@@ -7,6 +7,10 @@ Livre des recettes
 - Une copie est enregistrée automatiquement dans Documents › Stockat › sauvegardes › recettes, avec une empreinte sur chaque ligne qui révèle toute modification. Une copie est aussi gardée avant tout effacement ou restauration.
 - Nouveau réglage facultatif « Figer les journées de plus de 7 jours » (Réglages › Boutique et bon de vente, désactivé par défaut) : les totaux des journées passées ne peuvent plus changer, et une vente saisie à une date de plus de 7 jours est comptée aujourd'hui. Rien ne change pour vous tant que vous ne l'activez pas.
 
+Achats et ventes en lot
+- Nouveau : « Achat en lot » (registre des achats, ou lien dans la fenêtre Achat). Un seul prix pour plusieurs objets (débarras, succession) : vous saisissez une fois le vendeur et sa pièce d'identité, puis la liste des objets. Chaque objet reçoit sa fiche et sa propre ligne au registre, avec la mention du lot. Le prix est réparti selon les prix de vente prévus, et chaque part peut être ajustée.
+- Nouveau : dans la fenêtre Vendre, « Prix global pour ces articles » vend plusieurs articles pour un seul prix, réparti entre eux. La marge de chaque article reste juste.
+
 ## 1.4.0
 
 Couleurs
