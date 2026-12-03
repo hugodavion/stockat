@@ -14,7 +14,8 @@ export type MovementReason =
 export type ProductStatus = "en_stock" | "reserve" | "restauration" | "vendu";
 
 export type PartyKind = "client" | "fournisseur";
-export type ThemeId = "terre" | "ocean" | "foret" | "prune" | "nuit" | "contraste";
+// "foret" (Sauge et creme) was removed in 1.4.0: a saved "foret" falls back to the default theme.
+export type ThemeId = "terre" | "ocean" | "prune" | "noel" | "nuit" | "contraste" | "perso";
 export type MarginMode = "ttc" | "ht" | "tva-marge";
 export type TextSize = "normal" | "grand" | "tres-grand";
 export type PaymentMethod = "non_renseigne" | "especes" | "carte" | "virement" | "cheque" | "autre";
@@ -70,6 +71,11 @@ export type Movement = {
   vatRate?: number;
   pricesAreTtc?: 0 | 1;
   receiptNumber?: string;
+  /**
+   * Order number in the purchase register (purchases only), given once when the
+   * purchase is recorded and never recomputed: like a paper register.
+   */
+  registerNumber?: number;
   productReference?: string;
   productName?: string;
   businessName?: string;
@@ -248,6 +254,10 @@ export type Settings = {
   hidePurchasePrices?: boolean;
   /** Interface text size. */
   textSize?: TextSize;
+  /** Margin scheme for second-hand goods (art. 297 A CGI): no VAT shown on the sale slip. */
+  vatMarginScheme?: boolean;
+  /** Colours of "Ma palette" (theme "perso"); kept even when another theme is chosen. */
+  customColors?: { primary: string; second: string; paper: string };
 };
 
 export type ProductRow = Product & {

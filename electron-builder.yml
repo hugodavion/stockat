@@ -15,12 +15,10 @@ files:
   - "!node_modules/**"
   - "!src"
   - "!src/**"
+  - "!electron/**/*.test.ts"
   - "!.next"
   - "!.next/**"
 asar: true
-extraResources:
-  - from: models
-    to: llm
 afterPack: scripts/after-pack.cjs
 # Genere latest.yml a cote de l'installateur (lu par electron/updater.cjs).
 # Rien n'est envoye par electron-builder (--publish never) : la CI publie.
@@ -40,9 +38,6 @@ win:
     - target: nsis
       arch:
         - x64
-    - target: portable
-      arch:
-        - x64
 nsis:
   oneClick: false
   perMachine: false
@@ -57,5 +52,3 @@ nsis:
     - fr_FR
     - en_US
   artifactName: Stockat-${version}-Setup-${arch}.${ext}
-portable:
-  artifactName: Stockat-${version}-Portable-${arch}.${ext}

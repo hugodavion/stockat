@@ -11,7 +11,8 @@ import { confirmAction } from "@/components/ConfirmHost";
 import { bumpInventory, db } from "@/lib/db";
 import { compressImage } from "@/lib/image";
 import { formatDate, fromDateInput, money, newId, nowIso, parseAmount, parseQty, qty, toDateInput } from "@/lib/format";
-import { normalizeReference } from "@/lib/assistant/parse";
+import { normalizeReference } from "@/lib/reference";
+import { nextRegisterNumber } from "@/lib/purchaseRegister";
 import { suggestReference } from "@/lib/reference";
 import { useInventory } from "@/hooks/useInventory";
 import { buildRows, movementsOf, daysSince } from "@/lib/stock";
@@ -309,6 +310,8 @@ function ProductFormInner({
         await db.transaction("rw", db.products, db.movements, db.photos, async () => {
           await writePhotos(payload.id, stamp);
           await db.products.add(payload);
+          // Read inside the transaction so two purchases can never get the same register number.
+          movement.registerNumber = nextRegisterNumber(await db.movements.toArray());
           await db.movements.add(movement);
         });
       } else {

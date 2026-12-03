@@ -17,7 +17,10 @@ import { DEFAULT_DORMANT_DAYS } from "@/lib/stock";
 import { useUpdateState } from "@/hooks/useUpdateState";
 import { updateBanner, updateStatusText } from "@/lib/updates";
 import { isDesktop, type BackupInfo } from "@/lib/desktop";
+import { archiveRegister } from "@/lib/registerArchiveStore";
 import { THEMES } from "@/lib/settings";
+import { applyTheme, beginLocalThemeChoice, endLocalThemeChoice } from "@/lib/applyTheme";
+import { DEFAULT_CUSTOM_COLORS, validCustomColors, type CustomColors } from "@/lib/customTheme";
 import {
   loadLabelOptions,
   sanitizeLabelOptions,
@@ -83,8 +86,15 @@ export function SettingsView() {
     setMessage("Sauvegarde exportée.");
   }
 
-  async function safetyBackup() {
-    const data = await exportBackup();
+  /**
+   * Copy of the current data taken before a restore or an erase. Without the
+   * photos, like the automatic backups: they are kept as files beside it (an
+   * embedded copy could exceed the 100 MB limit and block the restore). The
+   * purchase register is also archived, since a register must never vanish.
+   */
+  async function safetyBackup(reason: "avant-effacement" | "avant-restauration") {
+    await archiveRegister(reason);
+    const data = await exportBackup({ photos: !window.stockat?.saveBackup });
     const json = JSON.stringify(data, null, 2);
     if (window.stockat?.saveBackup) {
       await window.stockat.saveBackup(json);
@@ -109,7 +119,7 @@ export function SettingsView() {
       ) {
         return;
       }
-      await safetyBackup();
+      await safetyBackup("avant-restauration");
       await importBackup(parsed);
       setMessage("Sauvegarde restaurée. Une copie de sécurité des anciennes données a été créée.");
     } catch (cause) {
@@ -131,7 +141,7 @@ export function SettingsView() {
         danger: true,
       });
       if (!accepted) return;
-      await safetyBackup();
+      await safetyBackup("avant-restauration");
       await importBackup(data);
       setMessage("Dernière sauvegarde restaurée. Les anciennes données ont été conservées.");
     } catch (cause) {
@@ -190,7 +200,7 @@ export function SettingsView() {
       return;
     }
     try {
-      await safetyBackup();
+      await safetyBackup("avant-effacement");
       await resetAll();
       setMessage("Registre vidé. Une sauvegarde de sécurité a été créée.");
     } catch (cause) {
@@ -425,32 +435,66 @@ export function SettingsView() {
       {message ? <p className="toast" role="status" aria-live="polite">{message}</p> : null}
 
       <p className="footnote">
-        Stockat {process.env.NEXT_PUBLIC_APP_VERSION ?? ""} · Vos données restent sur cet ordinateur. L&apos;assistant
-        « Par écrit » fonctionne sans internet. Les mises à jour du logiciel ne touchent pas à vos données.
+        Stockat {process.env.NEXT_PUBLIC_APP_VERSION ?? ""} · Vos données restent sur cet ordinateur. Les mises à jour du logiciel ne touchent pas à vos données.
       </p>
     </div>
   );
 }
 
+const PALETTE_FIELDS: { key: keyof CustomColors; label: string }[] = [
+  { key: "primary", label: "Boutons principaux (Vendre)" },
+  { key: "second", label: "Boutons secondaires et menu" },
+  { key: "paper", label: "Fond de l’écran" },
+];
+
+/**
+ * Colour themes. The page changes colour at once on click (applyTheme), then the
+ * choice is saved in the background: no card is disabled while saving, so quick
+ * clicks no longer make the cards flash, and saves run one after the other so
+ * the last click always wins.
+ */
 function ThemeForm({ settings, onSaved }: { settings: Settings; onSaved: () => void }) {
   const [theme, setTheme] = useState<ThemeId>(settings.theme);
-  const [busy, setBusy] = useState(false);
+  const savedColors = validCustomColors(settings.customColors);
+  const [colors, setColors] = useState<CustomColors>(savedColors ?? DEFAULT_CUSTOM_COLORS);
   const [error, setError] = useState("");
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const colorTimer = useRef<number | undefined>(undefined);
 
-  async function selectTheme(next: ThemeId) {
-    setTheme(next);
-    setBusy(true);
-    setError("");
-    try {
-      await saveSettings({ theme: next });
-      onSaved();
-    } catch {
-      setTheme(settings.theme);
-      setError("Impossible d’enregistrer ce thème.");
-    } finally {
-      setBusy(false);
-    }
+  useEffect(() => () => window.clearTimeout(colorTimer.current), []);
+
+  function save(patch: Partial<Settings>) {
+    beginLocalThemeChoice();
+    queue.current = queue.current.then(async () => {
+      try {
+        await saveSettings(patch);
+        setError("");
+        onSaved();
+      } catch {
+        setError("Impossible d’enregistrer ce thème.");
+      } finally {
+        endLocalThemeChoice();
+      }
+    });
   }
+
+  function selectTheme(next: ThemeId) {
+    setTheme(next);
+    applyTheme(next, colors);
+    // The palette is stored the first time "Ma palette" is chosen, so it exists in backups.
+    save(next === "perso" && !savedColors ? { theme: next, customColors: colors } : { theme: next });
+  }
+
+  function changeColor(key: keyof CustomColors, value: string) {
+    const next = { ...colors, [key]: value };
+    setColors(next);
+    applyTheme("perso", next);
+    // The colour picker fires on every move of the mouse: save once it settles.
+    window.clearTimeout(colorTimer.current);
+    colorTimer.current = window.setTimeout(() => save({ theme: "perso", customColors: next }), 400);
+  }
+
+  const persoSelected = theme === "perso";
 
   return (
     <div className="theme-grid padded" role="radiogroup" aria-label="Thème de couleurs">
@@ -461,8 +505,7 @@ function ThemeForm({ settings, onSaved }: { settings: Settings; onSaved: () => v
           className={`theme-choice theme-${item.id} ${theme === item.id ? "selected" : ""}`}
           role="radio"
           aria-checked={theme === item.id}
-          disabled={busy}
-          onClick={() => void selectTheme(item.id)}
+          onClick={() => selectTheme(item.id)}
         >
           <span className="theme-swatches" aria-hidden="true">
             <i />
@@ -473,6 +516,38 @@ function ThemeForm({ settings, onSaved }: { settings: Settings; onSaved: () => v
           <small>{item.description}</small>
         </button>
       ))}
+      <button
+        type="button"
+        className={`theme-choice theme-perso ${savedColors || persoSelected ? "" : "empty"} ${persoSelected ? "selected" : ""}`}
+        role="radio"
+        aria-checked={persoSelected}
+        onClick={() => selectTheme("perso")}
+      >
+        <span className="theme-swatches" aria-hidden="true">
+          {savedColors || persoSelected ? (
+            <>
+              <i style={{ background: colors.primary }} />
+              <i style={{ background: colors.second }} />
+              <i style={{ background: colors.paper }} />
+            </>
+          ) : (
+            <span className="theme-perso-plus">+</span>
+          )}
+        </span>
+        <strong>Ma palette</strong>
+        <small>{savedColors ? "Vos propres couleurs" : "Créer ma palette de couleurs"}</small>
+      </button>
+      {persoSelected ? (
+        <div className="palette-editor">
+          {PALETTE_FIELDS.map((field) => (
+            <label key={field.key}>
+              <input type="color" value={colors[field.key]} onChange={(event) => changeColor(field.key, event.target.value)} />
+              {field.label}
+            </label>
+          ))}
+          <small>Cliquez sur un rond pour choisir la couleur. Si une couleur est trop claire pour y lire du texte blanc, Stockat la fonce un peu.</small>
+        </div>
+      ) : null}
       {error ? <p className="form-error" role="alert">{error}</p> : null}
     </div>
   );
@@ -617,6 +692,7 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: (message:
   const { save, busy, error, setError } = useSettingsSaver(onSaved);
   const marginMode = marginModeOf(settings);
   const vatExempt = Boolean(settings.vatExempt);
+  const marginScheme = !vatExempt && Boolean(settings.vatMarginScheme);
 
   function saveRate() {
     const n = Number(vatRate.replace(",", "."));
@@ -638,7 +714,8 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: (message:
             // Under the VAT franchise every sale is recorded at 0 % VAT.
             if (e.target.checked) setVatRate("0");
             void save(
-              e.target.checked ? { vatExempt: true, vatRate: 0 } : { vatExempt: false },
+              // The two schemes exclude each other: the franchise wins.
+              e.target.checked ? { vatExempt: true, vatRate: 0, vatMarginScheme: false } : { vatExempt: false },
               e.target.checked ? "Franchise de TVA enregistrée." : "TVA réactivée : indiquez votre taux.",
             );
           }}
@@ -646,6 +723,27 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: (message:
         <span>
           <strong>Je ne facture pas la TVA</strong> (micro-entreprise, franchise en base)
           <small>Le bon de vente portera la mention « TVA non applicable, article 293 B du CGI ».</small>
+        </span>
+      </label>
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={marginScheme}
+          disabled={busy || vatExempt}
+          onChange={(e) =>
+            void save(
+              // This scheme also sets how margins are read (net of the VAT due on the margin).
+              e.target.checked ? { vatMarginScheme: true, marginMode: "tva-marge" } : { vatMarginScheme: false },
+              e.target.checked ? "Régime de la TVA sur la marge enregistré." : "Régime de la TVA sur la marge retiré.",
+            )
+          }
+        />
+        <span>
+          <strong>Je vends des biens d’occasion avec la TVA sur la marge</strong> (régime des biens d’occasion)
+          <small>
+            Le bon de vente n’affichera pas de TVA et portera la mention « Régime particulier – Biens d’occasion ».
+            Les marges seront calculées nettes de la TVA due sur la marge.
+          </small>
         </span>
       </label>
       <div className="two-col">

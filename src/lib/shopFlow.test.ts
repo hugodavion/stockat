@@ -1,5 +1,4 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createProductFromChat } from "@/lib/assistant/tools";
 import { exportBackup, importBackup } from "@/lib/backup";
 import { db, ensureSettings } from "@/lib/db";
 import { completeInventorySession, recordInventoryCount, startInventorySession } from "@/lib/inventorySessions";
@@ -156,16 +155,7 @@ describe("parcours de la boutique", () => {
     expect(stockOf(restored!, await db.movements.toArray()).available).toBe(1);
   });
 
-  it("refuse une référence déjà utilisée et retire l’état restauration si le coût est annulé", async () => {
-    await expect(
-      createProductFromChat({
-        name: "Autre table",
-        reference: "tbl-001",
-        purchasePrice: 10,
-        salePrice: 20,
-        initialStock: 1,
-      }),
-    ).rejects.toThrow("référence");
+  it("retire l’état restauration si le coût est annulé", async () => {
     const costId = await addRestorationCost({
       productId: product.id,
       kind: "materiaux",

@@ -15,6 +15,7 @@ const { spawn } = require("child_process");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const { cleanOldInstallers } = require("./updateCleanup.cjs");
 
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 const FIRST_CHECK_DELAY_MS = 15 * 1000;
@@ -25,6 +26,11 @@ let state = { status: "idle", version: null, error: null, progress: null };
 let installerPath = null;
 let listener = () => {};
 let timer = null;
+
+/** Folder in the Windows temp directory where installers are downloaded. */
+function downloadFolder() {
+  return path.join(app.getPath("temp"), "Stockat-maj");
+}
 
 function feedUrl() {
   if (process.env.STOCKAT_UPDATE_FEED) return process.env.STOCKAT_UPDATE_FEED;
@@ -133,13 +139,15 @@ async function check() {
       return state;
     }
     setState({ status: "downloading", version: latest.version, progress: 0 });
-    const folder = path.join(app.getPath("temp"), "Stockat-maj");
+    const folder = downloadFolder();
     fs.mkdirSync(folder, { recursive: true });
     const file = path.join(folder, latest.path);
     await download(`${base}/${encodeURIComponent(latest.path)}`, file, latest.sha512, latest.size, (progress) =>
       setState({ progress }),
     );
     installerPath = file;
+    // Older installers are useless once a newer one is verified: free the space, keep this one.
+    cleanOldInstallers(folder, file);
     setState({ status: "ready", version: latest.version, progress: 100 });
   } catch (error) {
     // Hors ligne ou serveur absent : on reessaiera plus tard, sans gener l'utilisateur.
@@ -154,6 +162,9 @@ function start(onChange) {
     setState({ status: "unsupported" });
     return;
   }
+  // At start nothing is waiting to be installed, so every installer left by a
+  // previous update (already applied) can go. Shop data is not in this folder.
+  cleanOldInstallers(downloadFolder());
   setTimeout(() => void check(), FIRST_CHECK_DELAY_MS);
   timer = setInterval(() => void check(), CHECK_EVERY_MS);
 }
