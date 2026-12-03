@@ -15,10 +15,11 @@ import type {
   RestorationCost,
   Sale,
   Settings,
+  DayClosure,
 } from "@/lib/types";
 
 export type BackupFile = {
-  version: 1 | 2 | 3 | 4 | 5;
+  version: 1 | 2 | 3 | 4 | 5 | 6;
   exportedAt: string;
   settings: Settings | undefined;
   products: Product[];
@@ -35,6 +36,8 @@ export type BackupFile = {
    * fois pour toutes, en fichiers, dans le sous-dossier "photos" de la sauvegarde.
    */
   photos?: Photo[];
+  /** v6: day closures of the receipts book (optional setting). Absent before 1.5.0. */
+  closures?: DayClosure[];
 };
 
 const PHOTO_DATA_URL = /^data:image\/(jpeg|png|webp);base64,/i;
@@ -104,11 +107,11 @@ export async function exportBackup(options: { photos?: boolean } = {}): Promise<
   const withPhotos = options.photos !== false;
   return db.transaction("r", [
     db.settings, db.products, db.movements, db.parties, db.sales, db.reservations,
-    db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos,
+    db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos, db.closures,
   ], async () => {
     const settings = await db.settings.get("main");
     const file: BackupFile = {
-      version: 5 as const,
+      version: 6 as const,
       exportedAt: new Date().toISOString(),
       settings: settings ?? undefined,
       products: await db.products.toArray(),
@@ -119,6 +122,7 @@ export async function exportBackup(options: { photos?: boolean } = {}): Promise<
       restorationCosts: await db.restorationCosts.toArray(),
       inventorySessions: await db.inventorySessions.toArray(),
       inventoryCounts: await db.inventoryCounts.toArray(),
+      closures: await db.closures.toArray(),
     };
     if (withPhotos) file.photos = await db.photos.toArray();
     return file;
@@ -150,7 +154,7 @@ function validNumber(value: unknown, options: { integer?: boolean; min?: number 
 function assertBackup(data: unknown): asserts data is BackupFile {
   if (
     !isObject(data) ||
-    (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5) ||
+    (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5 && data.version !== 6) ||
     !validText(data.exportedAt, 100) ||
     !Array.isArray(data.products) ||
     !Array.isArray(data.movements) ||
@@ -162,6 +166,7 @@ function assertBackup(data: unknown): asserts data is BackupFile {
     (data.restorationCosts != null && !Array.isArray(data.restorationCosts)) ||
     (data.inventorySessions != null && !Array.isArray(data.inventorySessions)) ||
     (data.inventoryCounts != null && !Array.isArray(data.inventoryCounts)) ||
+    (data.closures != null && !Array.isArray(data.closures)) ||
     (data.photos != null && (!Array.isArray(data.photos) || data.photos.length > 200_000))
   ) {
     throw new Error("Fichier de sauvegarde invalide");
@@ -326,6 +331,25 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       throw new Error("Un comptage d’inventaire de la sauvegarde est invalide.");
     }
   }
+  const closureDays = new Set<string>();
+  const hash = (text: unknown) => typeof text === "string" && /^[0-9a-f]{64}$/.test(text);
+  for (const value of Array.isArray(data.closures) ? data.closures : []) {
+    if (
+      !isObject(value) || typeof value.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.day) ||
+      value.id !== value.day || closureDays.has(value.day) ||
+      !validNumber(value.count, { integer: true, min: 0 }) ||
+      !validNumber(value.totalCents, { integer: true }) ||
+      !validNumber(value.cumulativeCents, { integer: true }) ||
+      !isObject(value.byPayment) || !Object.values(value.byPayment).every((cents) => validNumber(cents, { integer: true })) ||
+      !validText(value.firstLine, 300) || !validText(value.lastLine, 300) || !validText(value.createdAt, 100) ||
+      !hash(value.hash) ||
+      // The first closure of the chain starts from a fixed text, not a fingerprint.
+      !(hash(value.previousHash) || value.previousHash === "STOCKAT-LIVRE-DES-RECETTES")
+    ) {
+      throw new Error("Une clôture de la sauvegarde est invalide.");
+    }
+    closureDays.add(value.day);
+  }
 }
 
 export async function importBackup(value: unknown) {
@@ -400,6 +424,8 @@ export async function importBackup(value: unknown) {
   const restorationCosts = Array.isArray(data.restorationCosts) ? data.restorationCosts : [];
   const inventorySessions = Array.isArray(data.inventorySessions) ? data.inventorySessions : [];
   const inventoryCounts = Array.isArray(data.inventoryCounts) ? data.inventoryCounts : [];
+  // A backup made before 1.5.0 has no closures: they are rebuilt at next startup if the setting is on.
+  const closures = Array.isArray(data.closures) ? data.closures : [];
   const sequenceByYear = new Map<number, number>();
   for (const movement of [...movements].sort((a, b) => a.date.localeCompare(b.date))) {
     if (movement.type !== "sortie" || movement.reason !== "vente") continue;
@@ -413,7 +439,7 @@ export async function importBackup(value: unknown) {
   numberUnnumberedPurchases(movements);
   await db.transaction("rw", [
     db.products, db.movements, db.settings, db.parties, db.sales, db.reservations,
-    db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos,
+    db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos, db.closures,
   ], async () => {
     await db.photos.clear();
     if (photos.length) await db.photos.bulkAdd(photos);
@@ -426,6 +452,7 @@ export async function importBackup(value: unknown) {
     await db.restorationCosts.clear();
     await db.inventorySessions.clear();
     await db.inventoryCounts.clear();
+    await db.closures.clear();
     if (products.length) await db.products.bulkAdd(products);
     if (movements.length) await db.movements.bulkAdd(movements);
     if (parties.length) await db.parties.bulkAdd(parties);
@@ -435,6 +462,7 @@ export async function importBackup(value: unknown) {
     if (restorationCosts.length) await db.restorationCosts.bulkAdd(restorationCosts);
     if (inventorySessions.length) await db.inventorySessions.bulkAdd(inventorySessions);
     if (inventoryCounts.length) await db.inventoryCounts.bulkAdd(inventoryCounts);
+    if (closures.length) await db.closures.bulkAdd(closures);
   });
   bumpInventory();
 }
@@ -477,7 +505,7 @@ async function collectPhotos(products: Product[], embedded: Photo[]): Promise<Ph
 export async function resetAll() {
   await db.transaction("rw", [
     db.products, db.movements, db.settings, db.parties, db.sales, db.reservations,
-    db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos,
+    db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos, db.closures,
   ], async () => {
     await db.photos.clear();
     await db.products.clear();
@@ -489,6 +517,7 @@ export async function resetAll() {
     await db.restorationCosts.clear();
     await db.inventorySessions.clear();
     await db.inventoryCounts.clear();
+    await db.closures.clear();
   });
   bumpInventory();
 }

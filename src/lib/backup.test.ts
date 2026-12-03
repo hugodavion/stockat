@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { exportBackup, importBackup } from "@/lib/backup";
+import { exportBackup, importBackup, resetAll } from "@/lib/backup";
+import { closeDays } from "@/lib/closures";
 import { db, ensureSettings } from "@/lib/db";
 import type { Product } from "@/lib/types";
 
@@ -34,9 +35,9 @@ afterAll(async () => {
 });
 
 describe("sauvegardes", () => {
-  it("exporte un instantané transactionnel v5 restaurable", async () => {
+  it("exporte un instantané transactionnel v6 restaurable", async () => {
     const backup = await exportBackup();
-    expect(backup.version).toBe(5);
+    expect(backup.version).toBe(6);
     await db.products.clear();
     await importBackup(backup);
     expect(await db.products.get(product.id)).toMatchObject({
@@ -125,5 +126,45 @@ describe("sauvegardes", () => {
     expect(restored.photo).toBeNull();
     expect(restored.photoIds).toHaveLength(1);
     expect((await db.photos.get(restored.photoIds![0]))?.dataUrl).toBe(PHOTO);
+  });
+});
+
+describe("clotures dans les sauvegardes", () => {
+  async function someClosures() {
+    const line = { id: "vente:s1", kind: "vente" as const, date: "2026-11-01T12:00:00.000Z", day: "2026-11-01", receiptNumber: "", customer: "", label: "Vente", amountCents: 1000, payment: "especes" as const };
+    const closures = await closeDays([line], [], new Date("2026-12-11T10:00:00"));
+    await db.closures.bulkAdd(closures);
+    return closures;
+  }
+
+  it("garde les clotures a l'export et a la restauration", async () => {
+    const closures = await someClosures();
+    const backup = await exportBackup();
+    expect(backup.closures).toEqual(closures);
+    await db.closures.clear();
+    await importBackup(backup);
+    expect(await db.closures.toArray()).toEqual(closures);
+  });
+
+  it("restaure une sauvegarde v5 sans clotures", async () => {
+    const old = { ...(await exportBackup()), version: 5 as const, closures: undefined };
+    await someClosures();
+    await importBackup(old);
+    expect(await db.closures.count()).toBe(0);
+  });
+
+  it("refuse une cloture invalide", async () => {
+    await someClosures();
+    const backup = await exportBackup();
+    const broken = { ...backup, closures: [{ ...backup.closures![0], count: "x" }] };
+    await expect(importBackup(broken)).rejects.toThrow("Une clôture de la sauvegarde est invalide.");
+    const twice = { ...backup, closures: [backup.closures![0], backup.closures![0]] };
+    await expect(importBackup(twice)).rejects.toThrow("Une clôture de la sauvegarde est invalide.");
+  });
+
+  it("vide les clotures quand on efface tout", async () => {
+    await someClosures();
+    await resetAll();
+    expect(await db.closures.count()).toBe(0);
   });
 });
