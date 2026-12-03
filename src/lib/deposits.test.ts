@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { consignmentState } from "@/lib/consignment";
 import { db, ensureSettings } from "@/lib/db";
 import { cancelPayout, recordPayout, returnToDepositor, saveDeposit, type SaveDepositInput } from "@/lib/deposits";
+import { saveMovement, voidMovement } from "@/lib/movements";
 import { saveSale } from "@/lib/sales";
 import { stockOf } from "@/lib/stock";
 
@@ -96,5 +97,20 @@ describe("depots", () => {
     expect(state.buffet.archived).toBe(1);
     expect(state.movements.find((move) => move.reason === "restitution")).toMatchObject({ type: "sortie", quantity: 1 });
     await expect(returnToDepositor(buffet.id, now)).rejects.toThrow("Ce meuble ne peut plus être rendu.");
+  });
+
+  it("ne laisse pas le journal corriger ou annuler un depot ou un retour", async () => {
+    await saveDeposit(base);
+    const { buffet, movements } = await pieces();
+    const deposit = movements.find((move) => move.productId === buffet.id)!;
+    const message = "Ce mouvement se gère depuis l'onglet Dépôt-vente.";
+    await expect(
+      saveMovement({ editingId: deposit.id, productId: buffet.id, type: "entree", reason: "achat", quantity: 1, unitPrice: 10, date: deposit.date, party: "", note: "" }),
+    ).rejects.toThrow(message);
+    await expect(voidMovement(deposit.id)).rejects.toThrow(message);
+    await returnToDepositor(buffet.id, now);
+    const restitution = (await db.movements.toArray()).find((move) => move.reason === "restitution")!;
+    await expect(voidMovement(restitution.id)).rejects.toThrow(message);
+    expect((await db.movements.get(deposit.id))?.voidedAt).toBeUndefined();
   });
 });

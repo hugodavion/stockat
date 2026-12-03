@@ -1,5 +1,5 @@
 import { dateForSale } from "@/lib/closures";
-import { commissionCents } from "@/lib/consignment";
+import { commissionCents, paidTtcCents } from "@/lib/consignment";
 import { bumpInventory, db } from "@/lib/db";
 import { newId, nowIso } from "@/lib/format";
 import { nextReceiptNumber } from "@/lib/receipts";
@@ -165,7 +165,7 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
           restorationUnitCostCents: terms ? 0 : restorationCents,
           unitCostCents: terms ? 0 : purchaseCents + restorationCents,
           unitCost: terms ? 0 : (purchaseCents + restorationCents) / 100,
-          consignmentCommissionCents: terms ? commissionCents(terms, Math.round(line.unitPrice * 100) * line.quantity) : undefined,
+
           vatRate: settings?.vatRate ?? 20,
           pricesAreTtc: settings?.pricesAreTtc === 0 ? 0 : 1,
           receiptNumber,
@@ -187,6 +187,8 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
           updatedAt: stamp,
           migrationQuality: "exact",
         };
+        // Commission on what the customer pays, TTC (a line may be typed HT).
+        if (terms) movement.consignmentCommissionCents = commissionCents(terms, paidTtcCents(movement));
         await db.movements.add(movement);
         const after = stockOf(product, [...allMovements, movement]).available;
         const stillReserved = reservations.some(

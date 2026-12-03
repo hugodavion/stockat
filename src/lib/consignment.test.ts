@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { commissionCents, consignmentState, owedCents, saleOwedCents, shopSale } from "@/lib/consignment";
+import { commissionCents, consignmentState, owedCents, saleOwedCents, shopMoney, shopSale } from "@/lib/consignment";
 import type { Movement, Product } from "@/lib/types";
 
 const piece = (consignment: Product["consignment"]): Product => ({
@@ -85,5 +85,18 @@ describe("commission du depot-vente", () => {
     const product = piece({ ...terms, commissionPercent: 30 });
     expect(saleOwedCents(product, [])).toBe(0);
     expect(saleOwedCents(product, [sale({ consignmentCommissionCents: 7500 })])).toBe(17500);
+  });
+
+  it("compte la TVA de la part du deposant dans une boutique aux prix HT", () => {
+    // 250 HT = 300 TTC paid; 30 % commission = 90 TTC (75 HT); the depositor gets 210.
+    const ht = sale({ pricesAreTtc: 0, vatRate: 20, consignmentCommissionCents: 9000 });
+    const money = shopMoney(ht);
+    expect(money.ttc).toBe(90);
+    expect(money.ht).toBe(75);
+    expect(saleOwedCents(piece({ ...terms, commissionPercent: 30 }), [ht])).toBe(21000);
+  });
+
+  it("donne le montant de la boutique pour une vente ordinaire", () => {
+    expect(shopMoney(sale({ vatRate: 20 })).ttc).toBe(250);
   });
 });

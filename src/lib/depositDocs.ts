@@ -3,7 +3,7 @@
  * pieces are left, and the statement given to a depositor (sold, owed, paid).
  * Pure builders; the printing lives in the components.
  */
-import { termsText } from "@/lib/consignment";
+import { paidTtcCents, termsText } from "@/lib/consignment";
 import type { Movement, Party, Product } from "@/lib/types";
 
 export type DepositSlip = {
@@ -65,7 +65,8 @@ export function depositorStatement(partyId: string, products: Product[], movemen
       statement.inStock.push({ name: product.name, salePrice: product.salePrice });
       continue;
     }
-    const priceCents = (sale.unitPriceCents ?? Math.round(sale.unitPrice * 100)) * sale.quantity;
+    // What the customer paid, TTC: the commission and the depositor's share are TTC too.
+    const priceCents = paidTtcCents(sale);
     const commissionCents = sale.consignmentCommissionCents ?? 0;
     const owed = priceCents - commissionCents;
     statement.sold.push({ name: product.name, date: sale.date, priceCents, commissionCents, owedCents: owed, paidAt: terms.paidAt });
