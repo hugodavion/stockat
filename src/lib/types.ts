@@ -149,6 +149,28 @@ export type Sale = {
   reversalOfId?: string;
 };
 
+/**
+ * Frozen totals of one day of the receipts book (optional setting
+ * `closeDays`). Chained by SHA-256 so that a changed closure can be detected.
+ */
+export type DayClosure = {
+  /** Same as `day`. */
+  id: string;
+  /** Local day, AAAA-MM-JJ. */
+  day: string;
+  count: number;
+  totalCents: number;
+  byPayment: Partial<Record<PaymentMethod, number>>;
+  /** Running total since the first closure. */
+  cumulativeCents: number;
+  /** Ids of the first and last book lines of the day. */
+  firstLine: string;
+  lastLine: string;
+  hash: string;
+  previousHash: string;
+  createdAt: string;
+};
+
 export type Reservation = {
   id: string;
   productId: string;
