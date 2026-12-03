@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { exportBackup, listPhotoIds } from "@/lib/backup";
 import { db, inventoryBus } from "@/lib/db";
 import { closePastDays } from "@/lib/closuresStore";
+import { archiveReceipts } from "@/lib/receiptsArchiveStore";
 import { archiveRegister } from "@/lib/registerArchiveStore";
 import type { Settings } from "@/lib/types";
 
@@ -53,6 +54,8 @@ export function DesktopBackup({ settings, ready }: { settings?: Settings; ready:
           await syncPhotos();
           // Copy of the purchase register with fingerprints (Documents › Stockat › sauvegardes › registre).
           await archiveRegister("courant");
+          // Same for the receipts book and its day closures (… › sauvegardes › recettes).
+          await archiveReceipts("courant");
           if (active) setError("");
         } catch (saveError) {
           console.error(saveError);
