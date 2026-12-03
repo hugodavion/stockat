@@ -1,8 +1,25 @@
 import { normalizeCategories } from "@/lib/categories";
 import { normalizeCustomFields } from "@/lib/customFields";
-import type { MarginMode, Settings, ThemeId } from "@/lib/types";
+import type { MarginMode, Settings, TextSize, ThemeId } from "@/lib/types";
 
 const MARGIN_MODE_IDS = new Set<MarginMode>(["ttc", "ht", "tva-marge"]);
+const TEXT_SIZES = new Set<TextSize>(["normal", "grand", "tres-grand"]);
+const MAX_LOGO_LENGTH = 1_500_000;
+
+const flag = (value: unknown) => value === true;
+
+function cleanText(value: unknown, max: number): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim().slice(0, max) : undefined;
+}
+
+/** Only small image data URLs are kept (the logo is compressed before saving). */
+function validLogo(value: unknown): string | undefined {
+  return typeof value === "string" &&
+    value.length <= MAX_LOGO_LENGTH &&
+    /^data:image\/(png|jpeg|webp);base64,/i.test(value)
+    ? value
+    : undefined;
+}
 
 function validDormantDays(value: unknown): number | undefined {
   const n = Number(value);
@@ -58,7 +75,19 @@ export function withSettings(
       : undefined,
     customFields: normalizeCustomFields(partial.customFields ?? current?.customFields),
     dormantDays: validDormantDays(partial.dormantDays ?? current?.dormantDays),
+    vatExempt: flag(partial.vatExempt ?? current?.vatExempt),
+    receiptFooter: cleanText(partial.receiptFooter ?? current?.receiptFooter, 600),
+    shopLogo: validLogo(partial.shopLogo !== undefined ? partial.shopLogo : current?.shopLogo),
+    logoOnLabels: flag(partial.logoOnLabels ?? current?.logoOnLabels),
+    hidePurchasePrices: flag(partial.hidePurchasePrices ?? current?.hidePurchasePrices),
+    textSize: TEXT_SIZES.has((partial.textSize ?? current?.textSize) as TextSize)
+      ? ((partial.textSize ?? current?.textSize) as TextSize)
+      : undefined,
   };
+  // Optional settings are left out rather than stored empty, so old backups stay identical.
+  for (const key of ["vatExempt", "receiptFooter", "shopLogo", "logoOnLabels", "hidePurchasePrices", "textSize"] as const) {
+    if (!merged[key]) delete merged[key];
+  }
   if (!merged.categories) delete merged.categories;
   if (!merged.marginMode) delete merged.marginMode;
   if (!merged.customFields) delete merged.customFields;
