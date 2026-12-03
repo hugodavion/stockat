@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db, ensureSettings } from "@/lib/db";
 import { saveLotPurchase, type SaveLotPurchaseInput } from "@/lib/lotPurchase";
+import { saveMovement } from "@/lib/movements";
 import type { Product } from "@/lib/types";
 
 const table: Product = {
@@ -116,5 +117,25 @@ describe("achat en lot", () => {
     await expect(
       saveLotPurchase({ ...base, lines: [{ name: "Table", category: "Table", salePrice: 0, quantity: 0 }] }),
     ).rejects.toThrow("Chaque quantité doit être un entier supérieur à zéro.");
+  });
+
+  it("garde l'objet corrige dans son lot", async () => {
+    await saveLotPurchase(base);
+    const chair = (await db.movements.toArray()).find((movement) => movement.productName === "Chaise")!;
+    await saveMovement({
+      editingId: chair.id,
+      productId: chair.productId,
+      type: "entree",
+      reason: "achat",
+      quantity: 1,
+      unitPrice: 120,
+      date: chair.date,
+      party: "M. Durand",
+      note: "",
+      sellerId: chair.sellerId,
+    });
+    const active = (await db.movements.toArray()).filter((movement) => !movement.voidedAt && movement.lotId);
+    expect(active).toHaveLength(3);
+    expect(new Set(active.map((movement) => movement.lotId)).size).toBe(1);
   });
 });
