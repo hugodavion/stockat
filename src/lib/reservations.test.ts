@@ -110,4 +110,16 @@ describe("acompte d'une journee cloturee", () => {
     await saveReservation({ id, productId: product.id, partyId: client.id, quantity: 1, expiresAt: later, deposit: 20, depositPaymentMethod: "cheque" });
     expect((await db.reservations.get(id))?.expiresAt).toBe(later);
   });
+
+  it("laisse changer le mode de paiement d'une reservation sans acompte", async () => {
+    const expiresAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const id = await saveReservation({
+      productId: product.id, partyId: client.id, quantity: 1, expiresAt, deposit: 0, depositPaymentMethod: "non_renseigne",
+    });
+    const created = new Date(Date.now() - 20 * 86_400_000).toISOString();
+    await db.reservations.update(id, { createdAt: created, reservedAt: created });
+    await saveSettings({ closeDays: true });
+    await saveReservation({ id, productId: product.id, partyId: client.id, quantity: 1, expiresAt, deposit: 0, depositPaymentMethod: "especes" });
+    expect((await db.reservations.get(id))?.depositPaymentMethod).toBe("especes");
+  });
 });

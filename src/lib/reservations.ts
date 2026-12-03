@@ -23,9 +23,11 @@ export async function saveReservation(input: {
   await db.transaction("rw", [db.products, db.movements, db.parties, db.reservations, db.settings, db.closures], async () => {
     const previous = input.id ? await db.reservations.get(input.id) : undefined;
     if (previous && (await db.settings.get("main"))?.closeDays === true) {
+      const depositCents = Math.max(0, Math.round(input.deposit * 100));
+      // Without any deposit, before or after, there is no line in the book to protect.
       const depositChanged =
-        Math.max(0, Math.round(input.deposit * 100)) !== previous.depositCents ||
-        input.depositPaymentMethod !== previous.depositPaymentMethod;
+        (previous.depositCents > 0 || depositCents > 0) &&
+        (depositCents !== previous.depositCents || input.depositPaymentMethod !== previous.depositPaymentMethod);
       // The deposit is a line of the receipts book on the day it was taken: a closed day must not change.
       if (depositChanged && isDayClosed(localDay(previous.createdAt), await db.closures.toArray(), new Date())) {
         throw new Error("L'acompte de cette réservation date d'une journée clôturée : il ne peut plus être modifié.");

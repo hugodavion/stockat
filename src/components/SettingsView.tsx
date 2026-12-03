@@ -765,7 +765,8 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: (message:
           <small>
             Les ventes de plus de 7 jours ne peuvent plus être modifiées ni ajoutées à leur date : une vente saisie en
             retard est comptée aujourd’hui. Utile pour un livre des recettes fiable. Si vous désactivez, les journées
-            déjà figées le restent.
+            déjà clôturées gardent leur clôture mais peuvent de nouveau être modifiées ; le livre signalera alors
+            tout écart.
           </small>
         </span>
       </label>
