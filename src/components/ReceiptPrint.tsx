@@ -100,6 +100,10 @@ export function ReceiptPrint() {
         ) : null}
         <article className="receipt-sheet print-sheet">
           <header className="receipt-brand">
+            {settings?.shopLogo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={settings.shopLogo} alt="" className="receipt-logo" />
+            ) : null}
             <strong>{shop}</strong>
             {sale?.businessOwnerName || move.businessOwnerName || settings?.ownerName ? <span>{sale?.businessOwnerName || move.businessOwnerName || settings?.ownerName}</span> : null}
             {sale?.businessAddress || move.businessAddress || settings?.address ? <span>{sale?.businessAddress || move.businessAddress || settings?.address}</span> : null}

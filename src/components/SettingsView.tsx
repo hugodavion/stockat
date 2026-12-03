@@ -18,6 +18,7 @@ import { useUpdateState } from "@/hooks/useUpdateState";
 import { updateBanner, updateStatusText } from "@/lib/updates";
 import { isDesktop, type BackupInfo } from "@/lib/desktop";
 import { THEMES } from "@/lib/settings";
+import { compressLogo } from "@/lib/image";
 import { TEXT_SIZES } from "@/lib/textSize";
 import type { CustomField, MarginMode, Product, Settings, TextSize, ThemeId } from "@/lib/types";
 
@@ -381,8 +382,20 @@ function IdentityForm({ settings, onSaved }: { settings: Settings; onSaved: () =
   const [address, setAddress] = useState(settings.address ?? "");
   const [phone, setPhone] = useState(settings.phone ?? "");
   const [siret, setSiret] = useState(settings.siret ?? "");
+  const [shopLogo, setShopLogo] = useState(settings.shopLogo ?? "");
+  const [logoOnLabels, setLogoOnLabels] = useState(Boolean(settings.logoOnLabels));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  async function onLogo(file: File | undefined) {
+    if (!file) return;
+    try {
+      setShopLogo(await compressLogo(file));
+      setError("");
+    } catch {
+      setError("Impossible de lire cette image.");
+    }
+  }
 
   async function saveIdentity() {
     if (!businessName.trim()) {
@@ -398,6 +411,8 @@ function IdentityForm({ settings, onSaved }: { settings: Settings; onSaved: () =
         address: address.trim(),
         phone: phone.trim(),
         siret: siret.trim(),
+        shopLogo,
+        logoOnLabels,
       });
       onSaved();
     } catch {
@@ -430,6 +445,46 @@ function IdentityForm({ settings, onSaved }: { settings: Settings; onSaved: () =
           <input value={siret} onChange={(e) => setSiret(e.target.value)} />
         </Field>
       </div>
+      <div className="field">
+        <span className="field-label">Logo de votre boutique</span>
+        <div className="logo-field">
+          {shopLogo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={shopLogo} alt="Logo de la boutique" className="logo-preview" />
+          ) : (
+            <span className="logo-placeholder">Pas de logo</span>
+          )}
+          <div className="page-actions">
+            <label className="btn btn-secondary">
+              {shopLogo ? "Changer le logo" : "Ajouter un logo"}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                hidden
+                onChange={(event) => {
+                  void onLogo(event.target.files?.[0]);
+                  event.target.value = "";
+                }}
+              />
+            </label>
+            {shopLogo ? (
+              <Button type="button" variant="ghost" onClick={() => setShopLogo("")}>
+                Retirer
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        <span className="field-hint">Imprimé en haut du bon de vente. Une image sur fond transparent (PNG) donne le meilleur rendu.</span>
+      </div>
+      {shopLogo ? (
+        <label className="check-row">
+          <input type="checkbox" checked={logoOnLabels} onChange={(e) => setLogoOnLabels(e.target.checked)} />
+          <span>
+            <strong>Mettre aussi le logo sur les étiquettes prix</strong>
+            <small>Il remplace le nom de la boutique en haut de l&apos;étiquette.</small>
+          </span>
+        </label>
+      ) : null}
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <div className="modal-actions">
         <span />
