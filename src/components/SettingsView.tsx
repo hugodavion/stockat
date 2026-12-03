@@ -746,6 +746,27 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: (message:
           </small>
         </span>
       </label>
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={Boolean(settings.closeDays)}
+          disabled={busy}
+          onChange={(e) =>
+            void save(
+              { closeDays: e.target.checked },
+              e.target.checked ? "Les journées de plus de 7 jours seront figées." : "Les journées ne sont plus figées.",
+            )
+          }
+        />
+        <span>
+          <strong>Figer les journées de plus de 7 jours</strong> (livre des recettes)
+          <small>
+            Les ventes de plus de 7 jours ne peuvent plus être modifiées ni ajoutées à leur date : une vente saisie en
+            retard est comptée aujourd’hui. Utile pour un livre des recettes fiable. Si vous désactivez, les journées
+            déjà figées le restent.
+          </small>
+        </span>
+      </label>
       <div className="two-col">
         <Field label="Taux de TVA (%)" hint="Utilisé pour le CA HT / TTC et le bon de vente.">
           <input inputMode="decimal" value={vatRate} disabled={vatExempt || busy} onChange={(e) => setVatRate(e.target.value)} onBlur={saveRate} />
