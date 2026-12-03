@@ -259,8 +259,11 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       (!validNumber(value.unitPriceCents, { integer: true, min: 0 }) ||
         !validNumber(value.unitCostCents, { integer: true, min: 0 }) ||
         // Purchases recorded from the article form had no VAT rate until 1.5.0:
-        // a missing rate is filled from the settings by normalizeMovement.
-        (value.vatRate !== undefined && !validNumber(value.vatRate, { min: 0 })))
+        // a missing rate on an entree is filled from the settings by normalizeMovement.
+        // Sales always had one: a sale without it stays refused.
+        ((value.vatRate !== undefined || value.type !== "entree") && !validNumber(value.vatRate, { min: 0 })) ||
+        // Commission of a consigned sale (negative only for a guaranteed net).
+        (value.consignmentCommissionCents !== undefined && !validNumber(value.consignmentCommissionCents, { integer: true })))
     ) {
       throw new Error("Un mouvement récent ne contient pas ses données financières historiques.");
     }

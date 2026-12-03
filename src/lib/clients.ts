@@ -36,7 +36,8 @@ export function clientSummary(party: Party, movements: Movement[]) {
   return {
     sales,
     visits: receipts.size,
-    total: sales.reduce((sum, move) => sum + saleRevenue(move), 0),
+    // What the client paid: the full price, even for a consigned piece (whose revenue is the commission).
+    total: sales.reduce((sum, move) => sum + saleRevenue({ ...move, consignmentCommissionCents: undefined }), 0),
     last: sales[0]?.date ?? null,
   };
 }

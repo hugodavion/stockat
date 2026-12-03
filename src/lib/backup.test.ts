@@ -216,3 +216,37 @@ describe("achats sans taux de TVA", () => {
     expect((await db.movements.get("m-fiche"))?.unitPriceCents).toBe(8000);
   });
 });
+
+describe("controle des mouvements restaures", () => {
+  const backupWith = async (extra: Record<string, unknown>) => {
+    const backup = (await exportBackup()) as unknown as { movements: Record<string, unknown>[] };
+    const now = new Date().toISOString();
+    backup.movements.push({
+      id: "m-test",
+      productId: product.id,
+      type: "sortie",
+      reason: "vente",
+      quantity: 1,
+      unitPrice: 100,
+      unitPriceCents: 10000,
+      unitCostCents: 0,
+      vatRate: 20,
+      date: now,
+      party: "",
+      note: "",
+      createdAt: now,
+      ...extra,
+    });
+    return backup;
+  };
+
+  it("refuse une vente sans taux de TVA", async () => {
+    await expect(importBackup(await backupWith({ vatRate: undefined }))).rejects.toThrow("données financières historiques");
+  });
+
+  it("refuse une commission de depot-vente invalide", async () => {
+    await expect(importBackup(await backupWith({ consignmentCommissionCents: "x" }))).rejects.toThrow("données financières historiques");
+    await importBackup(await backupWith({ consignmentCommissionCents: -500 }));
+    expect((await db.movements.get("m-test"))?.consignmentCommissionCents).toBe(-500);
+  });
+});

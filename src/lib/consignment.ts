@@ -110,3 +110,16 @@ export function shopMoney(move: Movement) {
   const ttc = move.consignmentCommissionCents / 100;
   return { ...parts, ttc, vat: Math.round((ttc - parts.ht) * 100) / 100 };
 }
+
+/**
+ * Warning for a consigned piece sold below the net promised to its depositor,
+ * saying who bears the difference ("" when there is nothing to say).
+ * `paidCents` is what the customer pays, TTC.
+ */
+export function belowNetWarning(terms: Terms | undefined, paidCents: number): string {
+  const net = terms?.netCents;
+  if (typeof net !== "number" || paidCents >= net) return "";
+  return terms!.netGuaranteed
+    ? `Sous le net promis (${money(net / 100)}) : la boutique paie la différence (net garanti).`
+    : `Sous le net promis (${money(net / 100)}) : le déposant reçoit le prix payé.`;
+}

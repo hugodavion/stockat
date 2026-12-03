@@ -7,6 +7,7 @@ import { useInventoryContext } from "@/components/InventoryProvider";
 import { fromDateInput, money, nowIso, parseAmount, parseQty, toDateInput } from "@/lib/format";
 import { useClosedDayNotice } from "@/hooks/useClosedDayNotice";
 import { splitUnitPrices } from "@/lib/lots";
+import { belowNetWarning } from "@/lib/consignment";
 import { saveSale, type SaleLineInput } from "@/lib/sales";
 import { withSettings } from "@/lib/settings";
 import { settlementOf } from "@/lib/settlement";
@@ -119,20 +120,10 @@ function SaleFormInner({
     };
   }, [globalPrice, lines, rows]);
   const pricedLines = lot.lines;
+  // Line prices are typed HT in an HT-priced shop.
+  const ttcFactor = settings?.pricesAreTtc === 0 ? 1 + (settings.vatRate ?? 20) / 100 : 1;
 
-  /**
- * Warning for a consigned piece priced below the net promised to its depositor,
- * saying who bears the difference (empty otherwise).
- */
-function belowNet(row: { consignment?: { netCents?: number; netGuaranteed?: boolean } } | undefined, unitPrice: number): string {
-  const net = row?.consignment?.netCents;
-  if (typeof net !== "number" || Math.round(unitPrice * 100) >= net) return "";
-  return row!.consignment!.netGuaranteed
-    ? `Sous le net promis (${money(net / 100)}) : la boutique paie la différence (net garanti).`
-    : `Sous le net promis (${money(net / 100)}) : le déposant reçoit le prix payé.`;
-}
-
-/** Typing one line price ends the global price: the split prices are kept as typed prices. */
+  /** Typing one line price ends the global price: the split prices are kept as typed prices. */
   function editLinePrice(key: string, unitPrice: number) {
     setLines(pricedLines.map((item) => (item.key === key ? { ...item, unitPrice } : item)));
     setGlobalPrice(null);
@@ -242,6 +233,8 @@ function belowNet(row: { consignment?: { netCents?: number; netGuaranteed?: bool
           <div className="sale-lines">
             {pricedLines.map((line) => {
               const row = rows.find((item) => item.id === line.productId);
+              // Compared with what the customer pays (TTC), like the commission.
+              const warning = belowNetWarning(row?.consignment, Math.round(line.unitPrice * line.quantity * 100 * ttcFactor));
               return (
                 <div className="sale-line" key={line.key}>
                   <div><strong>{row?.reference}</strong><span>{row?.name}</span></div>
@@ -251,9 +244,7 @@ function belowNet(row: { consignment?: { netCents?: number; netGuaranteed?: bool
                     onChange={(e) => editLinePrice(line.key, parseAmount(e.target.value))} />
                   <strong>{money(line.quantity * line.unitPrice)}</strong>
                   <button type="button" className="text-btn" onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))}>Retirer</button>
-                  {belowNet(row, line.unitPrice) ? (
-                    <small className="form-error sale-line-note">{belowNet(row, line.unitPrice)}</small>
-                  ) : null}
+                  {warning ? <small className="form-error sale-line-note">{warning}</small> : null}
                 </div>
               );
             })}

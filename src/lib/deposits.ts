@@ -170,10 +170,13 @@ export async function cancelPayout(productId: string) {
 
 /** Hands an unsold piece back to its depositor: out of stock, archived. */
 export async function returnToDepositor(productId: string, now = new Date()) {
-  await db.transaction("rw", db.products, db.movements, db.settings, async () => {
+  await db.transaction("rw", db.products, db.movements, db.settings, db.reservations, async () => {
     const { product, terms, movements } = await consigned(productId);
     const state = consignmentState(product, movements, now);
     if (state !== "en_depot" && state !== "echu") throw new Error("Ce meuble ne peut plus être rendu.");
+    // An active reservation would be left on an archived piece.
+    const reserved = await db.reservations.where("productId").equals(productId).filter((item) => item.status === "active").count();
+    if (reserved) throw new Error("Ce meuble est réservé : annulez d'abord la réservation.");
     const stamp = now.toISOString();
     await db.movements.add({
       id: newId(),
