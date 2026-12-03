@@ -13,6 +13,7 @@ import type {
   PartyKind,
   PaymentMethod,
   SellerIdentity,
+  Settings,
 } from "@/lib/types";
 
 const REASONS: Record<MovementType, MovementReason[]> = {
@@ -36,6 +37,22 @@ export type SaveMovementInput = {
 };
 
 const PAYMENT_METHODS = new Set<PaymentMethod>(["especes", "cheque", "carte", "virement", "autre"]);
+
+/**
+ * VAT and shop details frozen on a movement, as every recorded movement has
+ * them (a backup refuses a recent movement without its VAT rate).
+ */
+export function settingsSnapshot(settings: Settings | undefined) {
+  return {
+    vatRate: Number.isFinite(settings?.vatRate) ? settings!.vatRate : 20,
+    pricesAreTtc: (settings?.pricesAreTtc === 0 ? 0 : 1) as 0 | 1,
+    businessName: settings?.businessName ?? "",
+    businessOwnerName: settings?.ownerName ?? "",
+    businessAddress: settings?.address ?? "",
+    businessPhone: settings?.phone ?? "",
+    businessSiret: settings?.siret ?? "",
+  };
+}
 
 export function validPayment(value: unknown): PaymentMethod | undefined {
   return PAYMENT_METHODS.has(value as PaymentMethod) ? (value as PaymentMethod) : undefined;
@@ -209,17 +226,11 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
         restorationUnitCostCents: isSale ? restorationCents : undefined,
         unitCost: isSale ? (purchaseCents + restorationCents) / 100 : 0,
         unitCostCents: isSale ? purchaseCents + restorationCents : 0,
-        vatRate: Number.isFinite(settings?.vatRate) ? settings!.vatRate : 20,
-        pricesAreTtc: settings?.pricesAreTtc === 0 ? 0 : 1,
+        ...settingsSnapshot(settings),
         receiptNumber: isSale ? nextReceiptNumber(allMovements, date) : undefined,
         registerNumber: isPurchase ? nextRegisterNumber(allMovements) : undefined,
         productReference: product.reference,
         productName: product.name,
-        businessName: settings?.businessName ?? "",
-        businessOwnerName: settings?.ownerName ?? "",
-        businessAddress: settings?.address ?? "",
-        businessPhone: settings?.phone ?? "",
-        businessSiret: settings?.siret ?? "",
         date,
         party: party?.name ?? "",
         partyId: party?.id,

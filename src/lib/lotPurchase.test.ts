@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db, ensureSettings } from "@/lib/db";
 import { saveLotPurchase, type SaveLotPurchaseInput } from "@/lib/lotPurchase";
 import { saveMovement } from "@/lib/movements";
+import { exportBackup, importBackup } from "@/lib/backup";
 import type { Product } from "@/lib/types";
 
 const table: Product = {
@@ -137,5 +138,13 @@ describe("achat en lot", () => {
     const active = (await db.movements.toArray()).filter((movement) => !movement.voidedAt && movement.lotId);
     expect(active).toHaveLength(3);
     expect(new Set(active.map((movement) => movement.lotId)).size).toBe(1);
+  });
+
+  it("reste restaurable depuis une sauvegarde", async () => {
+    await saveLotPurchase(base);
+    await importBackup(await exportBackup());
+    const lot = (await db.movements.toArray()).filter((movement) => movement.lotId);
+    expect(lot).toHaveLength(3);
+    expect(lot[0]).toMatchObject({ vatRate: 20, pricesAreTtc: 1 });
   });
 });
