@@ -46,10 +46,11 @@ describe("depots", () => {
     expect(products).toHaveLength(2);
     expect(armoire).toMatchObject({ purchasePrice: 0, salePrice: 250, consignment: { depositId, commissionPercent: 30, endDate: "2027-02-20" } });
     expect(buffet.consignment).toMatchObject({ netCents: 30000, netGuaranteed: true });
-    expect(movements.map((move) => [move.reason, move.registerNumber, move.depositId, move.vatRate])).toEqual([
+    expect([...movements].sort((a, b) => a.registerNumber! - b.registerNumber!).map((move) => [move.reason, move.registerNumber, move.depositId, move.vatRate])).toEqual([
       ["depot", 1, depositId, 20],
       ["depot", 2, depositId, 20],
     ]);
+    expect(movements.every((move) => move.sellerId?.documentNumber === "CD456")).toBe(true);
     expect(movements[0].sellerId?.documentNumber).toBe("CD456");
     expect(stockOf(armoire, movements).available).toBe(1);
     const [party] = await db.parties.toArray();
