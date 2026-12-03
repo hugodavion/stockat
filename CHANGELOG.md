@@ -11,6 +11,14 @@ Achats et ventes en lot
 - Nouveau : « Achat en lot » (registre des achats, ou lien dans la fenêtre Achat). Un seul prix pour plusieurs objets (débarras, succession) : vous saisissez une fois le vendeur et sa pièce d'identité, puis la liste des objets. Chaque objet reçoit sa fiche et sa propre ligne au registre, avec la mention du lot. Le prix est réparti selon les prix de vente prévus, et chaque part peut être ajustée.
 - Nouveau : dans la fenêtre Vendre, « Prix global pour ces articles » vend plusieurs articles pour un seul prix, réparti entre eux. La marge de chaque article reste juste.
 
+Dépôt-vente (facultatif)
+- Nouveau réglage « Dépôt-vente » (Réglages › Boutique et bon de vente, désactivé par défaut). Activé, il ajoute l'onglet « Dépôt-vente » : vous y enregistrez les meubles confiés par un particulier, avec sa pièce d'identité, le prix de vente et votre commission (en pourcentage, ou un net promis au déposant, garanti ou non). Chaque meuble reçoit sa fiche, un badge « Dépôt » et sa ligne au registre des achats.
+- Un meuble en dépôt se vend avec la fenêtre Vendre habituelle. Seule votre commission compte dans le chiffre d'affaires, la marge et le livre des recettes. Le bon de vente indique que l'article est vendu pour le compte de son déposant.
+- L'onglet montre, pour chaque déposant, ce qui est en boutique, vendu, à reverser ou déjà reversé, et signale les contrats échus. Boutons « Reverser », « Rendre » (meuble repris par le déposant), « Bon de dépôt » à faire signer et « Relevé » pour le déposant.
+
+Corrections
+- Une sauvegarde contenant un achat enregistré depuis la fiche article (case « Enregistrer l'achat ») pouvait être refusée à la restauration. Elle se restaure maintenant normalement.
+
 ## 1.4.0
 
 Couleurs

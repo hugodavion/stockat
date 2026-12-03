@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { DepositForm } from "@/components/DepositForm";
+import { DepositPrint, type DepositDoc } from "@/components/DepositPrint";
 import { Button, Empty, Field, Modal } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
 import { CONSIGNMENT_STATE_LABEL, consignmentState, saleOwedCents, termsText, type ConsignmentState } from "@/lib/consignment";
@@ -22,6 +23,7 @@ export function ConsignmentView() {
   const [showAll, setShowAll] = useState(false);
   const [paying, setPaying] = useState<Piece | null>(null);
   const [message, setMessage] = useState("");
+  const [printDoc, setPrintDoc] = useState<DepositDoc | null>(null);
 
   const groups = useMemo(() => {
     const now = new Date();
@@ -106,6 +108,9 @@ export function ConsignmentView() {
             <h2>
               {group.name}
               {group.dueCents ? <span className="muted">À reverser : {money(group.dueCents / 100)}</span> : null}
+              <button type="button" className="text-btn no-print" onClick={() => setPrintDoc({ kind: "statement", partyId: group.partyId })}>
+                Relevé
+              </button>
             </h2>
             <div className="table-wrap">
               <table className="ledger">
@@ -141,6 +146,13 @@ export function ConsignmentView() {
                           {state === "reverse" ? money((terms.paidCents ?? 0) / 100) : ""}
                         </td>
                         <td className="row-actions">
+                          <button
+                            type="button"
+                            className="text-btn"
+                            onClick={() => setPrintDoc({ kind: "slip", depositId: terms.depositId, partyId: terms.partyId })}
+                          >
+                            Bon de dépôt
+                          </button>
                           {state === "a_reverser" ? (
                             <button type="button" className="text-btn" onClick={() => setPaying(piece)}>
                               Reverser
@@ -180,6 +192,7 @@ export function ConsignmentView() {
       )}
 
       {creating ? <DepositForm close={() => setCreating(false)} /> : null}
+      {printDoc ? <DepositPrint doc={printDoc} close={() => setPrintDoc(null)} /> : null}
       {paying ? (
         <PayoutDialog
           piece={paying}
