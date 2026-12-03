@@ -303,6 +303,7 @@ function ArticleCard({
       <div className="article-body">
         <div className="article-top">
           <span className={`pill status-${item.status}`}>{STATUS_LABEL[item.status]}</span>
+          {item.consignment ? <span className="pill" title="Meuble en dépôt-vente">Dépôt</span> : null}
           <small>{item.reference}</small>
         </div>
         <button type="button" className="article-title" onClick={onOpen}>

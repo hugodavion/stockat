@@ -11,6 +11,9 @@ export const VAT_EXEMPT_MENTION = "TVA non applicable, article 293 B du Code gé
  */
 export const MARGIN_SCHEME_MENTION = "Régime particulier – Biens d'occasion (TVA sur la marge, article 297 A du CGI).";
 
+/** Printed when the slip holds a piece sold on behalf of a depositor (dépôt-vente). */
+export const CONSIGNMENT_MENTION = "Les articles marqués « dépôt-vente » sont vendus pour le compte de leur déposant.";
+
 export const DELIVERY_LABEL: Record<DeliveryStatus, string> = {
   non_requise: "retrait en boutique",
   a_planifier: "à planifier",
@@ -34,7 +37,7 @@ export function paymentLabel(method: PaymentMethod | undefined): string {
  */
 export function receiptNotes(
   settings: Pick<Settings, "vatExempt" | "vatMarginScheme" | "receiptFooter"> | undefined,
-  lines: { vatRate?: number; pricesAreTtc?: 0 | 1 }[],
+  lines: { vatRate?: number; pricesAreTtc?: 0 | 1; consignmentCommissionCents?: number }[],
 ) {
   const allZero = lines.length > 0 && lines.every((line) => Number(line.vatRate ?? 20) === 0);
   const vatExempt = Boolean(settings?.vatExempt) || allZero;
@@ -44,6 +47,7 @@ export function receiptNotes(
   else if (marginScheme) notes.push(MARGIN_SCHEME_MENTION, "Les prix indiqués sont TTC.");
   else if (lines.some((line) => line.pricesAreTtc === 0)) notes.push("Les prix ont été saisis hors taxes ; le total TTC inclut la TVA.");
   else notes.push("Les prix indiqués sont TTC.");
+  if (lines.some((line) => typeof line.consignmentCommissionCents === "number")) notes.push(CONSIGNMENT_MENTION);
   const footer = (settings?.receiptFooter ?? "").trim();
   // No HT / VAT lines on the slip in both special cases.
   const hideVat = vatExempt || marginScheme;

@@ -154,7 +154,11 @@ export function ReceiptPrint() {
                 return (
                   <tr key={line.id}>
                     <td>{line.productReference || product?.reference || ""}</td>
-                    <td>{line.productName || product?.name || "Article"}{line.note ? <small>{line.note}</small> : null}</td>
+                    <td>
+                      {line.productName || product?.name || "Article"}
+                      {typeof line.consignmentCommissionCents === "number" ? <small>dépôt-vente</small> : null}
+                      {line.note ? <small>{line.note}</small> : null}
+                    </td>
                     <td className="num">{qty(line.quantity)}</td>
                     <td className="num">{money(unit.ttc)}</td>
                     <td className="num">{money(total.ttc)}</td>

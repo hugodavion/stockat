@@ -11,16 +11,19 @@ export function SellerIdFields({
   sellerId,
   onChange,
   onOpen,
+  summary = "Acheté à un particulier ? Sa pièce d’identité (registre des achats)",
 }: {
   sellerId: SellerIdentity;
   onChange: (value: SellerIdentity) => void;
   /** Called when the section is opened, to fill in a known seller's document. */
   onOpen: () => void;
+  /** Title of the folded section (a deposit is not a purchase). */
+  summary?: string;
 }) {
   return (
     <details className="seller-id" open={Boolean(sellerId.documentNumber)}>
       <summary onClick={onOpen}>
-        Acheté à un particulier ? Sa pièce d&apos;identité (registre des achats)
+        {summary}
       </summary>
       <div className="two-col">
         <Field label="Nature de la pièce">

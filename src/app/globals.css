@@ -1564,6 +1564,11 @@ button:disabled {
   border-radius: 12px;
 }
 
+/* Warning under a consigned piece sold below its promised net: full width. */
+.sale-line-note {
+  grid-column: 1 / -1;
+}
+
 .sale-line div,
 .inventory-count span,
 .check-line span {
@@ -1587,6 +1592,46 @@ button:disabled {
   grid-template-columns: minmax(140px, 1fr) 160px 120px 64px 120px auto;
   gap: 8px;
   align-items: center;
+}
+
+/* Deposit window: the terms column is wider (select), the amount holds a "garanti" box. */
+.deposit-line {
+  grid-template-columns: minmax(140px, 1fr) 150px 110px 190px 150px auto;
+}
+
+.deposit-amount {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.deposit-amount input[inputmode="decimal"] {
+  min-width: 0;
+  flex: 1;
+}
+
+.inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+.deposit-group {
+  margin-bottom: 24px;
+}
+
+.deposit-group h2 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: baseline;
+  font-size: 1.15em;
+}
+
+tr.is-late td {
+  background: color-mix(in srgb, var(--danger, #b3261e) 8%, transparent);
 }
 
 .lot-line-head span {
