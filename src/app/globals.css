@@ -1708,6 +1708,14 @@ button:disabled {
   white-space: nowrap;
 }
 
+.receipt-footer-text {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  white-space: pre-line;
+}
+
 .receipt-table small {
   display: block;
   color: var(--muted);
@@ -2515,6 +2523,25 @@ button:disabled {
   gap: 8px;
 }
 
+
+.check-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.check-row input {
+  margin-top: 4px;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.check-row small {
+  display: block;
+  color: var(--muted);
+}
 
 .check-inline {
   display: inline-flex;

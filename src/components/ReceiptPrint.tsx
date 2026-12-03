@@ -8,6 +8,7 @@ import { money } from "@/lib/format";
 import { qty } from "@/lib/format";
 import { deliveryOf, settlementOf } from "@/lib/settlement";
 import { splitMovementMoney } from "@/lib/vat";
+import { DELIVERY_LABEL, paymentLabel, receiptNotes } from "@/lib/receipt";
 
 export function ReceiptPrint() {
   const { receiptId, closeReceipt, movements, products, parties, settings, sales } = useInventoryContext();
@@ -65,6 +66,7 @@ export function ReceiptPrint() {
   amounts.ttc += delivery.ttc;
   amounts.vat = Math.round((amounts.ttc - amounts.ht) * 100) / 100;
   const settlement = settlementOf(Math.round(amounts.ttc * 100), sale?.depositCents ?? 0);
+  const receipt = receiptNotes(settings, lines);
   const shop = sale?.businessName || move.businessName || settings?.businessName || "Stockat";
 
   return (
@@ -158,16 +160,20 @@ export function ReceiptPrint() {
             </tbody>
           </table>
           <dl className="receipt-totals">
-            <div>
-              <dt>Total HT</dt>
-              <dd>{money(amounts.ht)}</dd>
-            </div>
-            <div>
-              <dt>TVA {amounts.rate}%</dt>
-              <dd>{money(amounts.vat)}</dd>
-            </div>
+            {receipt.vatExempt ? null : (
+              <>
+                <div>
+                  <dt>Total HT</dt>
+                  <dd>{money(amounts.ht)}</dd>
+                </div>
+                <div>
+                  <dt>TVA {amounts.rate}%</dt>
+                  <dd>{money(amounts.vat)}</dd>
+                </div>
+              </>
+            )}
             <div className="total">
-              <dt>Total TTC</dt>
+              <dt>{receipt.vatExempt ? "Total" : "Total TTC"}</dt>
               <dd>{money(amounts.ttc)}</dd>
             </div>
             {settlement.depositCents > 0 ? (
@@ -185,16 +191,14 @@ export function ReceiptPrint() {
           </dl>
           {sale ? (
             <p className="receipt-meta">
-              Paiement : {sale.paymentMethod === "non_renseigne" ? "non renseigné" : sale.paymentMethod}
-              {sale.deliveryStatus !== "non_requise" ? ` · Livraison : ${sale.deliveryStatus.replaceAll("_", " ")}` : ""}
+              Paiement : {paymentLabel(sale.paymentMethod)}
+              {sale.deliveryStatus !== "non_requise" ? ` · Livraison : ${DELIVERY_LABEL[sale.deliveryStatus] ?? sale.deliveryStatus}` : ""}
             </p>
           ) : null}
           <p className="receipt-foot">
-            {move.pricesAreTtc === 0
-              ? "Les prix ont été saisis hors taxes ; le total TTC inclut la TVA."
-              : "Les prix indiqués sont TTC."}{" "}
-            Document remis au client.
+            {receipt.notes.join(" ")} Document remis au client.
           </p>
+          {receipt.footer ? <p className="receipt-footer-text">{receipt.footer}</p> : null}
         </article>
       </div>
     </div>
