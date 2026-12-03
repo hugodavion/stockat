@@ -1,14 +1,26 @@
 # Historique des versions
 
-## 1.3.1
+## 1.4.0
 
-- Nouvelles couleurs, plus harmonieuses : « Bordeaux et lin » (par défaut), « Bleu ardoise et sable », « Sauge et crème », « Prune », « Nuit » et « Contraste élevé ».
-- Nouveau thème « Noël » : rouge, vert sapin et doré (Réglages › Apparence).
-- Sauvegardes automatiques plus sûres : en plus des copies récentes, Stockat garde la dernière copie de chacun des 14 derniers jours travaillés (Documents › Stockat › sauvegardes). Une erreur remarquée plusieurs jours après peut ainsi être rattrapée.
-- Les anciens fichiers d'installation téléchargés par les mises à jour sont supprimés automatiquement (jusqu'à 567 Mo libérés). Les données de la boutique ne sont pas concernées.
+Couleurs
+- Nouvelles couleurs, plus harmonieuses : « Bordeaux et lin » (par défaut), « Bleu ardoise et sable », « Prune », « Nuit » et « Contraste élevé ». Le thème « Sauge et crème » est retiré : s'il était choisi, Stockat repasse sur « Bordeaux et lin ».
+- Nouveau thème « Noël » : rouge, vert sapin et doré.
+- Nouveau : « Ma palette », pour choisir vous-même trois couleurs (boutons principaux, boutons secondaires et menu, fond). Stockat garde le texte lisible quoi qu'on choisisse.
+- Changer de thème ne fait plus clignoter les boutons.
+
+Bon de vente et registre
+- Nouveau réglage « TVA sur la marge (biens d'occasion) » : le bon de vente n'affiche alors plus de TVA et porte la mention « Régime particulier – Biens d'occasion », comme la loi l'exige.
 - Le bon de vente s'affiche comme une vraie page avant l'impression.
-- L'assistant « Par écrit » est retiré : les boutons Vendre et Achat restent le moyen le plus simple et le plus sûr. Les mises à jour sont aussi bien plus légères à télécharger.
-- Petites retouches : croix de fermeture et bouton « Plus » bien centrés, flèche des listes déroulantes qui ne déborde plus, cases à cocher aux couleurs du thème.
+- Registre des achats : chaque achat garde son numéro pour toujours, même si un achat plus ancien est saisi après coup. Une copie du registre est enregistrée automatiquement chaque mois (Documents › Stockat › sauvegardes › registre), avec une empreinte sur chaque ligne qui révèle toute modification. Une copie est aussi gardée avant tout effacement ou restauration.
+
+Sauvegardes et mises à jour
+- Sauvegardes automatiques plus sûres : en plus des copies récentes, Stockat garde la dernière copie de chacun des 14 derniers jours travaillés. Une erreur remarquée plusieurs jours après peut ainsi être rattrapée.
+- La sauvegarde faite à la fermeture ne contient plus les photos (elles sont déjà copiées à côté). Elle ne peut plus échouer dans une boutique qui a beaucoup de photos. Une clé USB choisie après coup reçoit bien toutes les photos.
+- Les anciens fichiers d'installation téléchargés par les mises à jour sont supprimés automatiquement (jusqu'à 567 Mo libérés). Les données de la boutique ne sont pas concernées.
+- L'assistant « Par écrit » est retiré : les boutons Vendre et Achat restent le moyen le plus simple et le plus sûr. Les mises à jour sont aussi bien plus légères à télécharger (98 Mo au lieu de 567 Mo).
+
+Petites retouches
+- Croix de fermeture et bouton « Plus » bien centrés, flèche des listes déroulantes qui ne déborde plus, cases à cocher aux couleurs du thème.
 
 ## 1.3.0
 
