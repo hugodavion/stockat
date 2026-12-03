@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Button, Field, Modal } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { fromDateInput, money, nowIso, parseAmount, parseQty, toDateInput } from "@/lib/format";
+import { useClosedDayNotice } from "@/hooks/useClosedDayNotice";
 import { saveSale, type SaleLineInput } from "@/lib/sales";
 import { withSettings } from "@/lib/settings";
 import { settlementOf } from "@/lib/settlement";
@@ -84,6 +85,7 @@ function SaleFormInner({
   );
   const [reservationId, setReservationId] = useState(presetReservation?.id ?? "");
   const [date, setDate] = useState(toDateInput(nowIso()));
+  const closedNotice = useClosedDayNotice(date);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("non_renseigne");
   const [paymentReference, setPaymentReference] = useState("");
   const [deliveryStatus, setDeliveryStatus] = useState<DeliveryStatus>("non_requise");
@@ -262,7 +264,7 @@ function SaleFormInner({
           ) : null}
         </div>
         <div className="three-col">
-          <Field label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="Date" hint={closedNotice}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="Paiement">
             <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
               <option value="non_renseigne">Non renseigné</option><option value="especes">Espèces</option>

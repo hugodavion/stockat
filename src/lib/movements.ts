@@ -1,3 +1,4 @@
+import { dateForSale } from "@/lib/closures";
 import { bumpInventory, db } from "@/lib/db";
 import { newId, nowIso } from "@/lib/format";
 import { nextRegisterNumber } from "@/lib/purchaseRegister";
@@ -135,7 +136,7 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
   const productId = requiredText(input.productId, "L’article");
   const quantity = validQuantity(input.quantity);
   const unitPrice = validMoney(input.unitPrice);
-  const date = validDate(input.date);
+  const enteredDate = validDate(input.date);
   if (!REASONS[input.type].includes(input.reason)) {
     throw new Error("Le motif ne correspond pas au type de mouvement.");
   }
@@ -146,7 +147,7 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
   let savedId = "";
   await db.transaction(
     "rw",
-    [db.products, db.movements, db.parties, db.settings, db.reservations, db.restorationCosts],
+    [db.products, db.movements, db.parties, db.settings, db.reservations, db.restorationCosts, db.closures],
     async () => {
       const product = await db.products.get(productId);
       if (!product) throw new Error("Article introuvable.");
@@ -175,6 +176,9 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
       }
 
       const settings = await db.settings.get("main");
+      // Only sales go to the receipts book: a purchase keeps its date.
+      const closingOn = isSale && settings?.closeDays === true;
+      const date = dateForSale(enteredDate, closingOn, closingOn ? await db.closures.toArray() : [], new Date());
       const kind: PartyKind = input.type === "entree" ? "fournisseur" : "client";
       const isPurchase = input.type === "entree" && input.reason === "achat";
       const sellerId = isPurchase ? cleanSellerId(input.sellerId) : undefined;

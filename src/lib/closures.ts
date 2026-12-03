@@ -107,3 +107,12 @@ export async function checkClosures(closures: DayClosure[]): Promise<string | nu
   }
   return null;
 }
+
+/**
+ * Date a new sale is recorded at: its own date, or now when closing is on and
+ * that day is already closed. The counter is never blocked, the sale simply
+ * counts today (CLOSED_DAY_MESSAGE tells the shop).
+ */
+export function dateForSale(isoDate: string, closingOn: boolean, closures: DayClosure[], now: Date): string {
+  return closingOn && isDayClosed(localDay(isoDate), closures, now) ? now.toISOString() : isoDate;
+}
