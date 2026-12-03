@@ -1,4 +1,5 @@
 import { dateForSale } from "@/lib/closures";
+import { commissionCents } from "@/lib/consignment";
 import { bumpInventory, db } from "@/lib/db";
 import { newId, nowIso } from "@/lib/format";
 import { nextReceiptNumber } from "@/lib/receipts";
@@ -148,7 +149,9 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
         const stock = stockOf(product, allMovements);
         const acquiredUnits = Math.max(1, product.initialStock + stock.entries);
         const restorationCents = Math.round(restorationTotalCents / acquiredUnits);
-        const purchaseCents = Math.round(product.purchasePrice * 100);
+        // A consigned piece is not the shop's: no cost, and its commission is frozen on the line.
+        const terms = product.consignment;
+        const purchaseCents = terms ? 0 : Math.round(product.purchasePrice * 100);
         const movement: Movement = {
           id: newId(),
           saleId,
@@ -159,9 +162,10 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
           unitPrice: Math.round(line.unitPrice * 100) / 100,
           unitPriceCents: Math.round(line.unitPrice * 100),
           purchaseUnitCostCents: purchaseCents,
-          restorationUnitCostCents: restorationCents,
-          unitCostCents: purchaseCents + restorationCents,
-          unitCost: (purchaseCents + restorationCents) / 100,
+          restorationUnitCostCents: terms ? 0 : restorationCents,
+          unitCostCents: terms ? 0 : purchaseCents + restorationCents,
+          unitCost: terms ? 0 : (purchaseCents + restorationCents) / 100,
+          consignmentCommissionCents: terms ? commissionCents(terms, Math.round(line.unitPrice * 100) * line.quantity) : undefined,
           vatRate: settings?.vatRate ?? 20,
           pricesAreTtc: settings?.pricesAreTtc === 0 ? 0 : 1,
           receiptNumber,
@@ -212,6 +216,12 @@ export async function voidSale(id: string) {
     if (!sale || sale.status === "voided") return;
     const stamp = nowIso();
     const lines = await db.movements.where("saleId").equals(id).toArray();
+    // The depositor's payout depends on this sale: it must be undone first.
+    for (const product of await db.products.bulkGet([...new Set(lines.map((line) => line.productId))])) {
+      if (product?.consignment?.paidAt) {
+        throw new Error("Le déposant a déjà été payé pour ce meuble : annulez d'abord le reversement.");
+      }
+    }
     await db.sales.update(id, { status: "voided", voidedAt: stamp, updatedAt: stamp });
     for (const line of lines) await db.movements.update(line.id, { voidedAt: stamp, updatedAt: stamp });
     for (const productId of new Set(lines.map((line) => line.productId))) {

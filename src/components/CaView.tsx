@@ -10,7 +10,8 @@ import { formatDate, money, monthKey, qty } from "@/lib/format";
 import { deliveryOf } from "@/lib/settlement";
 import { splitMovementMoney } from "@/lib/vat";
 import { addMargins, EMPTY_MARGINS, MARGIN_MODES, marginLabel, marginModeOf, pickMargin, saleMargins } from "@/lib/margin";
-import { deliveryMargins, saleCost } from "@/lib/stock";
+import { deliveryMargins, saleCost, saleRevenue } from "@/lib/stock";
+import { shopSale } from "@/lib/consignment";
 
 type Period = "mois" | "annee" | "tout";
 
@@ -45,13 +46,15 @@ export function CaView() {
     let vat = 0;
     let ttc = 0;
     const rates = new Set<number>();
-    for (const move of sales) {
+    for (const sold of sales) {
+      // Consigned pieces count for their commission only.
+      const move = shopSale(sold);
       revenue += Number.isSafeInteger(move.unitPriceCents)
         ? ((move.unitPriceCents ?? 0) * move.quantity) / 100
         : move.unitPrice * move.quantity;
       const moveCost = saleCost(move, byId);
       cost += moveCost;
-      margins = addMargins(margins, saleMargins(move, moveCost));
+      margins = addMargins(margins, saleMargins(sold, moveCost));
       const parts = splitMovementMoney(move);
       ht += parts.ht;
       vat += parts.vat;
@@ -99,9 +102,7 @@ export function CaView() {
         revenue: 0,
         margin: 0,
       };
-      const revenue = Number.isSafeInteger(move.unitPriceCents)
-        ? ((move.unitPriceCents ?? 0) * move.quantity) / 100
-        : move.unitPrice * move.quantity;
+      const revenue = saleRevenue(move);
       const cost = Number.isSafeInteger(move.unitCostCents)
         ? ((move.unitCostCents ?? 0) * move.quantity) / 100
         : (move.unitCost ?? product?.purchasePrice ?? 0) * move.quantity;

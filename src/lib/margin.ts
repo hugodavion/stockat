@@ -1,3 +1,4 @@
+import { shopSale } from "@/lib/consignment";
 import { splitMovementMoney } from "@/lib/vat";
 import type { MarginMode, Movement, Settings } from "@/lib/types";
 
@@ -45,7 +46,9 @@ export const EMPTY_MARGINS: MarginSet = { entered: 0, ttc: 0, ht: 0, vatOnMargin
 const round = (value: number) => Math.round(value * 100) / 100;
 
 /** Les trois marges d'une vente, a partir de son prix et de son cout d'achat. */
-export function saleMargins(move: Movement, cost: number): MarginSet {
+export function saleMargins(sold: Movement, cost: number): MarginSet {
+  // A consigned piece: the margin is the commission (its cost is 0 at sale time).
+  const move = shopSale(sold);
   const parts = splitMovementMoney(move);
   const entered = Number.isSafeInteger(move.unitPriceCents)
     ? ((move.unitPriceCents ?? 0) * move.quantity) / 100
