@@ -14,7 +14,7 @@ export type MovementReason =
 export type ProductStatus = "en_stock" | "reserve" | "restauration" | "vendu";
 
 export type PartyKind = "client" | "fournisseur";
-export type ThemeId = "terre" | "ocean" | "foret" | "prune" | "nuit" | "contraste";
+export type ThemeId = "terre" | "ocean" | "foret" | "prune" | "noel" | "nuit" | "contraste";
 export type MarginMode = "ttc" | "ht" | "tva-marge";
 export type TextSize = "normal" | "grand" | "tres-grand";
 export type PaymentMethod = "non_renseigne" | "especes" | "carte" | "virement" | "cheque" | "autre";

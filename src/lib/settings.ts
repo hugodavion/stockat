@@ -27,10 +27,11 @@ function validDormantDays(value: unknown): number | undefined {
 }
 
 export const THEMES: { id: ThemeId; label: string; description: string }[] = [
-  { id: "terre", label: "Terre cuite", description: "Chaleureux et artisanal" },
-  { id: "ocean", label: "Océan", description: "Bleu calme et lumineux" },
-  { id: "foret", label: "Forêt", description: "Vert naturel et sobre" },
-  { id: "prune", label: "Prune", description: "Élégant et chaleureux" },
+  { id: "terre", label: "Bordeaux et lin", description: "Chaleureux et artisanal" },
+  { id: "ocean", label: "Bleu ardoise et sable", description: "Calme et élégant" },
+  { id: "foret", label: "Sauge et crème", description: "Doux et naturel" },
+  { id: "prune", label: "Prune", description: "Raffiné et chaleureux" },
+  { id: "noel", label: "Noël", description: "Rouge, vert sapin et doré" },
   { id: "nuit", label: "Nuit", description: "Sombre, pour travailler le soir" },
   { id: "contraste", label: "Contraste élevé", description: "Lisibilité maximale" },
 ];

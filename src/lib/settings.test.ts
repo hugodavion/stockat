@@ -5,6 +5,7 @@ describe("thèmes", () => {
   it("conserve un thème accessible reconnu", () => {
     expect(withSettings({ theme: "ocean" }).theme).toBe("ocean");
     expect(withSettings({ theme: "nuit" }).theme).toBe("nuit");
+    expect(withSettings({ theme: "noel" }).theme).toBe("noel");
   });
 
   it("revient au thème par défaut pour une ancienne sauvegarde", () => {
