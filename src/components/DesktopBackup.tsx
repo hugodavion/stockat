@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { exportBackup, listPhotoIds } from "@/lib/backup";
 import { db, inventoryBus } from "@/lib/db";
+import { closePastDays } from "@/lib/closuresStore";
 import { archiveRegister } from "@/lib/registerArchiveStore";
 import type { Settings } from "@/lib/types";
 
@@ -45,6 +46,8 @@ export function DesktopBackup({ settings, ready }: { settings?: Settings; ready:
         try {
           // Sans les photos : elles sont copiees une seule fois, en fichiers,
           // a cote de la sauvegarde (voir syncPhotos).
+          // Close the old days first so the backup carries them (optional setting).
+          await closePastDays().catch((error: unknown) => console.error(error));
           const data = await exportBackup({ photos: false });
           await window.stockat?.saveBackup(JSON.stringify(data));
           await syncPhotos();

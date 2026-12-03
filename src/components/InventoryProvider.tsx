@@ -11,6 +11,7 @@ import {
 } from "react";
 import { bumpInventory, db, ensureSettings, inventoryBus } from "@/lib/db";
 import { buildRows, buildStats } from "@/lib/stock";
+import { closePastDays } from "@/lib/closuresStore";
 import { expireReservations } from "@/lib/reservations";
 import type {
   InventoryStats,
@@ -165,6 +166,8 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
           }),
         ]);
         await expireReservations();
+        // Optional day closures of the receipts book; a failure must never stop the app from loading.
+        await closePastDays().catch((error: unknown) => console.error(error));
         const [
           nextProducts, nextMovements, nextParties, nextSales, nextReservations, nextCosts,
           nextSessions, nextCounts,

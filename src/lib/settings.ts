@@ -79,6 +79,7 @@ export function withSettings(
     dormantDays: validDormantDays(partial.dormantDays ?? current?.dormantDays),
     vatExempt: flag(partial.vatExempt ?? current?.vatExempt),
     vatMarginScheme: flag(partial.vatMarginScheme ?? current?.vatMarginScheme),
+    closeDays: flag(partial.closeDays ?? current?.closeDays),
     receiptFooter: cleanText(partial.receiptFooter ?? current?.receiptFooter, 600),
     shopLogo: validLogo(partial.shopLogo !== undefined ? partial.shopLogo : current?.shopLogo),
     logoOnLabels: flag(partial.logoOnLabels ?? current?.logoOnLabels),
@@ -90,7 +91,7 @@ export function withSettings(
       validCustomColors(partial.customColors !== undefined ? partial.customColors : current?.customColors) ?? undefined,
   };
   // Optional settings are left out rather than stored empty, so old backups stay identical.
-  for (const key of ["vatExempt", "vatMarginScheme", "receiptFooter", "shopLogo", "logoOnLabels", "hidePurchasePrices", "textSize", "customColors"] as const) {
+  for (const key of ["vatExempt", "vatMarginScheme", "closeDays", "receiptFooter", "shopLogo", "logoOnLabels", "hidePurchasePrices", "textSize", "customColors"] as const) {
     if (!merged[key]) delete merged[key];
   }
   if (!merged.categories) delete merged.categories;
