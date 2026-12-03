@@ -7,7 +7,7 @@ import { useInventory } from "@/hooks/useInventory";
 import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { formatDate, formatDateLong, isSameMonth, isSameYear, money, qty, nowIso } from "@/lib/format";
 import { deliveryOf } from "@/lib/settlement";
-import { splitMovementMoney } from "@/lib/vat";
+import { shopMoney } from "@/lib/consignment";
 import { daysSince, DEFAULT_DORMANT_DAYS } from "@/lib/stock";
 import { formatAge } from "@/lib/format-age";
 import { wishMatches } from "@/lib/clients";
@@ -45,7 +45,8 @@ export function DashboardView() {
   const sumPeriod = (predicate: (date: string) => boolean) =>
     sales.filter((move) => predicate(move.date)).reduce(
       (sum, move) => {
-        const parts = splitMovementMoney(move);
+        // Consigned pieces count for the shop's commission only.
+        const parts = shopMoney(move);
         return { ht: sum.ht + parts.ht, vat: sum.vat + parts.vat, ttc: sum.ttc + parts.ttc };
       },
       { ht: 0, vat: 0, ttc: 0 },

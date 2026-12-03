@@ -104,4 +104,16 @@ describe("vente d'un meuble en depot", () => {
     const product = (await db.products.get(piece("Armoire").id))!;
     expect(consignmentState(product, await db.movements.toArray(), now)).toBe("en_depot");
   });
+
+  it("calcule la commission sur le prix TTC dans une boutique aux prix HT", async () => {
+    await db.settings.update("main", { pricesAreTtc: 0, vatRate: 20 });
+    const piece = await deposit([{ name: "Armoire", salePrice: 250 }]);
+    await sell([{ productId: piece("Armoire").id, unitPrice: 250 }]);
+    const movements = await db.movements.toArray();
+    const sold = movements.find((move) => move.reason === "vente")!;
+    expect(sold.consignmentCommissionCents).toBe(9000);
+    expect(saleRevenue(sold)).toBe(75);
+    const book = buildReceiptsBook({ sales: await db.sales.toArray(), movements, reservations: [], products: await db.products.toArray() });
+    expect(book.map((line) => line.amountCents)).toEqual([9000]);
+  });
 });

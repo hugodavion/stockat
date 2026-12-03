@@ -106,7 +106,7 @@ export type Movement = {
   lotId?: string;
   /** Deposit (dépôt-vente) this entree belongs to. */
   depositId?: string;
-  /** Sale of a consigned piece: the shop's commission for the whole line, TTC, frozen at sale time. */
+  /** Sale of a consigned piece: the shop's commission for the whole line, TTC (on what the customer paid), frozen at sale time. */
   consignmentCommissionCents?: number;
   productReference?: string;
   productName?: string;

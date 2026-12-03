@@ -54,6 +54,17 @@ export function settingsSnapshot(settings: Settings | undefined) {
   };
 }
 
+/**
+ * Deposit and return lines belong to the consignment tab: correcting or
+ * voiding them from the journal would break the piece's register line,
+ * stock or payout state.
+ */
+export const CONSIGNMENT_MOVE_ERROR = "Ce mouvement se gère depuis l'onglet Dépôt-vente.";
+
+export function isConsignmentMove(move: Pick<Movement, "reason">): boolean {
+  return move.reason === "depot" || move.reason === "restitution";
+}
+
 export function validPayment(value: unknown): PaymentMethod | undefined {
   return PAYMENT_METHODS.has(value as PaymentMethod) ? (value as PaymentMethod) : undefined;
 }
@@ -172,6 +183,7 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
 
       const editing = input.editingId ? await db.movements.get(input.editingId) : undefined;
       if (input.editingId && !editing) throw new Error("Le mouvement à corriger est introuvable.");
+      if (editing && isConsignmentMove(editing)) throw new Error(CONSIGNMENT_MOVE_ERROR);
 
       const allMovements = await db.movements.toArray();
       const activeMovements = allMovements.filter(
@@ -260,6 +272,7 @@ export async function voidMovement(id: string) {
   await db.transaction("rw", db.products, db.movements, async () => {
     const movement = await db.movements.get(id);
     if (!movement) throw new Error("Mouvement introuvable.");
+    if (isConsignmentMove(movement)) throw new Error(CONSIGNMENT_MOVE_ERROR);
     if (movement.voidedAt) return;
     const now = nowIso();
     await db.movements.update(id, { voidedAt: now, updatedAt: now });
