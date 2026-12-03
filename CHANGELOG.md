@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 1.5.0
+
+Livre des recettes
+- Nouveau : le livre des recettes, dans la page Chiffre d'affaires (onglet « Livre des recettes »). Stockat y inscrit tout seul chaque somme encaissée, dans l'ordre : ventes, acomptes de réservation et annulations (en négatif, le jour où elles sont faites). Totaux par jour, par mois et par mode de paiement, impression et export Excel.
+- Une copie est enregistrée automatiquement dans Documents › Stockat › sauvegardes › recettes, avec une empreinte sur chaque ligne qui révèle toute modification. Une copie est aussi gardée avant tout effacement ou restauration.
+- Nouveau réglage facultatif « Figer les journées de plus de 7 jours » (Réglages › Boutique et bon de vente, désactivé par défaut) : les totaux des journées passées ne peuvent plus changer, et une vente saisie à une date de plus de 7 jours est comptée aujourd'hui. Rien ne change pour vous tant que vous ne l'activez pas.
+
 ## 1.4.0
 
 Couleurs
