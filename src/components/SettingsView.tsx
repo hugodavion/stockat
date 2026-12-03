@@ -208,7 +208,7 @@ export function SettingsView() {
 
       <section className="panel form-narrow">
         <div className="panel-head">
-          <h2>TVA</h2>
+          <h2>TVA et bon de vente</h2>
         </div>
         {settings ? <VatForm settings={settings} onSaved={() => setMessage("TVA enregistrée.")} /> : null}
       </section>
@@ -482,11 +482,14 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: () => voi
   const [vatRate, setVatRate] = useState(String(settings.vatRate ?? 20));
   const [pricesAreTtc, setPricesAreTtc] = useState(settings.pricesAreTtc !== 0);
   const [marginMode, setMarginMode] = useState<MarginMode>(marginModeOf(settings));
+  const [vatExempt, setVatExempt] = useState(Boolean(settings.vatExempt));
+  const [receiptFooter, setReceiptFooter] = useState(settings.receiptFooter ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function saveVat() {
-    const n = Number(vatRate.replace(",", "."));
+    // Under the VAT franchise every sale is recorded at 0 % VAT.
+    const n = vatExempt ? 0 : Number(vatRate.replace(",", "."));
     if (!Number.isFinite(n) || n < 0 || n > 100) {
       setError("Le taux de TVA doit être compris entre 0 et 100.");
       return;
@@ -494,7 +497,13 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: () => voi
     setBusy(true);
     setError("");
     try {
-      await saveSettings({ vatRate: n, pricesAreTtc: pricesAreTtc ? 1 : 0, marginMode });
+      await saveSettings({
+        vatRate: n,
+        pricesAreTtc: pricesAreTtc ? 1 : 0,
+        marginMode,
+        vatExempt,
+        receiptFooter: receiptFooter.trim(),
+      });
       onSaved();
     } catch {
       setError("Impossible d’enregistrer la TVA.");
@@ -504,9 +513,23 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: () => voi
 
   return (
     <div className="form-stack padded">
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={vatExempt}
+          onChange={(e) => {
+            setVatExempt(e.target.checked);
+            if (e.target.checked) setVatRate("0");
+          }}
+        />
+        <span>
+          <strong>Je ne facture pas la TVA</strong> (micro-entreprise, franchise en base)
+          <small>Le bon de vente portera la mention « TVA non applicable, article 293 B du CGI ».</small>
+        </span>
+      </label>
       <div className="two-col">
-        <Field label="Taux de TVA (%)" hint="Utilise pour le CA HT / TTC et le bon de vente.">
-          <input inputMode="decimal" value={vatRate} onChange={(e) => setVatRate(e.target.value)} />
+        <Field label="Taux de TVA (%)" hint="Utilisé pour le CA HT / TTC et le bon de vente.">
+          <input inputMode="decimal" value={vatRate} disabled={vatExempt} onChange={(e) => setVatRate(e.target.value)} />
         </Field>
         <Field label="Prix saisis">
           <select
@@ -529,6 +552,15 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: () => voi
             </option>
           ))}
         </select>
+      </Field>
+      <Field label="Texte en bas du bon de vente" hint="Conditions, garantie, coordonnées bancaires… Laissez vide si inutile.">
+        <textarea
+          rows={3}
+          maxLength={600}
+          value={receiptFooter}
+          placeholder="Ex. : Meubles anciens vendus en l'état. Garantie 3 mois sur la restauration."
+          onChange={(e) => setReceiptFooter(e.target.value)}
+        />
       </Field>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <div className="modal-actions">
