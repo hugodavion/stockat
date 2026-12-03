@@ -1,3 +1,4 @@
+import { RECEIPTS_CHAIN_START } from "@/lib/closures";
 import { chainedCsv, checkChainedCsv, csvCell, csvDay, csvMoney } from "@/lib/chainedCsv";
 import type { BookLine } from "@/lib/receiptsBook";
 import type { DayClosure, PaymentMethod } from "@/lib/types";
@@ -10,7 +11,6 @@ import type { DayClosure, PaymentMethod } from "@/lib/types";
 
 const BOOK_HEADER = ["Date", "N° de bon", "Client", "Libellé", "Montant (€)", "Règlement"];
 
-const CHAIN_START = "STOCKAT-LIVRE-DES-RECETTES";
 
 /** Payment columns of the closures file, in a fixed order. */
 const PAYMENTS: PaymentMethod[] = ["especes", "carte", "virement", "cheque", "autre", "non_renseigne"];
@@ -36,13 +36,13 @@ export function receiptsBookCsv(lines: BookLine[]): Promise<string> {
       csvMoney(line.amountCents / 100),
       PAYMENT_NAME[line.payment] ?? line.payment,
     ]),
-    CHAIN_START,
+    RECEIPTS_CHAIN_START,
   );
 }
 
 /** First changed line of an archived book (1 = first after the header), or null when intact. */
 export function checkReceiptsBookCsv(text: string): Promise<number | null> {
-  return checkChainedCsv(text, CHAIN_START);
+  return checkChainedCsv(text, RECEIPTS_CHAIN_START);
 }
 
 /** "AAAA-MM-JJ" as "JJ/MM/AAAA", without going through a Date (no time-zone shift). */

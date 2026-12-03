@@ -250,3 +250,29 @@ describe("controle des mouvements restaures", () => {
     expect((await db.movements.get("m-test"))?.consignmentCommissionCents).toBe(-500);
   });
 });
+
+describe("reglages optionnels et anciennes sauvegardes", () => {
+  it("garde les journees figees et le depot-vente en restaurant une sauvegarde d'avant la 1.5", async () => {
+    await db.settings.update("main", { closeDays: true, consignment: true });
+    const old = { ...(await exportBackup()), version: 5 } as unknown as Record<string, unknown>;
+    const settings = { ...(old.settings as Record<string, unknown>) };
+    delete settings.closeDays;
+    delete settings.consignment;
+    delete old.closures;
+    await importBackup({ ...old, settings });
+    expect(await db.settings.get("main")).toMatchObject({ closeDays: true, consignment: true });
+  });
+
+  it("applique les reglages d'une sauvegarde 1.5", async () => {
+    await db.settings.update("main", { closeDays: true });
+    const backup = await exportBackup();
+    await db.settings.update("main", { closeDays: false });
+    await importBackup(backup);
+    expect((await db.settings.get("main"))?.closeDays).toBe(true);
+    await db.settings.update("main", { closeDays: undefined });
+    const off = await exportBackup();
+    await db.settings.update("main", { closeDays: true });
+    await importBackup(off);
+    expect((await db.settings.get("main"))?.closeDays).toBeFalsy();
+  });
+});
