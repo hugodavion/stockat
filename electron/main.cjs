@@ -7,7 +7,7 @@ const { createPhotoLan } = require("./photoLan.cjs");
 const updater = require("./updater.cjs");
 const { backupsToDelete } = require("./backupRetention.cjs");
 const { commonPhotoIds } = require("./photoIndex.cjs");
-const { REGISTER_REASONS, writeRegisterArchive } = require("./registerArchiveFiles.cjs");
+const { REGISTER_REASONS, writeReceiptsArchive, writeRegisterArchive } = require("./registerArchiveFiles.cjs");
 
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 const MAX_EXPORT_BYTES = 100 * 1024 * 1024;
@@ -408,6 +408,27 @@ ipcMain.handle("register:archive", async (event, csv, reason) => {
   if (store.extraDir) {
     try {
       writeRegisterArchive(store.extraDir, csv, reason);
+    } catch {
+      // External copy unavailable (USB key removed): the main archive is written.
+    }
+  }
+  return true;
+});
+
+// Archive of the receipts book and its day closures, same rules as the register.
+ipcMain.handle("receipts:archive", async (event, bookCsv, closuresCsv, reason) => {
+  assertTrustedIpc(event);
+  for (const csv of [bookCsv, closuresCsv]) {
+    if (typeof csv !== "string" || Buffer.byteLength(csv, "utf8") > MAX_REGISTER_BYTES) {
+      throw new TypeError("Livre des recettes invalide.");
+    }
+  }
+  if (!REGISTER_REASONS.has(reason)) throw new TypeError("Motif d'archivage invalide.");
+  const store = readStore();
+  writeReceiptsArchive(backupDirFrom(store), bookCsv, closuresCsv, reason);
+  if (store.extraDir) {
+    try {
+      writeReceiptsArchive(store.extraDir, bookCsv, closuresCsv, reason);
     } catch {
       // External copy unavailable (USB key removed): the main archive is written.
     }

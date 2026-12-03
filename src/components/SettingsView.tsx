@@ -17,6 +17,7 @@ import { DEFAULT_DORMANT_DAYS } from "@/lib/stock";
 import { useUpdateState } from "@/hooks/useUpdateState";
 import { updateBanner, updateStatusText } from "@/lib/updates";
 import { isDesktop, type BackupInfo } from "@/lib/desktop";
+import { archiveReceipts } from "@/lib/receiptsArchiveStore";
 import { archiveRegister } from "@/lib/registerArchiveStore";
 import { THEMES } from "@/lib/settings";
 import { applyTheme, beginLocalThemeChoice, endLocalThemeChoice } from "@/lib/applyTheme";
@@ -90,10 +91,11 @@ export function SettingsView() {
    * Copy of the current data taken before a restore or an erase. Without the
    * photos, like the automatic backups: they are kept as files beside it (an
    * embedded copy could exceed the 100 MB limit and block the restore). The
-   * purchase register is also archived, since a register must never vanish.
+   * purchase register and the receipts book are also archived, since they must never vanish.
    */
   async function safetyBackup(reason: "avant-effacement" | "avant-restauration") {
     await archiveRegister(reason);
+    await archiveReceipts(reason);
     const data = await exportBackup({ photos: !window.stockat?.saveBackup });
     const json = JSON.stringify(data, null, 2);
     if (window.stockat?.saveBackup) {

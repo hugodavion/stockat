@@ -10,8 +10,9 @@
 /** One CSV cell, ";" separated as French Excel expects. */
 export function csvCell(value: string | number): string {
   const text = String(value).replace(/\r?\n/g, " ");
-  // Quoted when needed; a leading = + - @ is neutralised so Excel never runs it as a formula.
-  const safe = /^[=+\-@]/.test(text) ? `'${text}` : text;
+  // Quoted when needed; a leading = + - @ is neutralised so Excel never runs it
+  // as a formula. A plain negative amount ("-170,00") is left as a number.
+  const safe = /^[=+\-@]/.test(text) && !/^-\d+(,\d+)?$/.test(text) ? `'${text}` : text;
   return /[";]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 

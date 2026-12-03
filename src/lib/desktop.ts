@@ -28,6 +28,11 @@ type StockatDesktop = {
   backupPhoto?: (id: string, dataUrl: string) => Promise<boolean>;
   readBackupPhoto?: (id: string) => Promise<string | null>;
   archiveRegister?: (csv: string, reason: "courant" | "avant-effacement" | "avant-restauration") => Promise<boolean>;
+  archiveReceipts?: (
+    bookCsv: string,
+    closuresCsv: string,
+    reason: "courant" | "avant-effacement" | "avant-restauration",
+  ) => Promise<boolean>;
   setZoom?: (factor: number) => Promise<number>;
   getUpdateState?: () => Promise<UpdateState>;
   checkForUpdate?: () => Promise<UpdateState>;
