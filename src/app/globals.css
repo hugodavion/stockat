@@ -912,6 +912,70 @@ button:disabled {
   font-size: 12px;
 }
 
+/* No photo: a short band instead of a large empty block. */
+.article-visual.no-photo {
+  height: 64px;
+}
+
+.article-visual.no-photo .article-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.more-actions {
+  position: relative;
+}
+
+.more-actions > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.more-actions > summary::-webkit-details-marker {
+  display: none;
+}
+
+.more-actions > summary::after {
+  content: " ▾";
+}
+
+.more-actions-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 250px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.more-actions-menu button {
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.more-actions-menu button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.more-actions-menu button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .article-body {
   padding: 14px 16px 16px;
   display: flex;

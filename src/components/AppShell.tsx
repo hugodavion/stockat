@@ -139,7 +139,12 @@ function ShellInner({ children }: { children: ReactNode }) {
             >
               {link.label}
               {link.href === "/articles" && stats.alertCount > 0 ? (
-                <b>{stats.alertCount}</b>
+                <b
+                  title={`${stats.alertCount} article${stats.alertCount > 1 ? "s" : ""} en stock bas`}
+                  aria-label={`${stats.alertCount} article${stats.alertCount > 1 ? "s" : ""} en stock bas`}
+                >
+                  {stats.alertCount}
+                </b>
               ) : null}
             </Link>
           ))}
