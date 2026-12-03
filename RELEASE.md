@@ -24,7 +24,7 @@
 - Vérifier la sauvegarde dans `Documents\Stockat\sauvegardes`.
 - Tester un dossier externe, puis son retrait pendant une sauvegarde.
 - Tester le compte Windows standard et un chemin contenant des accents.
-- Vérifier installation, désinstallation et version portable sur Windows x64.
+- Vérifier installation, mise à jour par-dessus la version précédente et désinstallation sur Windows x64.
 
 ## Mise à jour automatique (depuis la 1.2.0)
 
@@ -35,7 +35,7 @@ Stockat lit `latest.yml` à l'adresse `updateFeed` de `package.json` :
 - La CI y publie le Setup et `latest.yml` si le secret `RELEASES_TOKEN` est défini dans le dépôt `stockat` (jeton GitHub avec droit d'écriture sur `stockat-releases`). Sans ce secret, rien n'est publié et Stockat ne propose simplement pas de mise à jour.
 - Les clients en 1.1.x doivent installer la 1.2.0 une fois à la main (elle apporte le module de mise à jour).
 - La publication pour la mise à jour automatique ne se fait que depuis `main`. Une pull request publie seulement dans `stockat` (dépôt privé) : on peut y prendre le Setup pour tester avant de fusionner.
-- La version portable ne se met pas à jour toute seule.
+- La version portable n'est plus publiée depuis la 1.4.0 (elle ne se mettait pas à jour toute seule). Une ancienne version portable continue de marcher, sans mise à jour : il suffit d'installer le Setup, qui reprend les mêmes données.
 - L'empreinte SHA-512 de l'installateur est vérifiée avant installation : un fichier modifié est refusé.
 
 ## Publier
@@ -47,4 +47,4 @@ Stockat lit `latest.yml` à l'adresse `updateFeed` de `package.json` :
 
 La signature Authenticode nécessite un certificat détenu par l'éditeur. Une version non signée peut déclencher Microsoft SmartScreen.
 
-Les contrôles GitHub Actions reproduisent `npm ci` puis `npm run check` sur Windows, et fabriquent les exécutables (job « Installateur Windows »). Les Setup et Portable sont publiés dans la release GitHub dont le tag est la version de `package.json`.
+Les contrôles GitHub Actions reproduisent `npm ci` puis `npm run check` sur Windows, et fabriquent les exécutables (job « Installateur Windows »). Le Setup est publié dans la release GitHub dont le tag est la version de `package.json`.

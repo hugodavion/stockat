@@ -17,6 +17,7 @@ Sauvegardes et mises à jour
 - Sauvegardes automatiques plus sûres : en plus des copies récentes, Stockat garde la dernière copie de chacun des 14 derniers jours travaillés. Une erreur remarquée plusieurs jours après peut ainsi être rattrapée.
 - La sauvegarde faite à la fermeture ne contient plus les photos (elles sont déjà copiées à côté). Elle ne peut plus échouer dans une boutique qui a beaucoup de photos. Une clé USB choisie après coup reçoit bien toutes les photos.
 - Les anciens fichiers d'installation téléchargés par les mises à jour sont supprimés automatiquement (jusqu'à 567 Mo libérés). Les données de la boutique ne sont pas concernées.
+- Seul l'installateur (Setup) est désormais publié. La version portable, qui ne se mettait pas à jour toute seule, n'est plus proposée : une ancienne version portable continue de marcher, et le Setup reprend les mêmes données.
 - L'assistant « Par écrit » est retiré : les boutons Vendre et Achat restent le moyen le plus simple et le plus sûr. Les mises à jour sont aussi bien plus légères à télécharger (98 Mo au lieu de 567 Mo).
 
 Petites retouches

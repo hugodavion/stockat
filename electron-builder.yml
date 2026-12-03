@@ -38,9 +38,6 @@ win:
     - target: nsis
       arch:
         - x64
-    - target: portable
-      arch:
-        - x64
 nsis:
   oneClick: false
   perMachine: false
@@ -55,5 +52,3 @@ nsis:
     - fr_FR
     - en_US
   artifactName: Stockat-${version}-Setup-${arch}.${ext}
-portable:
-  artifactName: Stockat-${version}-Portable-${arch}.${ext}
