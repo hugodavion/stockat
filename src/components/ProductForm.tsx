@@ -426,7 +426,7 @@ function ProductFormInner({
                 autoComplete="off"
               />
             </Field>
-            <Field label="Categorie">
+            <Field label="Catégorie">
               <CategorySelect
                 value={form.category}
                 onChange={(category) => setForm((current) => ({ ...current, category }))}
@@ -543,7 +543,7 @@ function ProductFormInner({
           </div>
           <div className="two-col">
             <Field
-              label="Stock d’ouverture"
+              label="Quantité déjà en stock"
               hint={
                 existing && history.length > 0
                   ? "Verrouillé après le premier mouvement. Utilisez une correction d’inventaire."
@@ -563,8 +563,8 @@ function ProductFormInner({
               />
             </Field>
             <Field
-              label="Seuil d'alerte"
-              hint="0 = pas d'alerte. Mettez 2 pour un lot, afin d'etre prevenu quand il n'en reste plus qu'un."
+              label="Alerte de stock bas"
+              hint="0 = pas d'alerte. Mettez 2 pour un lot, afin d'être prévenu quand il n'en reste plus qu'un."
             >
               <input
                 type="number"

@@ -68,7 +68,7 @@ function AdjustFormInner({ row, closeAdjust }: { row: ProductRow; closeAdjust: (
         }}
       >
         <p className="recap">Quantité actuelle dans Stockat : {qty(row.available)}</p>
-        <Field label="Quantite reelle comptee">
+        <Field label="Quantité réelle comptée">
           <input
             inputMode="numeric"
             value={counted}

@@ -148,7 +148,7 @@ export function ArticlesView() {
             setOnlyAlert((value) => !value);
           }}
         >
-          Sous le seuil · {qty(stats.alertCount)}
+          Stock bas · {qty(stats.alertCount)}
         </button>
         <button
           type="button"
@@ -231,7 +231,7 @@ export function ArticlesView() {
           title={rows.length === 0 ? "Aucun article pour l'instant" : "Aucun résultat"}
           text={
             rows.length === 0
-              ? "Nouvel article ouvre une fiche vide (nom, prix, photo). Achat note une entrée sur un meuble qui existe déjà."
+              ? "Nouvel article : créer la fiche d'un meuble (nom, prix, photo). Achat : noter l'arrivée d'un meuble déjà dans le catalogue."
               : "Essayez un autre mot ou un autre filtre."
           }
           action={
@@ -309,7 +309,7 @@ function ArticleCard({
         ) : null}
         <div className="article-facts">
           <div>
-            <span>Vendable</span>
+            <span>Disponible</span>
             <strong className={item.isAlert || item.isOut ? "alert-text" : ""}>{qty(item.sellable ?? item.available)}</strong>
           </div>
           <div>

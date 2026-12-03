@@ -130,9 +130,9 @@ export function ReceiptPrint() {
           <table className="receipt-table">
             <thead>
               <tr>
-                <th>Reference</th>
-                <th>Designation</th>
-                <th className="num">Qte</th>
+                <th>Référence</th>
+                <th>Désignation</th>
+                <th className="num">Qté</th>
                 <th className="num">Prix unit.</th>
                 <th className="num">Montant</th>
               </tr>
@@ -191,8 +191,8 @@ export function ReceiptPrint() {
           ) : null}
           <p className="receipt-foot">
             {move.pricesAreTtc === 0
-              ? "Les prix saisis dans le registre sont hors taxes."
-              : "Les prix indiques sont TTC."}{" "}
+              ? "Les prix ont été saisis hors taxes ; le total TTC inclut la TVA."
+              : "Les prix indiqués sont TTC."}{" "}
             Document remis au client.
           </p>
         </article>

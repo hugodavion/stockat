@@ -86,7 +86,7 @@ export function AssistantCreateSheet({
         <strong>Fiche en cours</strong>
         <p>
           {sheet.confirmable
-            ? "Relisez la fiche, puis confirmez pour l'écrire dans le registre."
+            ? "Relisez la fiche, puis confirmez pour l'enregistrer."
             : "Complétez les prix. Le chat et la fiche avancent ensemble."}
         </p>
       </div>
