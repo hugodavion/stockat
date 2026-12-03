@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 1.2.1
+
+- Mise à jour de sécurité des composants du logiciel. Rien ne change dans l'utilisation.
+- Première version distribuée par la mise à jour automatique : les logiciels en 1.2.0 la proposent d'eux-mêmes.
+
 ## 1.2.0
 
 Étiquettes et impression
