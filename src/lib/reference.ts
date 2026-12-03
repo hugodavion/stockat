@@ -1,4 +1,9 @@
-import { fold } from "@/lib/assistant/normalize";
+import { fold } from "@/lib/normalize";
+
+/** Canonical form of a typed reference: trimmed, single spaces, upper case ("tbl-1 " -> "TBL-1"). */
+export function normalizeReference(value: string): string {
+  return value.trim().replace(/\s+/g, " ").toLocaleUpperCase("fr");
+}
 
 /** Usual reference prefix for each default category. */
 const PREFIX: Record<string, string> = {

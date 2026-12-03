@@ -19,10 +19,10 @@ import { SaleForm } from "@/components/SaleForm";
 import { InventorySessionForm } from "@/components/InventorySessionForm";
 import { LabelsPrint } from "@/components/LabelsPrint";
 import { PhotoPhone } from "@/components/PhotoPhone";
-import { AssistantPanel } from "@/components/AssistantPanel";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { Button } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
+import { applySavedTheme } from "@/lib/applyTheme";
 
 const LINKS = [
   { href: "/", label: "Tableau de bord" },
@@ -87,12 +87,10 @@ function ShellInner({ children }: { children: ReactNode }) {
     }
   }, [settings?.textSize]);
 
+  const customColors = settings?.customColors;
   useEffect(() => {
-    document.documentElement.dataset.theme = settings?.theme ?? "terre";
-    return () => {
-      delete document.documentElement.dataset.theme;
-    };
-  }, [settings?.theme]);
+    applySavedTheme(settings?.theme ?? "terre", customColors);
+  }, [settings?.theme, customColors]);
 
   if (!ready) {
     return (
@@ -156,7 +154,6 @@ function ShellInner({ children }: { children: ReactNode }) {
           <Button variant="entry" onClick={() => openMovement({ type: "entree", reason: "achat" })}>
             Achat
           </Button>
-          <p>Ou écrivez dans « Par écrit », en bas à droite.</p>
         </div>
       </aside>
       <main className="main" id="contenu-principal" tabIndex={-1}>
@@ -178,7 +175,6 @@ function ShellInner({ children }: { children: ReactNode }) {
       <ReceiptPrint />
       <LabelsPrint />
       <PhotoPhone />
-      <AssistantPanel />
     </div>
   );
 }
