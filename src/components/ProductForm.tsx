@@ -12,6 +12,7 @@ import { bumpInventory, db } from "@/lib/db";
 import { compressImage } from "@/lib/image";
 import { formatDate, fromDateInput, money, newId, nowIso, parseAmount, parseQty, qty, toDateInput } from "@/lib/format";
 import { normalizeReference } from "@/lib/assistant/parse";
+import { suggestReference } from "@/lib/reference";
 import { useInventory } from "@/hooks/useInventory";
 import { buildRows, movementsOf, daysSince } from "@/lib/stock";
 import { formatAge } from "@/lib/format-age";
@@ -140,6 +141,13 @@ function ProductFormInner({
   const { settings } = useInventory();
   const customFields = settings?.customFields ?? [];
   const [form, setForm] = useState(() => formFrom(existing));
+  // New article: the reference is suggested from the category until the shop types one.
+  const [referenceTouched, setReferenceTouched] = useState(Boolean(existing));
+  const suggestedReference = suggestReference(
+    form.category,
+    products.map((item) => item.reference),
+  );
+  const referenceValue = referenceTouched ? form.reference : suggestedReference;
   const [photos, setPhotos] = useState<FormPhoto[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -206,7 +214,7 @@ function ProductFormInner({
       setError("Le nom est obligatoire.");
       return;
     }
-    const reference = normalizeReference(form.reference);
+    const reference = normalizeReference(referenceValue);
     if (!reference) {
       setError("La référence est obligatoire.");
       return;
@@ -412,12 +420,30 @@ function ProductFormInner({
         </div>
 
         <div className="form-fields">
+          <Field label="Nom du meuble" hint="Écrit en grand sur l'étiquette prix.">
+            <input
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              placeholder="Table de ferme en chêne"
+              required
+            />
+          </Field>
           <div className="two-col">
-            <Field label="Référence" hint="Vous la saisissez. Deux articles ne peuvent pas partager la même.">
+            <Field label="Catégorie">
+              <CategorySelect
+                value={form.category}
+                onChange={(category) => setForm((current) => ({ ...current, category }))}
+              />
+            </Field>
+            <Field
+              label="Référence"
+              hint={existing ? "Deux articles ne peuvent pas partager la même." : "Proposée automatiquement, vous pouvez la changer."}
+            >
               <input
-                value={form.reference}
+                value={referenceValue}
                 onChange={(e) => {
                   e.currentTarget.setCustomValidity("");
+                  setReferenceTouched(true);
                   setForm({ ...form, reference: e.target.value });
                 }}
                 onInvalid={(e) => e.currentTarget.setCustomValidity("La référence est obligatoire.")}
@@ -426,44 +452,62 @@ function ProductFormInner({
                 autoComplete="off"
               />
             </Field>
-            <Field label="Catégorie">
-              <CategorySelect
-                value={form.category}
-                onChange={(category) => setForm((current) => ({ ...current, category }))}
+          </div>
+          <div className="two-col">
+            <Field label="Prix de vente">
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                value={form.salePrice}
+                onChange={(e) => setForm({ ...form, salePrice: e.target.value })}
+                placeholder="0"
+              />
+            </Field>
+            <Field label="Prix d'achat">
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                value={form.purchasePrice}
+                onChange={(e) => setForm({ ...form, purchasePrice: e.target.value })}
+                placeholder="0"
               />
             </Field>
           </div>
-          <Field label="Nom / description">
-            <input
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Table de ferme en chene"
-              required
-            />
-          </Field>
-          <Field label="Details">
-            <textarea
-              rows={2}
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              placeholder="Essence, dimensions, etat..."
-            />
-          </Field>
-          {customFields.length ? (
-            <div className="two-col custom-fields">
-              {customFields.map((field) => (
-                <Field key={field.id} label={field.label}>
-                  <input
-                    value={form.extra[field.id] ?? ""}
-                    maxLength={200}
-                    onChange={(e) =>
-                      setForm((current) => ({ ...current, extra: { ...current.extra, [field.id]: e.target.value } }))
-                    }
-                  />
-                </Field>
-              ))}
-            </div>
+          {!existing ? (
+            <section className="purchase-block">
+              <label className="check-line">
+                <input type="checkbox" checked={form.recordPurchase} onChange={(e) => setForm({ ...form, recordPurchase: e.target.checked })} />
+                <span><strong>Enregistrer l’achat maintenant</strong><small>Crée la fiche et son entrée de stock en une seule opération.</small></span>
+              </label>
+              {form.recordPurchase ? (
+                <div className="three-col">
+                  <Field label="Quantité achetée"><input type="number" min="1" step="1" value={form.purchaseQuantity} onChange={(e) => setForm({ ...form, purchaseQuantity: e.target.value })} /></Field>
+                  <Field label="Fournisseur">
+                    <select value={form.supplierId} onChange={(e) => setForm({ ...form, supplierId: e.target.value })}>
+                      <option value="">Non renseigné</option>
+                      {parties.filter((party) => party.kind === "fournisseur").map((party) => <option key={party.id} value={party.id}>{party.name}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Date d’achat"><input type="date" value={form.purchaseDate} onChange={(e) => setForm({ ...form, purchaseDate: e.target.value })} /></Field>
+                </div>
+              ) : null}
+            </section>
           ) : null}
+
+          <details className="form-more" open={Boolean(existing)}>
+            <summary>Description et caractéristiques</summary>
+            <Field label="Description" hint="Facultatif : quelques mots sur le meuble (peut aller sur l'étiquette).">
+              <textarea
+                rows={2}
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                placeholder="Belle patine d'origine, tiroirs d'époque…"
+              />
+            </Field>
           <div className="three-col">
             <Field label="Matière">
               <input value={form.material} onChange={(e) => setForm({ ...form, material: e.target.value })} placeholder="Chêne, rotin, laiton..." />
@@ -505,42 +549,26 @@ function ProductFormInner({
                 <option value="restaure">Restauré</option>
               </select>
             </Field>
-            <Field label="Emplacement">
-              <input value={form.storageLocation} onChange={(e) => setForm({ ...form, storageLocation: e.target.value })} placeholder="Boutique, réserve A2..." />
-            </Field>
           </div>
-          <div className="two-col">
-            <Field label="Provenance">
-              <input value={form.provenance} onChange={(e) => setForm({ ...form, provenance: e.target.value })} />
-            </Field>
-            <Field label="N° facture fournisseur">
-              <input value={form.supplierInvoiceNumber} onChange={(e) => setForm({ ...form, supplierInvoiceNumber: e.target.value })} />
-            </Field>
-          </div>
-          <div className="two-col">
-            <Field label="Prix d'achat">
-              <input
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.01"
-                value={form.purchasePrice}
-                onChange={(e) => setForm({ ...form, purchasePrice: e.target.value })}
-                placeholder="0"
-              />
-            </Field>
-            <Field label="Prix de vente">
-              <input
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.01"
-                value={form.salePrice}
-                onChange={(e) => setForm({ ...form, salePrice: e.target.value })}
-                placeholder="0"
-              />
-            </Field>
-          </div>
+          {customFields.length ? (
+            <div className="two-col custom-fields">
+              {customFields.map((field) => (
+                <Field key={field.id} label={field.label}>
+                  <input
+                    value={form.extra[field.id] ?? ""}
+                    maxLength={200}
+                    onChange={(e) =>
+                      setForm((current) => ({ ...current, extra: { ...current.extra, [field.id]: e.target.value } }))
+                    }
+                  />
+                </Field>
+              ))}
+            </div>
+          ) : null}
+          </details>
+
+          <details className="form-more">
+            <summary>Stock et suivi</summary>
           <div className="two-col">
             <Field
               label="Quantité déjà en stock"
@@ -576,7 +604,7 @@ function ProductFormInner({
               />
             </Field>
           </div>
-          <Field label="Statut" hint="Vendu se met tout seul quand le disponible passe a zero.">
+          <Field label="Statut" hint="Passe tout seul à « Vendu » quand il n’en reste plus.">
             <select
               value={form.status}
               onChange={(e) => setForm({ ...form, status: e.target.value as ProductStatus })}
@@ -589,6 +617,19 @@ function ProductFormInner({
               ))}
             </select>
           </Field>
+          <div className="two-col">
+            <Field label="Emplacement">
+              <input value={form.storageLocation} onChange={(e) => setForm({ ...form, storageLocation: e.target.value })} placeholder="Boutique, réserve A2..." />
+            </Field>
+          </div>
+          <div className="two-col">
+            <Field label="Provenance">
+              <input value={form.provenance} onChange={(e) => setForm({ ...form, provenance: e.target.value })} />
+            </Field>
+            <Field label="N° facture fournisseur">
+              <input value={form.supplierInvoiceNumber} onChange={(e) => setForm({ ...form, supplierInvoiceNumber: e.target.value })} />
+            </Field>
+          </div>
           <Field label="Notes internes">
             <textarea
               rows={2}
@@ -596,26 +637,7 @@ function ProductFormInner({
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
             />
           </Field>
-          {!existing ? (
-            <section className="purchase-block">
-              <label className="check-line">
-                <input type="checkbox" checked={form.recordPurchase} onChange={(e) => setForm({ ...form, recordPurchase: e.target.checked })} />
-                <span><strong>Enregistrer l’achat maintenant</strong><small>Crée la fiche et son entrée de stock en une seule opération.</small></span>
-              </label>
-              {form.recordPurchase ? (
-                <div className="three-col">
-                  <Field label="Quantité achetée"><input type="number" min="1" step="1" value={form.purchaseQuantity} onChange={(e) => setForm({ ...form, purchaseQuantity: e.target.value })} /></Field>
-                  <Field label="Fournisseur">
-                    <select value={form.supplierId} onChange={(e) => setForm({ ...form, supplierId: e.target.value })}>
-                      <option value="">Non renseigné</option>
-                      {parties.filter((party) => party.kind === "fournisseur").map((party) => <option key={party.id} value={party.id}>{party.name}</option>)}
-                    </select>
-                  </Field>
-                  <Field label="Date d’achat"><input type="date" value={form.purchaseDate} onChange={(e) => setForm({ ...form, purchaseDate: e.target.value })} /></Field>
-                </div>
-              ) : null}
-            </section>
-          ) : null}
+          </details>
         </div>
 
         {row ? (
