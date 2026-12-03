@@ -159,7 +159,10 @@ export async function recordPayout(productId: string, cents: number, method?: Pa
 export async function cancelPayout(productId: string) {
   await db.transaction("rw", db.products, db.movements, async () => {
     const { terms } = await consigned(productId);
-    const { paidAt: _paidAt, paidCents: _paidCents, paidMethod: _paidMethod, ...rest } = terms;
+    const rest = { ...terms };
+    delete rest.paidAt;
+    delete rest.paidCents;
+    delete rest.paidMethod;
     await db.products.update(productId, { consignment: rest, updatedAt: nowIso() });
   });
   bumpInventory();
