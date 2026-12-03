@@ -28,4 +28,11 @@ describe("repartition du prix d'un lot", () => {
   it("signale un ecart impossible a placer", () => {
     expect(splitUnitPrices(1000, [{ weightCents: 100, quantity: 3 }])).toEqual({ unitCents: [333], gapCents: 1 });
   });
+
+  it("donne au moins un centime a chaque article vendu", () => {
+    const lines = [{ weightCents: 10000, quantity: 1 }, { weightCents: 0, quantity: 2 }];
+    expect(splitUnitPrices(10000, lines, 1)).toEqual({ unitCents: [9998, 1], gapCents: 0 });
+    // Without the minimum, a purchase may hold a free object.
+    expect(splitUnitPrices(10000, lines).unitCents).toEqual([10000, 0]);
+  });
 });
