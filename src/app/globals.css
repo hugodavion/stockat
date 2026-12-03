@@ -984,6 +984,73 @@ button:disabled {
   }
 }
 
+/* Settings: tabs, autosave note, compact categories, danger zone. */
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  align-self: flex-start;
+}
+
+.settings-tabs button {
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 14px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-tabs button.on {
+  background: var(--ink);
+  color: var(--paper, #fff);
+}
+
+.autosave-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.category-list.compact {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  column-gap: 18px;
+}
+
+.category-list.compact li {
+  padding: 4px 0;
+}
+
+.category-list.compact .btn {
+  padding: 6px 10px;
+  font-size: 14px;
+}
+
+.check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px 16px;
+}
+
+.danger-zone {
+  border: 1px solid color-mix(in srgb, var(--alert) 40%, var(--line));
+  border-radius: 14px;
+  padding: 10px 16px;
+  background: var(--surface);
+}
+
+.danger-zone > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--alert);
+}
+
 .filter-bar {
   display: flex;
   flex-wrap: wrap;
