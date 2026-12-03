@@ -425,8 +425,7 @@ export function SettingsView() {
       {message ? <p className="toast" role="status" aria-live="polite">{message}</p> : null}
 
       <p className="footnote">
-        Stockat {process.env.NEXT_PUBLIC_APP_VERSION ?? ""} · Vos données restent sur cet ordinateur. L&apos;assistant
-        « Par écrit » fonctionne sans internet. Les mises à jour du logiciel ne touchent pas à vos données.
+        Stockat {process.env.NEXT_PUBLIC_APP_VERSION ?? ""} · Vos données restent sur cet ordinateur. Les mises à jour du logiciel ne touchent pas à vos données.
       </p>
     </div>
   );

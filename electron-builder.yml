@@ -18,9 +18,6 @@ files:
   - "!.next"
   - "!.next/**"
 asar: true
-extraResources:
-  - from: models
-    to: llm
 afterPack: scripts/after-pack.cjs
 # Genere latest.yml a cote de l'installateur (lu par electron/updater.cjs).
 # Rien n'est envoye par electron-builder (--publish never) : la CI publie.

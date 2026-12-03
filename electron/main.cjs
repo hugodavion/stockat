@@ -3,7 +3,6 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { pathToFileURL } = require("url");
-const localLlm = require("./localLlm.cjs");
 const { createPhotoLan } = require("./photoLan.cjs");
 const updater = require("./updater.cjs");
 
@@ -690,19 +689,6 @@ ipcMain.handle("print:document", async (event) => {
       else reject(new Error(`Impression impossible : ${reason}`));
     });
   });
-});
-
-ipcMain.handle("llm:ready", async (event) => {
-  assertTrustedIpc(event);
-  return localLlm.ready();
-});
-
-ipcMain.handle("llm:local", async (event, prompt) => {
-  assertTrustedIpc(event);
-  if (typeof prompt !== "string" || prompt.length === 0 || prompt.length > 8_000) {
-    throw new TypeError("Prompt invalide.");
-  }
-  return localLlm.runCli(prompt);
 });
 
 ipcMain.handle("file:save", async (event, filename, content) => {
