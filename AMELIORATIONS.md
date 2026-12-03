@@ -12,6 +12,17 @@ Liste des chantiers repérés mais pas encore faits, du plus important au moins 
   2. Si besoin, mettre les ventes aux normes : ventes inaltérables (pas d'effacement, seulement des annulations tracées), clôtures journalières, mensuelles et annuelles avec totaux cumulés, archivage signé, journal des événements.
   3. Puis passer une certification par un organisme accrédité (coût et délai à chiffrer), ou orienter ces clientes vers une caisse certifiée et garder Stockat pour le stock.
 
+## Fonctions pour les boutiques d'occasion
+
+### Achat en lot (débarras, succession)
+- **Le besoin** : payer un prix global pour plusieurs objets, puis vendre chaque objet séparément.
+- **À faire** : saisir le lot (prix total, vendeur, pièce d'identité), créer ses articles, puis répartir le prix entre eux, au choix à parts égales, selon les prix de vente prévus ou à la main. Le registre des achats montre le lot avec la liste de ses objets.
+
+### Paiement en plusieurs moyens
+- **Le besoin** : régler une vente en partie en espèces et en partie par carte, ou en plusieurs fois.
+- **À faire** : une vente peut avoir plusieurs règlements (moyen, montant, date). Le bon de vente les détaille, la page Chiffre d'affaires fait les totaux par moyen de paiement (utile pour le comptage de la caisse) et affiche le reste à payer.
+- **Attention** : les ventes déjà enregistrées n'ont qu'un seul moyen de paiement. Il faudra une nouvelle version de la base qui les transforme en un seul règlement, sans rien perdre.
+
 ## Distribution et mises à jour
 
 ### Avertissement Windows SmartScreen
@@ -32,3 +43,8 @@ Liste des chantiers repérés mais pas encore faits, du plus important au moins 
 - **Changement d'ordinateur** : un assistant « Transférer Stockat vers un nouveau PC » (sauvegarde complète avec photos, puis restauration guidée).
 - **TVA par article** : sous le régime de la marge, permettre qu'un article acheté neuf à un professionnel soit vendu avec la TVA normale.
 - **Code** : découper `SettingsView.tsx` et `ProductForm.tsx`, sortir le calcul des totaux du bon de vente dans `src/lib/`, tester l'import et l'export Excel.
+
+## Écarté
+
+- **Vente en ligne (Leboncoin, Facebook, site marchand)** : Stockat est un logiciel indépendant, prévu pour beaucoup de boutiques différentes et pour fonctionner sans service extérieur. On ne le relie donc pas à une plateforme de vente.
+- **Dépôt-vente** : jugé trop particulier pour un logiciel commun à tous les commerçants (décision du 03/12/2026).
