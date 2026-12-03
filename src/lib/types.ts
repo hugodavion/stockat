@@ -14,7 +14,8 @@ export type MovementReason =
 export type ProductStatus = "en_stock" | "reserve" | "restauration" | "vendu";
 
 export type PartyKind = "client" | "fournisseur";
-export type ThemeId = "terre" | "ocean" | "foret" | "prune" | "noel" | "nuit" | "contraste";
+// "foret" (Sauge et creme) was removed in 1.4.0: a saved "foret" falls back to the default theme.
+export type ThemeId = "terre" | "ocean" | "prune" | "noel" | "nuit" | "contraste" | "perso";
 export type MarginMode = "ttc" | "ht" | "tva-marge";
 export type TextSize = "normal" | "grand" | "tres-grand";
 export type PaymentMethod = "non_renseigne" | "especes" | "carte" | "virement" | "cheque" | "autre";
@@ -248,6 +249,8 @@ export type Settings = {
   hidePurchasePrices?: boolean;
   /** Interface text size. */
   textSize?: TextSize;
+  /** Colours of "Ma palette" (theme "perso"); kept even when another theme is chosen. */
+  customColors?: { primary: string; second: string; paper: string };
 };
 
 export type ProductRow = Product & {

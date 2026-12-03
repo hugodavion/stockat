@@ -12,6 +12,20 @@ describe("thèmes", () => {
     expect(withSettings({}, { theme: undefined }).theme).toBe("terre");
   });
 
+  it("remplace le theme Sauge et creme retire par le theme par defaut", () => {
+    expect(withSettings({}, { theme: "foret" as never }).theme).toBe("terre");
+  });
+
+  it("garde la palette personnalisee et ignore une palette invalide", () => {
+    const colors = { primary: "#123456", second: "#654321", paper: "#fafafa" };
+    const saved = withSettings({ theme: "perso", customColors: colors });
+    expect(saved.theme).toBe("perso");
+    expect(saved.customColors).toEqual(colors);
+    // Choosing another theme keeps the palette for later.
+    expect(withSettings({ theme: "ocean" }, saved).customColors).toEqual(colors);
+    expect(withSettings({ customColors: { primary: "rouge" } as never }).customColors).toBeUndefined();
+  });
+
   it("conserve le nom de la boutique", () => {
     expect(withSettings({}, { businessName: "Atelier" }).businessName).toBe("Atelier");
   });

@@ -22,6 +22,7 @@ import { PhotoPhone } from "@/components/PhotoPhone";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { Button } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
+import { applySavedTheme } from "@/lib/applyTheme";
 
 const LINKS = [
   { href: "/", label: "Tableau de bord" },
@@ -86,12 +87,10 @@ function ShellInner({ children }: { children: ReactNode }) {
     }
   }, [settings?.textSize]);
 
+  const customColors = settings?.customColors;
   useEffect(() => {
-    document.documentElement.dataset.theme = settings?.theme ?? "terre";
-    return () => {
-      delete document.documentElement.dataset.theme;
-    };
-  }, [settings?.theme]);
+    applySavedTheme(settings?.theme ?? "terre", customColors);
+  }, [settings?.theme, customColors]);
 
   if (!ready) {
     return (

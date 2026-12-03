@@ -1,5 +1,6 @@
 import { normalizeCategories } from "@/lib/categories";
 import { normalizeCustomFields } from "@/lib/customFields";
+import { validCustomColors } from "@/lib/customTheme";
 import type { MarginMode, Settings, TextSize, ThemeId } from "@/lib/types";
 
 const MARGIN_MODE_IDS = new Set<MarginMode>(["ttc", "ht", "tva-marge"]);
@@ -29,14 +30,14 @@ function validDormantDays(value: unknown): number | undefined {
 export const THEMES: { id: ThemeId; label: string; description: string }[] = [
   { id: "terre", label: "Bordeaux et lin", description: "Chaleureux et artisanal" },
   { id: "ocean", label: "Bleu ardoise et sable", description: "Calme et élégant" },
-  { id: "foret", label: "Sauge et crème", description: "Doux et naturel" },
   { id: "prune", label: "Prune", description: "Raffiné et chaleureux" },
   { id: "noel", label: "Noël", description: "Rouge, vert sapin et doré" },
   { id: "nuit", label: "Nuit", description: "Sombre, pour travailler le soir" },
   { id: "contraste", label: "Contraste élevé", description: "Lisibilité maximale" },
 ];
 
-const THEME_IDS = new Set<ThemeId>(THEMES.map((theme) => theme.id));
+// "perso" is not in THEMES: its card is drawn apart, with its colour pickers.
+const THEME_IDS = new Set<ThemeId>([...THEMES.map((theme) => theme.id), "perso"]);
 
 export const SETTINGS_DEFAULTS: Settings = {
   id: "main",
@@ -84,9 +85,11 @@ export function withSettings(
     textSize: TEXT_SIZES.has((partial.textSize ?? current?.textSize) as TextSize)
       ? ((partial.textSize ?? current?.textSize) as TextSize)
       : undefined,
+    customColors:
+      validCustomColors(partial.customColors !== undefined ? partial.customColors : current?.customColors) ?? undefined,
   };
   // Optional settings are left out rather than stored empty, so old backups stay identical.
-  for (const key of ["vatExempt", "receiptFooter", "shopLogo", "logoOnLabels", "hidePurchasePrices", "textSize"] as const) {
+  for (const key of ["vatExempt", "receiptFooter", "shopLogo", "logoOnLabels", "hidePurchasePrices", "textSize", "customColors"] as const) {
     if (!merged[key]) delete merged[key];
   }
   if (!merged.categories) delete merged.categories;
