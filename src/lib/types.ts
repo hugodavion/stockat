@@ -16,6 +16,7 @@ export type ProductStatus = "en_stock" | "reserve" | "restauration" | "vendu";
 export type PartyKind = "client" | "fournisseur";
 export type ThemeId = "terre" | "ocean" | "foret" | "prune" | "nuit" | "contraste";
 export type MarginMode = "ttc" | "ht" | "tva-marge";
+export type TextSize = "normal" | "grand" | "tres-grand";
 export type PaymentMethod = "non_renseigne" | "especes" | "carte" | "virement" | "cheque" | "autre";
 export type FurnitureCondition = "non_renseigne" | "excellent" | "bon" | "usage" | "a_restaurer" | "restaure";
 export type DeliveryStatus = "non_requise" | "a_planifier" | "planifiee" | "livree" | "annulee";
@@ -235,6 +236,18 @@ export type Settings = {
   customFields?: CustomField[];
   /** Au-dela de ce nombre de jours en stock, une piece est signalee comme dormante. */
   dormantDays?: number;
+  /** Shop under the VAT franchise (micro-entrepreneur): legal mention on receipts, no VAT lines. */
+  vatExempt?: boolean;
+  /** Free text printed at the bottom of every receipt (warranty, conditions, IBAN…). */
+  receiptFooter?: string;
+  /** Shop logo as a compressed image data URL, for receipts and labels. */
+  shopLogo?: string;
+  /** Show the shop logo on price labels too. */
+  logoOnLabels?: boolean;
+  /** Hide purchase prices and margins on shop-facing screens (articles), so customers cannot see them. */
+  hidePurchasePrices?: boolean;
+  /** Interface text size. */
+  textSize?: TextSize;
 };
 
 export type ProductRow = Product & {
