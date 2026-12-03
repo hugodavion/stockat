@@ -9,6 +9,8 @@ export type UpdateState = {
   status: "idle" | "unsupported" | "checking" | "up-to-date" | "downloading" | "ready" | "error";
   version: string | null;
   error: string | null;
+  /** Download percentage (0 to 100) while downloading; absent from older main processes. */
+  progress?: number | null;
 };
 
 type StockatDesktop = {

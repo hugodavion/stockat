@@ -2354,22 +2354,60 @@ button:disabled {
 }
 
 
+/* Update banner: sticky so it stays visible when the page is scrolled. */
 .update-banner {
+  position: sticky;
+  top: 0;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
   margin-bottom: 14px;
-  padding: 12px 16px;
+  padding: 14px 18px;
   border: 1px solid var(--gold);
   border-radius: 14px;
-  background: var(--inset);
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
-.update-banner p {
-  margin: 0;
+.update-banner-ready {
+  border-color: var(--terracotta-deep, var(--gold));
+  border-width: 2px;
+}
+
+.update-banner-text {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   font-size: 14px;
+}
+
+.update-banner-text strong {
+  font-size: 15px;
+}
+
+.update-banner-text span {
+  color: var(--muted);
+}
+
+.update-progress {
+  display: block;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--inset);
+  overflow: hidden;
+}
+
+.update-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gold);
+  transition: width 300ms ease;
 }
 
 
