@@ -74,6 +74,7 @@ export function ReceiptPrint() {
       <style>{"@media print { @page { size: A4; margin: 12mm; } }"}</style>
       <button className="modal-backdrop no-print" aria-label="Fermer" onClick={closeReceipt} type="button" />
       <div ref={dialog} className="receipt-panel print-panel" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
+        <div className="modal-scroll">
         <header className="modal-head no-print">
           <div>
             <h2 id="receipt-title">Bon de vente</h2>
@@ -204,6 +205,7 @@ export function ReceiptPrint() {
           </p>
           {receipt.footer ? <p className="receipt-footer-text">{receipt.footer}</p> : null}
         </article>
+        </div>
       </div>
     </div>
   );

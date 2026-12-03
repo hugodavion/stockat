@@ -1011,6 +1011,24 @@ button:disabled {
   color: var(--paper, #fff);
 }
 
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+  gap: 22px;
+  align-items: start;
+}
+
+.settings-grid > .panel,
+.settings-grid > .form-narrow {
+  max-width: none;
+  margin: 0;
+}
+
+/* Wide blocks (backups, colours, danger zone) take the full row. */
+.settings-grid > .span-all {
+  grid-column: 1 / -1;
+}
+
 .autosave-hint {
   margin: 0;
   font-size: 13px;
@@ -1308,13 +1326,39 @@ button:disabled {
 
 .modal-panel {
   position: relative;
+  display: flex;
+  flex-direction: column;
   width: min(560px, 100%);
   max-height: calc(100vh - 48px);
-  overflow: auto;
+  /* The panel keeps its rounded corners; its content scrolls inside (.modal-scroll). */
+  overflow: hidden;
   background: var(--surface);
   border-radius: 20px;
-  padding: 22px;
   box-shadow: 0 30px 80px rgba(28, 21, 16, 0.25);
+}
+
+.modal-scroll {
+  overflow: auto;
+  padding: 22px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+/* Thin rounded scrollbar, kept away from the panel edge. */
+.modal-scroll::-webkit-scrollbar {
+  width: 12px;
+}
+
+.modal-scroll::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 14px 0;
+}
+
+.modal-scroll::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
 }
 
 .modal-wide {
@@ -1842,13 +1886,19 @@ button:disabled {
 .receipt-panel {
   position: relative;
   z-index: 1;
+  display: flex;
+  flex-direction: column;
   width: min(760px, 100%);
   max-height: calc(100vh - 48px);
-  overflow: auto;
+  overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 18px;
   box-shadow: var(--shadow);
+}
+
+.receipt-panel .modal-scroll {
+  padding: 0;
 }
 
 .receipt-panel .modal-head {
@@ -2309,6 +2359,12 @@ button:disabled {
     border-radius: 0 !important;
     box-shadow: none !important;
     background: white !important;
+  }
+
+  body.printing-doc .modal-scroll {
+    overflow: visible !important;
+    max-height: none !important;
+    padding: 0 !important;
   }
 
   body.printing-doc .print-sheet {
