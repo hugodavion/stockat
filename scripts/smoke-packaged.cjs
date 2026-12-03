@@ -7,12 +7,11 @@ if (process.platform !== "win32") {
   process.exit(0);
 }
 
-const dir = path.join(__dirname, "..", "dist-exe");
-const executable = fs.readdirSync(dir)
-  .filter((name) => /^Stockat-.*-Portable-x64\.exe$/i.test(name))
-  .sort()
-  .at(-1);
-if (!executable) throw new Error("EXE portable Stockat introuvable.");
+// Only the Setup is published: the start-up test runs the packaged app that
+// electron-builder leaves in win-unpacked (the same files the Setup installs).
+const dir = path.join(__dirname, "..", "dist-exe", "win-unpacked");
+const executable = "Stockat.exe";
+if (!fs.existsSync(path.join(dir, executable))) throw new Error("Stockat.exe introuvable dans dist-exe/win-unpacked.");
 
 const child = spawn(path.join(dir, executable), [], {
   detached: false,

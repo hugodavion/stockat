@@ -78,7 +78,7 @@ export function ReceiptPrint() {
         <header className="modal-head no-print">
           <div>
             <h2 id="receipt-title">Bon de vente</h2>
-            <p>Aperçu ouvre le bon en PDF ; Imprimer ouvre la boite d'impression (vérifiez l'imprimante choisie).</p>
+            <p>Voici le bon tel qu&apos;il sera imprimé. Vérifiez l&apos;imprimante choisie avant de valider.</p>
           </div>
           <div className="page-actions">
             <Button type="button" variant="secondary" data-initial-focus onClick={closeReceipt}>
@@ -86,7 +86,7 @@ export function ReceiptPrint() {
             </Button>
             {canPreview ? (
               <Button type="button" variant="secondary" disabled={busy} onClick={() => void run("preview")}>
-                Aperçu
+                Aperçu PDF
               </Button>
             ) : null}
             <Button type="button" disabled={busy} onClick={() => void run("print")}>
@@ -99,6 +99,8 @@ export function ReceiptPrint() {
             {error}
           </p>
         ) : null}
+        {/* On screen: an A4 page on a grey background, like the label window. */}
+        <div className="receipt-preview">
         <article className="receipt-sheet print-sheet">
           <header className="receipt-brand">
             {settings?.shopLogo ? (
@@ -165,7 +167,7 @@ export function ReceiptPrint() {
             </tbody>
           </table>
           <dl className="receipt-totals">
-            {receipt.vatExempt ? null : (
+            {receipt.hideVat ? null : (
               <>
                 <div>
                   <dt>Total HT</dt>
@@ -178,7 +180,7 @@ export function ReceiptPrint() {
               </>
             )}
             <div className="total">
-              <dt>{receipt.vatExempt ? "Total" : "Total TTC"}</dt>
+              <dt>{receipt.hideVat ? "Total" : "Total TTC"}</dt>
               <dd>{money(amounts.ttc)}</dd>
             </div>
             {settlement.depositCents > 0 ? (
@@ -205,6 +207,7 @@ export function ReceiptPrint() {
           </p>
           {receipt.footer ? <p className="receipt-footer-text">{receipt.footer}</p> : null}
         </article>
+        </div>
         </div>
       </div>
     </div>

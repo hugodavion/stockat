@@ -39,18 +39,13 @@ const api = Object.freeze({
       checkedFilename(filename),
       checkedText(content, "Le contenu du fichier"),
     ),
-  completeLocal: (prompt) => {
-    if (typeof prompt !== "string" || prompt.length === 0 || prompt.length > 8_000) {
-      throw new TypeError("Prompt invalide.");
-    }
-    return ipcRenderer.invoke("llm:local", prompt);
-  },
-  localLlmReady: () => ipcRenderer.invoke("llm:ready"),
   previewPrint: () => ipcRenderer.invoke("print:preview"),
   printDocument: () => ipcRenderer.invoke("print:document"),
   backupPhotoIndex: () => ipcRenderer.invoke("backup:photoIndex"),
   backupPhoto: (id, dataUrl) => ipcRenderer.invoke("backup:savePhoto", String(id), checkedText(dataUrl, "La photo")),
   readBackupPhoto: (id) => ipcRenderer.invoke("backup:readPhoto", String(id)),
+  archiveRegister: (csv, reason) =>
+    ipcRenderer.invoke("register:archive", checkedText(csv, "Le registre"), String(reason)),
   setZoom: (factor) => ipcRenderer.invoke("ui:zoom", Number(factor)),
   getUpdateState: () => ipcRenderer.invoke("update:state"),
   checkForUpdate: () => ipcRenderer.invoke("update:check"),

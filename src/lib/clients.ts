@@ -1,4 +1,4 @@
-import { fold, STOP } from "@/lib/assistant/normalize";
+import { fold, STOP } from "@/lib/normalize";
 import { saleRevenue } from "@/lib/stock";
 import type { Movement, Party, ProductRow } from "@/lib/types";
 

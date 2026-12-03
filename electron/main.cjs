@@ -3,11 +3,12 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { pathToFileURL } = require("url");
-const localLlm = require("./localLlm.cjs");
 const { createPhotoLan } = require("./photoLan.cjs");
 const updater = require("./updater.cjs");
+const { backupsToDelete } = require("./backupRetention.cjs");
+const { commonPhotoIds } = require("./photoIndex.cjs");
+const { REGISTER_REASONS, writeRegisterArchive } = require("./registerArchiveFiles.cjs");
 
-const KEEP = 30;
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 const MAX_EXPORT_BYTES = 100 * 1024 * 1024;
 const MAX_FILENAME_LENGTH = 128;
@@ -161,14 +162,14 @@ function prune(dir) {
     files = fs
       .readdirSync(dir)
       .filter((name) => name.startsWith("stockat-") && name.endsWith(".json") && name !== "stockat-dernier.json")
-      .map((name) => ({ name, time: fs.statSync(path.join(dir, name)).mtimeMs }))
-      .sort((a, b) => b.time - a.time);
+      .map((name) => ({ name, time: fs.statSync(path.join(dir, name)).mtimeMs }));
   } catch {
     return;
   }
-  for (const extra of files.slice(KEEP)) {
+  // Recent copies plus the last copy of each of the last 14 working days (see backupRetention.cjs).
+  for (const name of backupsToDelete(files)) {
     try {
-      fs.unlinkSync(path.join(dir, extra.name));
+      fs.unlinkSync(path.join(dir, name));
     } catch {
       /* ignore */
     }
@@ -391,6 +392,28 @@ async function boot() {
   registerAppProtocol();
   await createWindow("stockat://app/");
 }
+
+// Archive of the purchase register (CSV with chained fingerprints, built by the
+// page), see registerArchiveFiles.cjs. Never deleted by Stockat.
+const MAX_REGISTER_BYTES = 20 * 1024 * 1024;
+
+ipcMain.handle("register:archive", async (event, csv, reason) => {
+  assertTrustedIpc(event);
+  if (typeof csv !== "string" || Buffer.byteLength(csv, "utf8") > MAX_REGISTER_BYTES) {
+    throw new TypeError("Registre invalide.");
+  }
+  if (!REGISTER_REASONS.has(reason)) throw new TypeError("Motif d'archivage invalide.");
+  const store = readStore();
+  writeRegisterArchive(backupDirFrom(store), csv, reason);
+  if (store.extraDir) {
+    try {
+      writeRegisterArchive(store.extraDir, csv, reason);
+    } catch {
+      // External copy unavailable (USB key removed): the main archive is written.
+    }
+  }
+  return true;
+});
 
 ipcMain.handle("backup:save", async (event, json) => {
   assertTrustedIpc(event);
@@ -618,17 +641,10 @@ function photoFile(dir, id) {
 
 // Les photos sont copiees une seule fois dans le dossier de sauvegarde
 // (elles ne changent jamais : une nouvelle photo a un nouvel identifiant).
+// Photos already copied to every backup folder: the others are sent again (see photoIndex.cjs).
 ipcMain.handle("backup:photoIndex", async (event) => {
   assertTrustedIpc(event);
-  const [dir] = photoDirs();
-  try {
-    return fs
-      .readdirSync(dir)
-      .filter((name) => name.endsWith(".jpg"))
-      .map((name) => name.slice(0, -4));
-  } catch {
-    return [];
-  }
+  return commonPhotoIds(photoDirs());
 });
 
 ipcMain.handle("backup:savePhoto", async (event, id, dataUrl) => {
@@ -690,19 +706,6 @@ ipcMain.handle("print:document", async (event) => {
       else reject(new Error(`Impression impossible : ${reason}`));
     });
   });
-});
-
-ipcMain.handle("llm:ready", async (event) => {
-  assertTrustedIpc(event);
-  return localLlm.ready();
-});
-
-ipcMain.handle("llm:local", async (event, prompt) => {
-  assertTrustedIpc(event);
-  if (typeof prompt !== "string" || prompt.length === 0 || prompt.length > 8_000) {
-    throw new TypeError("Prompt invalide.");
-  }
-  return localLlm.runCli(prompt);
 });
 
 ipcMain.handle("file:save", async (event, filename, content) => {
