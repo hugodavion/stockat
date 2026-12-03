@@ -92,4 +92,27 @@ describe("service des mouvements", () => {
     expect(movements[0].voidedAt).toBeTruthy();
     expect(stockOf(product, movements).available).toBe(1);
   });
+
+  it("donne un numero fixe de registre a chaque achat, et un nouveau a sa correction", async () => {
+    const purchase = {
+      productId: product.id,
+      type: "entree" as const,
+      reason: "achat" as const,
+      quantity: 1,
+      unitPrice: 40,
+      date: "2026-09-10T12:00:00.000Z",
+      party: "M. Durand",
+      note: "",
+    };
+    const first = await saveMovement(purchase);
+    const second = await saveMovement({ ...purchase, date: "2026-09-01T12:00:00.000Z" });
+    expect((await db.movements.get(first))?.registerNumber).toBe(1);
+    expect((await db.movements.get(second))?.registerNumber).toBe(2);
+    // A correction crosses out the old line (it keeps its number) and adds a new one.
+    const fixed = await saveMovement({ ...purchase, unitPrice: 45, editingId: first });
+    expect(await db.movements.get(first)).toMatchObject({ registerNumber: 1 });
+    expect((await db.movements.get(first))?.voidedAt).toBeTruthy();
+    expect((await db.movements.get(fixed))?.registerNumber).toBe(3);
+  });
 });
+

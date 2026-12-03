@@ -36,6 +36,38 @@ function describe(move: Movement, product: Product | undefined, fields: CustomFi
   return parts.join(" · ");
 }
 
+/** Purchases that belong to the register (voided ones included: a register is never erased). */
+function isPurchase(move: Pick<Movement, "type" | "reason">): boolean {
+  return move.type === "entree" && move.reason === "achat";
+}
+
+/** Next free register number: one more than the highest number already given. */
+export function nextRegisterNumber(movements: Pick<Movement, "type" | "reason" | "registerNumber">[]): number {
+  let max = 0;
+  for (const move of movements) {
+    if (isPurchase(move) && Number.isSafeInteger(move.registerNumber)) max = Math.max(max, move.registerNumber!);
+  }
+  return max + 1;
+}
+
+/**
+ * Gives a register number to every purchase that has none, in chronological
+ * order (date, then time of entry), after the numbers already given. Used by the
+ * database migration and when restoring an old backup, so that the numbers seen
+ * before stay the same. Changes the movements in place; returns those numbered.
+ */
+export function numberUnnumberedPurchases<T extends Movement>(movements: T[]): T[] {
+  let next = nextRegisterNumber(movements);
+  const missing = movements
+    .filter((move) => isPurchase(move) && !Number.isSafeInteger(move.registerNumber))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+  for (const move of missing) {
+    move.registerNumber = next;
+    next += 1;
+  }
+  return missing;
+}
+
 export function buildRegister(
   movements: Movement[],
   products: Product[],
@@ -44,9 +76,17 @@ export function buildRegister(
 ): RegisterEntry[] {
   const productById = new Map(products.map((item) => [item.id, item]));
   const partyById = new Map(parties.map((item) => [item.id, item]));
+  // Numbered purchases in register order; any still unnumbered (should not
+  // happen after the v6 migration) come after them, chronologically.
+  const unnumbered = Number.MAX_SAFE_INTEGER;
   return movements
-    .filter((move) => move.type === "entree" && move.reason === "achat")
-    .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt))
+    .filter(isPurchase)
+    .sort(
+      (a, b) =>
+        (a.registerNumber ?? unnumbered) - (b.registerNumber ?? unnumbered) ||
+        a.date.localeCompare(b.date) ||
+        a.createdAt.localeCompare(b.createdAt),
+    )
     .map((move, index) => {
       const product = productById.get(move.productId);
       const party = move.partyId ? partyById.get(move.partyId) : undefined;
@@ -63,7 +103,7 @@ export function buildRegister(
         : "";
       const total = Math.round(move.unitPrice * move.quantity * 100) / 100;
       return {
-        order: index + 1,
+        order: move.registerNumber ?? index + 1,
         movementId: move.id,
         date: move.date,
         reference: move.productReference || product?.reference || "",

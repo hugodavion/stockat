@@ -17,6 +17,7 @@ import { DEFAULT_DORMANT_DAYS } from "@/lib/stock";
 import { useUpdateState } from "@/hooks/useUpdateState";
 import { updateBanner, updateStatusText } from "@/lib/updates";
 import { isDesktop, type BackupInfo } from "@/lib/desktop";
+import { archiveRegister } from "@/lib/registerArchiveStore";
 import { THEMES } from "@/lib/settings";
 import { applyTheme, beginLocalThemeChoice, endLocalThemeChoice } from "@/lib/applyTheme";
 import { DEFAULT_CUSTOM_COLORS, validCustomColors, type CustomColors } from "@/lib/customTheme";
@@ -85,8 +86,15 @@ export function SettingsView() {
     setMessage("Sauvegarde exportée.");
   }
 
-  async function safetyBackup() {
-    const data = await exportBackup();
+  /**
+   * Copy of the current data taken before a restore or an erase. Without the
+   * photos, like the automatic backups: they are kept as files beside it (an
+   * embedded copy could exceed the 100 MB limit and block the restore). The
+   * purchase register is also archived, since a register must never vanish.
+   */
+  async function safetyBackup(reason: "avant-effacement" | "avant-restauration") {
+    await archiveRegister(reason);
+    const data = await exportBackup({ photos: !window.stockat?.saveBackup });
     const json = JSON.stringify(data, null, 2);
     if (window.stockat?.saveBackup) {
       await window.stockat.saveBackup(json);
@@ -111,7 +119,7 @@ export function SettingsView() {
       ) {
         return;
       }
-      await safetyBackup();
+      await safetyBackup("avant-restauration");
       await importBackup(parsed);
       setMessage("Sauvegarde restaurée. Une copie de sécurité des anciennes données a été créée.");
     } catch (cause) {
@@ -133,7 +141,7 @@ export function SettingsView() {
         danger: true,
       });
       if (!accepted) return;
-      await safetyBackup();
+      await safetyBackup("avant-restauration");
       await importBackup(data);
       setMessage("Dernière sauvegarde restaurée. Les anciennes données ont été conservées.");
     } catch (cause) {
@@ -192,7 +200,7 @@ export function SettingsView() {
       return;
     }
     try {
-      await safetyBackup();
+      await safetyBackup("avant-effacement");
       await resetAll();
       setMessage("Registre vidé. Une sauvegarde de sécurité a été créée.");
     } catch (cause) {

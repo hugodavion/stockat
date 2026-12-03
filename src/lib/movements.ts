@@ -1,5 +1,6 @@
 import { bumpInventory, db } from "@/lib/db";
 import { newId, nowIso } from "@/lib/format";
+import { nextRegisterNumber } from "@/lib/purchaseRegister";
 import { nextReceiptNumber } from "@/lib/receipts";
 import { asStatus, nextStatus } from "@/lib/status";
 import { stockOf } from "@/lib/stock";
@@ -207,6 +208,7 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
         vatRate: Number.isFinite(settings?.vatRate) ? settings!.vatRate : 20,
         pricesAreTtc: settings?.pricesAreTtc === 0 ? 0 : 1,
         receiptNumber: isSale ? nextReceiptNumber(allMovements, date) : undefined,
+        registerNumber: isPurchase ? nextRegisterNumber(allMovements) : undefined,
         productReference: product.reference,
         productName: product.name,
         businessName: settings?.businessName ?? "",

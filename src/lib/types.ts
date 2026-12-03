@@ -71,6 +71,11 @@ export type Movement = {
   vatRate?: number;
   pricesAreTtc?: 0 | 1;
   receiptNumber?: string;
+  /**
+   * Order number in the purchase register (purchases only), given once when the
+   * purchase is recorded and never recomputed: like a paper register.
+   */
+  registerNumber?: number;
   productReference?: string;
   productName?: string;
   businessName?: string;

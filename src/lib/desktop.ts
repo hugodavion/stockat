@@ -27,6 +27,7 @@ type StockatDesktop = {
   backupPhotoIndex?: () => Promise<string[]>;
   backupPhoto?: (id: string, dataUrl: string) => Promise<boolean>;
   readBackupPhoto?: (id: string) => Promise<string | null>;
+  archiveRegister?: (csv: string, reason: "courant" | "avant-effacement" | "avant-restauration") => Promise<boolean>;
   setZoom?: (factor: number) => Promise<number>;
   getUpdateState?: () => Promise<UpdateState>;
   checkForUpdate?: () => Promise<UpdateState>;
