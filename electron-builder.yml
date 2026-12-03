@@ -15,6 +15,7 @@ files:
   - "!node_modules/**"
   - "!src"
   - "!src/**"
+  - "!electron/**/*.test.ts"
   - "!.next"
   - "!.next/**"
 asar: true

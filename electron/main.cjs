@@ -5,8 +5,8 @@ const path = require("path");
 const { pathToFileURL } = require("url");
 const { createPhotoLan } = require("./photoLan.cjs");
 const updater = require("./updater.cjs");
+const { backupsToDelete } = require("./backupRetention.cjs");
 
-const KEEP = 30;
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 const MAX_EXPORT_BYTES = 100 * 1024 * 1024;
 const MAX_FILENAME_LENGTH = 128;
@@ -160,14 +160,14 @@ function prune(dir) {
     files = fs
       .readdirSync(dir)
       .filter((name) => name.startsWith("stockat-") && name.endsWith(".json") && name !== "stockat-dernier.json")
-      .map((name) => ({ name, time: fs.statSync(path.join(dir, name)).mtimeMs }))
-      .sort((a, b) => b.time - a.time);
+      .map((name) => ({ name, time: fs.statSync(path.join(dir, name)).mtimeMs }));
   } catch {
     return;
   }
-  for (const extra of files.slice(KEEP)) {
+  // Recent copies plus the last copy of each of the last 14 working days (see backupRetention.cjs).
+  for (const name of backupsToDelete(files)) {
     try {
-      fs.unlinkSync(path.join(dir, extra.name));
+      fs.unlinkSync(path.join(dir, name));
     } catch {
       /* ignore */
     }
