@@ -258,7 +258,9 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       data.version >= 3 &&
       (!validNumber(value.unitPriceCents, { integer: true, min: 0 }) ||
         !validNumber(value.unitCostCents, { integer: true, min: 0 }) ||
-        !validNumber(value.vatRate, { min: 0 }))
+        // Purchases recorded from the article form had no VAT rate until 1.5.0:
+        // a missing rate is filled from the settings by normalizeMovement.
+        (value.vatRate !== undefined && !validNumber(value.vatRate, { min: 0 })))
     ) {
       throw new Error("Un mouvement récent ne contient pas ses données financières historiques.");
     }
