@@ -72,7 +72,12 @@ export function DesktopBackup({ settings, ready }: { settings?: Settings; ready:
       window.clearTimeout(timer);
       try {
         if (currentSave) await currentSave;
-        const data = await exportBackup();
+        // Like the other automatic backups, without the photos: they are already
+        // copied one by one as files next to it, and the restore reads them back
+        // from there. With them inside, this file grew past the 100 MB limit for a
+        // shop with many photos and every close failed.
+        await syncPhotos();
+        const data = await exportBackup({ photos: false });
         await window.stockat?.saveBackup(JSON.stringify(data));
       } catch (saveError) {
         const message = saveError instanceof Error ? saveError.message : "Erreur inconnue";

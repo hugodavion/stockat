@@ -6,6 +6,7 @@ const { pathToFileURL } = require("url");
 const { createPhotoLan } = require("./photoLan.cjs");
 const updater = require("./updater.cjs");
 const { backupsToDelete } = require("./backupRetention.cjs");
+const { commonPhotoIds } = require("./photoIndex.cjs");
 
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 const MAX_EXPORT_BYTES = 100 * 1024 * 1024;
@@ -617,17 +618,10 @@ function photoFile(dir, id) {
 
 // Les photos sont copiees une seule fois dans le dossier de sauvegarde
 // (elles ne changent jamais : une nouvelle photo a un nouvel identifiant).
+// Photos already copied to every backup folder: the others are sent again (see photoIndex.cjs).
 ipcMain.handle("backup:photoIndex", async (event) => {
   assertTrustedIpc(event);
-  const [dir] = photoDirs();
-  try {
-    return fs
-      .readdirSync(dir)
-      .filter((name) => name.endsWith(".jpg"))
-      .map((name) => name.slice(0, -4));
-  } catch {
-    return [];
-  }
+  return commonPhotoIds(photoDirs());
 });
 
 ipcMain.handle("backup:savePhoto", async (event, id, dataUrl) => {
