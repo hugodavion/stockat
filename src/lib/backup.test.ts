@@ -168,3 +168,25 @@ describe("clotures dans les sauvegardes", () => {
     expect(await db.closures.count()).toBe(0);
   });
 });
+
+describe("depot-vente dans les sauvegardes", () => {
+  it("garde les depots, les retours et les deposants", async () => {
+    const now = new Date().toISOString();
+    await db.products.update(product.id, {
+      consignment: { partyId: "d1", depositId: "dep1", commissionPercent: 30, returnedAt: now },
+    });
+    await db.parties.add({ id: "d1", kind: "deposant", name: "Mme Petit", phone: "", email: "", address: "", note: "", createdAt: now, updatedAt: now });
+    const move = { productId: product.id, quantity: 1, unitPrice: 0, unitPriceCents: 0, unitCostCents: 0, vatRate: 20, date: now, party: "Mme Petit", note: "", createdAt: now, updatedAt: now };
+    await db.movements.bulkAdd([
+      { ...move, id: "m-depot", type: "entree", reason: "depot", registerNumber: 1, depositId: "dep1" },
+      { ...move, id: "m-rendu", type: "sortie", reason: "restitution" },
+    ]);
+    const backup = await exportBackup();
+    await db.movements.clear();
+    await importBackup(backup);
+    expect((await db.movements.get("m-depot"))?.reason).toBe("depot");
+    expect((await db.movements.get("m-rendu"))?.reason).toBe("restitution");
+    expect((await db.parties.get("d1"))?.kind).toBe("deposant");
+    expect((await db.products.get(product.id))?.consignment?.commissionPercent).toBe(30);
+  });
+});

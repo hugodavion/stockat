@@ -83,3 +83,31 @@ describe("achats en lot dans le registre", () => {
     expect(entries[1].description).toContain(`1 objet, ${money(100)} au total`);
   });
 });
+
+describe("depot-vente dans le registre", () => {
+  const consigned = (consignment: Record<string, unknown>) =>
+    ({ id: "p1", name: "Armoire", category: "Armoire", description: "", consignment }) as never;
+
+  it("numerote un depot a la suite des achats, sans toucher aux anciens numeros", () => {
+    const old = [
+      purchase("a", "2026-01-01", { registerNumber: 1 }),
+      purchase("b", "2026-01-02", { registerNumber: 2 }),
+      // Neither a purchase nor a deposit: never numbered.
+      purchase("c", "2026-01-03", { reason: "livraison" }),
+    ];
+    expect(numberUnnumberedPurchases(old)).toEqual([]);
+    expect(nextRegisterNumber(old)).toBe(3);
+    const deposit = purchase("d", "2026-01-04", { reason: "depot", unitPrice: 0 });
+    expect(numberUnnumberedPurchases([...old, deposit]).map((move) => [move.id, move.registerNumber])).toEqual([["d", 3]]);
+    expect(nextRegisterNumber([...old, { ...deposit, registerNumber: 3 }])).toBe(4);
+  });
+
+  it("mentionne le depot-vente et ses conditions", () => {
+    const deposit = purchase("d", "2026-01-04", { reason: "depot", unitPrice: 0, registerNumber: 1 });
+    const [percent] = buildRegister([deposit], [consigned({ commissionPercent: 30 })], []);
+    expect(percent.description).toContain("Dépôt-vente : commission 30 %");
+    expect(percent.total).toBe(0);
+    const [net] = buildRegister([deposit], [consigned({ netCents: 20000, netGuaranteed: true })], []);
+    expect(net.description).toContain(`Dépôt-vente : net promis ${money(200)} garanti`);
+  });
+});
