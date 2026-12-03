@@ -1,7 +1,7 @@
 {
   "name": "stockat",
   "productName": "Stockat",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -35,7 +35,7 @@
   },
   "dependencies": {
     "dexie": "^4.4.6",
-    "next": "^16.4.2",
+    "next": "~16.4.6",
     "qrcode": "^1.5.4",
     "react": "19.2.8",
     "react-dom": "19.2.8"
@@ -54,7 +54,7 @@
     "electron": "44.4.1",
     "electron-builder": "^26.0.12",
     "eslint": "^9",
-    "eslint-config-next": "^16.4.2",
+    "eslint-config-next": "~16.4.6",
     "fake-indexeddb": "^6.2.5",
     "jsdom": "^26.1.0",
     "tailwindcss": "^4",
