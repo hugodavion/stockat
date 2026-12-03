@@ -11,11 +11,12 @@ import { splitMovementMoney } from "@/lib/vat";
 import { daysSince, DEFAULT_DORMANT_DAYS } from "@/lib/stock";
 import { formatAge } from "@/lib/format-age";
 import { wishMatches } from "@/lib/clients";
+import { pendingDeliveries, reservationsEndingSoon, todaySales } from "@/lib/dashboard";
 import { bumpInventory, db } from "@/lib/db";
 import { MARGIN_MODES, marginLabel, marginModeOf, pickMargin } from "@/lib/margin";
 
 export function DashboardView() {
-  const { stats, alerts, recent, rows, products, movements, sales: saleDocs, settings, parties, ready } = useInventory();
+  const { stats, alerts, recent, rows, products, movements, sales: saleDocs, settings, parties, reservations, ready } = useInventory();
   const dormantDays = settings?.dormantDays ?? DEFAULT_DORMANT_DAYS;
   const dormant = rows
     .filter((row) => (daysSince(row.inStockSince) ?? 0) >= dormantDays)
@@ -32,7 +33,11 @@ export function DashboardView() {
     bumpInventory();
   }
   const marginMode = marginModeOf(settings);
-  const { openMovement, openProduct } = useInventoryContext();
+  const { openMovement, openProduct, openReceipt } = useInventoryContext();
+  const today = todaySales(movements);
+  const endingReservations = reservationsEndingSoon(reservations);
+  const deliveries = pendingDeliveries(saleDocs);
+  const todoCount = (matches.length ? 1 : 0) + endingReservations.length + deliveries.length;
   const maxRevenue = Math.max(...stats.months.map((item) => item.revenue), 1);
   const sales = movements.filter(
     (move) => !move.voidedAt && move.type === "sortie" && move.reason === "vente",
@@ -98,6 +103,58 @@ export function DashboardView() {
         />
       ) : (
         <>
+      <section className="panel today-panel">
+        <div className="panel-head">
+          <h2>Aujourd&apos;hui</h2>
+          <span>{formatDateLong()}</span>
+        </div>
+        <div className="today-grid">
+          <div className="today-sales">
+            <span>Ventes du jour</span>
+            <strong>{money(today.amount)}</strong>
+            <em>
+              {today.count === 0 ? "Aucune vente pour l'instant" : `${today.count} bon${today.count > 1 ? "s" : ""} de vente`}
+            </em>
+          </div>
+          <div className="today-todo">
+            <span>À faire</span>
+            {todoCount === 0 ? (
+              <p className="muted">Rien d&apos;urgent. Bonne journée !</p>
+            ) : (
+              <ul>
+                {matches.length ? (
+                  <li>
+                    <a href="#clients-a-prevenir">
+                      Prévenir {matches.length} client{matches.length > 1 ? "s" : ""} : un meuble qu&apos;ils cherchent est arrivé
+                    </a>
+                  </li>
+                ) : null}
+                {endingReservations.map((item) => {
+                  const product = byId.get(item.productId);
+                  const client = parties.find((party) => party.id === item.partyId);
+                  return (
+                    <li key={item.id}>
+                      <Link href="/reservations">
+                        Réservation de {client?.name ?? "client"} ({product?.name ?? "article"}) : se termine le{" "}
+                        {formatDate(item.expiresAt)}
+                      </Link>
+                    </li>
+                  );
+                })}
+                {deliveries.slice(0, 5).map((sale) => (
+                  <li key={sale.id}>
+                    <button type="button" className="linkish" onClick={() => openReceipt(sale.id)}>
+                      Livraison {sale.deliveryStatus === "a_planifier" ? "à organiser" : `prévue le ${formatDate(sale.deliveryPlannedAt ?? sale.date)}`}{" "}
+                      pour {sale.customerName || "un client"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </section>
+
       <div className="status-strip">
         <Link href="/articles?statut=en_stock">
           <span>En stock</span>
@@ -157,6 +214,40 @@ export function DashboardView() {
         </Link>
       </section>
 
+      {matches.length || dormant.length ? (
+        <div className="dash-split">
+          {matches.length ? (
+            <section className="panel panel-alert" id="clients-a-prevenir">
+              <div className="panel-head">
+                <h2>Clients à prévenir</h2>
+                <span>
+                  {matches.length} article{matches.length > 1 ? "s" : ""} correspond{matches.length > 1 ? "ent" : ""} à
+                  leurs recherches
+                </span>
+              </div>
+              <ul className="wish-list">
+                {matches.slice(0, 8).map((match) => (
+                  <li key={`${match.party.id}-${match.product.id}`}>
+                    <span>
+                      <strong>{match.party.name}</strong>
+                      {match.party.phone ? <small> · {match.party.phone}</small> : null}
+                      <br />
+                      <small>
+                        cherche « {match.wish} » →{" "}
+                        <button type="button" className="linkish" onClick={() => openProduct(match.product.id)}>
+                          {match.product.reference} · {match.product.name}
+                        </button>
+                      </small>
+                    </span>
+                    <Button type="button" variant="secondary" onClick={() => void markNotified(match.party.id, match.product.id)}>
+                      Prévenu
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
       <div className="dash-split">
         <section className="panel">
           <div className="panel-head">
@@ -210,39 +301,6 @@ export function DashboardView() {
         </section>
       </div>
 
-      {matches.length || dormant.length ? (
-        <div className="dash-split">
-          {matches.length ? (
-            <section className="panel panel-alert">
-              <div className="panel-head">
-                <h2>Clients à prévenir</h2>
-                <span>
-                  {matches.length} article{matches.length > 1 ? "s" : ""} correspond{matches.length > 1 ? "ent" : ""} à
-                  leurs recherches
-                </span>
-              </div>
-              <ul className="wish-list">
-                {matches.slice(0, 8).map((match) => (
-                  <li key={`${match.party.id}-${match.product.id}`}>
-                    <span>
-                      <strong>{match.party.name}</strong>
-                      {match.party.phone ? <small> · {match.party.phone}</small> : null}
-                      <br />
-                      <small>
-                        cherche « {match.wish} » →{" "}
-                        <button type="button" className="linkish" onClick={() => openProduct(match.product.id)}>
-                          {match.product.reference} · {match.product.name}
-                        </button>
-                      </small>
-                    </span>
-                    <Button type="button" variant="secondary" onClick={() => void markNotified(match.party.id, match.product.id)}>
-                      Prévenu
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
           {dormant.length ? (
             <section className="panel">
               <div className="panel-head">
