@@ -21,6 +21,21 @@ export function forgetClosingCheck() {
   lastCheck = "";
 }
 
+/** Everything the receipts book and its closures are built from, read at one instant. */
+export async function readBookSources() {
+  const tables = [db.sales, db.movements, db.reservations, db.products, db.closures];
+  const [sales, movements, reservations, products, closures] = await db.transaction("r", tables, () =>
+    Promise.all([
+      db.sales.toArray(),
+      db.movements.toArray(),
+      db.reservations.toArray(),
+      db.products.toArray(),
+      db.closures.toArray(),
+    ]),
+  );
+  return { sales, movements, reservations, products, closures };
+}
+
 async function bookSignature(now: Date): Promise<string> {
   const counts = await Promise.all([db.sales.count(), db.movements.count(), db.reservations.count(), db.closures.count()]);
   return [closableThrough(now), ...counts].join("|");
@@ -43,16 +58,7 @@ export async function closePastDays(now = new Date()): Promise<number> {
   }
   const signature = await bookSignature(now);
   if (signature === lastCheck) return 0;
-  const tables = [db.sales, db.movements, db.reservations, db.products, db.closures];
-  const [sales, movements, reservations, products, closures] = await db.transaction("r", tables, () =>
-    Promise.all([
-      db.sales.toArray(),
-      db.movements.toArray(),
-      db.reservations.toArray(),
-      db.products.toArray(),
-      db.closures.toArray(),
-    ]),
-  );
+  const { sales, movements, reservations, products, closures } = await readBookSources();
   // Fingerprints use crypto.subtle, whose promises would commit an IndexedDB
   // transaction too early: they are computed between the read and the write.
   const added = await closeDays(buildReceiptsBook({ sales, movements, reservations, products }), closures, now);
