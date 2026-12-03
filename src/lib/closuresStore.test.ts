@@ -1,6 +1,6 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLOSED_DAY_MESSAGE } from "@/lib/closures";
-import { closePastDays, closedDayNotice } from "@/lib/closuresStore";
+import { closePastDays, closedDayNotice, forgetClosingCheck } from "@/lib/closuresStore";
 import { db, ensureSettings, saveSettings } from "@/lib/db";
 import type { Product } from "@/lib/types";
 
@@ -27,6 +27,7 @@ const now = new Date("2026-12-11T10:00:00");
 const daysAgo = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n, 12).toISOString();
 
 beforeEach(async () => {
+  forgetClosingCheck();
   await db.delete();
   await db.open();
   await ensureSettings();
@@ -68,5 +69,18 @@ describe("clotures enregistrees", () => {
     await saveSettings({ closeDays: true });
     expect(await closedDayNotice(daysAgo(10), now)).toBe(CLOSED_DAY_MESSAGE);
     expect(await closedDayNotice(daysAgo(1), now)).toBe("");
+  });
+
+  it("ne relit pas tout le livre quand rien n'a change", async () => {
+    await saveSettings({ closeDays: true });
+    expect(await closePastDays(now)).toBe(1);
+    const reads = vi.spyOn(db.movements, "toArray");
+    expect(await closePastDays(now)).toBe(0);
+    expect(reads).not.toHaveBeenCalled();
+    // A new receipt changes the book: it is read again.
+    await db.movements.add({ id: "m-x", productId: "p1", type: "sortie", reason: "vente", quantity: 1, unitPrice: 10, unitPriceCents: 1000, date: daysAgo(0), party: "", note: "", createdAt: daysAgo(0) });
+    await closePastDays(now);
+    expect(reads).toHaveBeenCalled();
+    reads.mockRestore();
   });
 });

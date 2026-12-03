@@ -1,3 +1,4 @@
+import { forgetClosingCheck } from "@/lib/closuresStore";
 import { RECEIPTS_CHAIN_START } from "@/lib/closures";
 import { bumpInventory, db } from "@/lib/db";
 import { formatReceiptNumber } from "@/lib/receipts";
@@ -360,6 +361,8 @@ function assertBackup(data: unknown): asserts data is BackupFile {
 }
 
 export async function importBackup(value: unknown) {
+  // The data is replaced: the next closing check must read the whole book.
+  forgetClosingCheck();
   assertBackup(value);
   const data = value;
   const parties = (Array.isArray(data.parties) ? data.parties : []).map((party) => ({
@@ -520,6 +523,8 @@ async function collectPhotos(products: Product[], embedded: Photo[]): Promise<Ph
 }
 
 export async function resetAll() {
+  // The data is replaced: the next closing check must read the whole book.
+  forgetClosingCheck();
   await db.transaction("rw", [
     db.products, db.movements, db.settings, db.parties, db.sales, db.reservations,
     db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos, db.closures,
