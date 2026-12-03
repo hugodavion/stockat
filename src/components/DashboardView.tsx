@@ -147,11 +147,12 @@ export function DashboardView() {
           <span>Valeur du stock</span>
           <strong>{money(stats.saleValue)}</strong>
           <em>
-            au prix de vente{settings?.pricesAreTtc === 0 ? " (HT)" : ""} · achat {money(stats.stockValue)}
+            au prix de vente{settings?.pricesAreTtc === 0 ? " (HT)" : ""}
+            {settings?.hidePurchasePrices ? "" : ` · achat ${money(stats.stockValue)}`}
           </em>
           <em>
-            Marge potentielle {money(stats.potentialMargin)} · {qty(stats.piecesInStock)} pièce
-            {stats.piecesInStock > 1 ? "s" : ""}
+            {settings?.hidePurchasePrices ? "" : `Marge potentielle ${money(stats.potentialMargin)} · `}
+            {qty(stats.piecesInStock)} pièce{stats.piecesInStock > 1 ? "s" : ""}
           </em>
         </Link>
       </section>
