@@ -106,7 +106,6 @@ export function DashboardView() {
       <section className="panel today-panel">
         <div className="panel-head">
           <h2>Aujourd&apos;hui</h2>
-          <span>{formatDateLong()}</span>
         </div>
         <div className="today-grid">
           <div className="today-sales">

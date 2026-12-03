@@ -1083,6 +1083,7 @@ button:disabled {
 .more-actions > summary {
   list-style: none;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .more-actions > summary::-webkit-details-marker {

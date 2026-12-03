@@ -216,8 +216,8 @@ export function SettingsView() {
     <div className="page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">Réglages</p>
-          <h1>La boutique</h1>
+          <p className="eyebrow">{settings?.businessName || "Stockat"}</p>
+          <h1>Réglages</h1>
         </div>
       </header>
 
