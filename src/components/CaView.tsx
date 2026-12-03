@@ -90,7 +90,7 @@ export function CaView() {
       const product = byId.get(move.productId);
       const key = move.productId;
       const current = map.get(key) ?? {
-        name: product?.name ?? "Article archive",
+        name: product?.name ?? "Article archivé",
         reference: product?.reference ?? "",
         qty: 0,
         revenue: 0,
@@ -119,12 +119,12 @@ export function CaView() {
           <p className="eyebrow">Ventes</p>
           <h1>Chiffre d'affaires</h1>
         </div>
-        <div className="segmented" role="group" aria-label="Periode">
+        <div className="segmented" role="group" aria-label="Période">
           {(
             [
               ["mois", "Ce mois"],
-              ["annee", "Cette annee"],
-              ["tout", "Depuis le debut"],
+              ["annee", "Cette année"],
+              ["tout", "Depuis le début"],
             ] as const
           ).map(([id, label]) => (
             <button key={id} type="button" className={period === id ? "on" : ""} onClick={() => setPeriod(id)}>
@@ -198,7 +198,7 @@ export function CaView() {
             <h2>Meilleures ventes</h2>
           </div>
           {byProduct.length === 0 ? (
-            <p className="muted padded">Aucune vente sur cette periode.</p>
+            <p className="muted padded">Aucune vente sur cette période.</p>
           ) : (
             <ul className="rank">
               {byProduct.slice(0, 8).map(([id, item]) => (
@@ -219,15 +219,15 @@ export function CaView() {
 
       {sales.length === 0 ? (
         <Empty
-          title="Pas encore de vente sur cette periode"
-          text="Des qu'une sortie est enregistree avec le motif Vente, elle apparait ici avec son montant reel."
+          title="Pas encore de vente sur cette période"
+          text="Dès qu'une vente est enregistrée, elle apparaît ici avec son montant réel."
         />
       ) : (
         <section className="panel">
           <div className="panel-head">
-            <h2>Detail des ventes</h2>
+            <h2>Détail des ventes</h2>
             <span>
-              {period === "mois" ? "Mois en cours" : period === "annee" ? "Annee en cours" : "Tout l'historique"}
+              {period === "mois" ? "Mois en cours" : period === "annee" ? "Année en cours" : "Tout l'historique"}
             </span>
           </div>
           <div className="table-wrap">
@@ -237,7 +237,7 @@ export function CaView() {
                   <th>Date</th>
                   <th>Article</th>
                   <th>Client</th>
-                  <th className="num">Qte</th>
+                  <th className="num">Qté</th>
                   <th className="num">Prix</th>
                   <th className="num">CA TTC</th>
                   <th className="num">Marge {MARGIN_MODES.find((item) => item.id === marginMode)?.short}</th>
@@ -254,7 +254,7 @@ export function CaView() {
                       <td>{formatDate(move.date)}</td>
                       <td>
                         <button type="button" className="linkish" onClick={() => product && openProduct(product.id)}>
-                          {product ? `${product.reference} · ${product.name}` : "Article archive"}
+                          {product ? `${product.reference} · ${product.name}` : "Article archivé"}
                         </button>
                       </td>
                       <td>{move.party || "-"}</td>

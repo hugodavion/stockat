@@ -130,7 +130,7 @@ export function AssistantPanel() {
     } catch {
       setLines((prev) => [
         ...prev,
-        { id: newId(), role: "assistant", text: "Impossible d’écrire dans le registre pour le moment." },
+        { id: newId(), role: "assistant", text: "Impossible d’enregistrer pour le moment." },
       ]);
     }
     setBusy(false);
