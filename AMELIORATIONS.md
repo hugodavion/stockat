@@ -9,14 +9,10 @@ Liste des chantiers repérés mais pas encore faits, du plus important au moins 
 - **Qui est concerné** : les boutiques qui facturent la TVA (régime normal ou TVA sur la marge). Les micro-entreprises en franchise de TVA (« TVA non applicable, art. 293 B ») ne le sont pas.
 - **À faire** :
   1. Recenser le régime de TVA de chaque cliente et faire confirmer les règles par un comptable.
-  2. Si besoin, mettre les ventes aux normes : ventes inaltérables (pas d'effacement, seulement des annulations tracées), clôtures journalières, mensuelles et annuelles avec totaux cumulés, archivage signé, journal des événements.
+  2. Si besoin, mettre les ventes aux normes. Déjà fait en 1.5.0 : livre des recettes, clôtures journalières facultatives avec totaux cumulés et empreintes, archives avec empreintes. Reste : ventes inaltérables (pas d'effacement, seulement des annulations tracées), clôtures mensuelles et annuelles, journal des événements.
   3. Puis passer une certification par un organisme accrédité (coût et délai à chiffrer), ou orienter ces clientes vers une caisse certifiée et garder Stockat pour le stock.
 
 ## Fonctions pour les boutiques d'occasion
-
-### Achat en lot (débarras, succession)
-- **Le besoin** : payer un prix global pour plusieurs objets, puis vendre chaque objet séparément.
-- **À faire** : saisir le lot (prix total, vendeur, pièce d'identité), créer ses articles, puis répartir le prix entre eux, au choix à parts égales, selon les prix de vente prévus ou à la main. Le registre des achats montre le lot avec la liste de ses objets.
 
 ### Paiement en plusieurs moyens
 - **Le besoin** : régler une vente en partie en espèces et en partie par carte, ou en plusieurs fois.
@@ -47,4 +43,3 @@ Liste des chantiers repérés mais pas encore faits, du plus important au moins 
 ## Écarté
 
 - **Vente en ligne (Leboncoin, Facebook, site marchand)** : Stockat est un logiciel indépendant, prévu pour beaucoup de boutiques différentes et pour fonctionner sans service extérieur. On ne le relie donc pas à une plateforme de vente.
-- **Dépôt-vente** : jugé trop particulier pour un logiciel commun à tous les commerçants (décision du 03/12/2026).
