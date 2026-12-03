@@ -231,8 +231,9 @@ function assertBackup(data: unknown): asserts data is BackupFile {
   }
   const movementIds = new Set<string>();
   const reasons = {
-    entree: new Set(["achat", "livraison", "retour", "inventaire", "autre"]),
-    sortie: new Set(["vente", "perte", "inventaire", "autre"]),
+    // depot / restitution: consignment (dépôt-vente), since 1.5.0.
+    entree: new Set(["achat", "livraison", "retour", "inventaire", "autre", "depot"]),
+    sortie: new Set(["vente", "perte", "inventaire", "autre", "restitution"]),
   };
   for (const value of data.movements) {
     if (

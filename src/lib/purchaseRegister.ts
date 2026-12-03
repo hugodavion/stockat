@@ -39,7 +39,19 @@ function describe(move: Movement, product: Product | undefined, fields: CustomFi
 
 /** Purchases that belong to the register (voided ones included: a register is never erased). */
 function isPurchase(move: Pick<Movement, "type" | "reason">): boolean {
-  return move.type === "entree" && move.reason === "achat";
+  // Pieces received on consignment belong to the register too, in the same numbering.
+  return move.type === "entree" && (move.reason === "achat" || move.reason === "depot");
+}
+
+/** Consignment terms of a deposit line (" · Dépôt-vente : commission 30 %"). */
+function depositNote(move: Movement, product: Product | undefined): string {
+  if (move.reason !== "depot") return "";
+  const terms = product?.consignment;
+  if (typeof terms?.commissionPercent === "number") return ` · Dépôt-vente : commission ${terms.commissionPercent} %`;
+  if (typeof terms?.netCents === "number") {
+    return ` · Dépôt-vente : net promis ${money(terms.netCents / 100)}${terms.netGuaranteed ? " garanti" : ""}`;
+  }
+  return " · Dépôt-vente";
 }
 
 /** Next free register number: one more than the highest number already given. */
@@ -122,7 +134,7 @@ export function buildRegister(
         movementId: move.id,
         date: move.date,
         reference: move.productReference || product?.reference || "",
-        description: describe(move, product, fields) + lotNote(move),
+        description: describe(move, product, fields) + lotNote(move) + depositNote(move, product),
         quantity: move.quantity,
         unitPrice: move.unitPrice,
         total,
