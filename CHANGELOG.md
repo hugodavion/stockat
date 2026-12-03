@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 1.3.1
+
+- Nouvelles couleurs, plus harmonieuses : « Bordeaux et lin » (par défaut), « Bleu ardoise et sable », « Sauge et crème », « Prune », « Nuit » et « Contraste élevé ».
+- Nouveau thème « Noël » : rouge, vert sapin et doré (Réglages › Apparence).
+- Le bon de vente s'affiche comme une vraie page avant l'impression.
+- Petites retouches : croix de fermeture et bouton « Plus » bien centrés, flèche des listes déroulantes qui ne déborde plus, cases à cocher aux couleurs du thème.
+
 ## 1.3.0
 
 Plus simple à lire et à utiliser
