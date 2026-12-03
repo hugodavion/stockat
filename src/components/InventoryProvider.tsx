@@ -46,6 +46,7 @@ type InventoryContextValue = {
   reservationProductId: string | null;
   restorationProductId: string | null;
   inventoryOpen: boolean;
+  lotPurchaseOpen: boolean;
   labelProductIds: string[] | null;
   adjustId: string | null;
   receiptId: string | null;
@@ -61,6 +62,8 @@ type InventoryContextValue = {
   closeRestoration: () => void;
   openInventory: () => void;
   closeInventory: () => void;
+  openLotPurchase: () => void;
+  closeLotPurchase: () => void;
   openLabel: (productId: string) => void;
   openLabels: (productIds: string[]) => void;
   closeLabel: () => void;
@@ -98,6 +101,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   const [reservationProductId, setReservationProductId] = useState<string | null>(null);
   const [restorationProductId, setRestorationProductId] = useState<string | null>(null);
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [lotPurchaseOpen, setLotPurchaseOpen] = useState(false);
   const [labelProductIds, setLabelProductIds] = useState<string[] | null>(null);
   const [adjustId, setAdjustId] = useState<string | null>(null);
   const [receiptId, setReceiptId] = useState<string | null>(null);
@@ -147,6 +151,12 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   const closeRestoration = useCallback(() => setRestorationProductId(null), []);
   const openInventory = useCallback(() => setInventoryOpen(true), []);
   const closeInventory = useCallback(() => setInventoryOpen(false), []);
+  const openLotPurchase = useCallback(() => {
+    // The lot window replaces the single purchase window when opened from it.
+    setMovementPreset(null);
+    setLotPurchaseOpen(true);
+  }, []);
+  const closeLotPurchase = useCallback(() => setLotPurchaseOpen(false), []);
   const openLabel = useCallback((productId: string) => setLabelProductIds([productId]), []);
   const openLabels = useCallback((productIds: string[]) => setLabelProductIds(productIds.length ? productIds : null), []);
   const closeLabel = useCallback(() => setLabelProductIds(null), []);
@@ -246,6 +256,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       reservationProductId,
       restorationProductId,
       inventoryOpen,
+      lotPurchaseOpen,
       labelProductIds,
       adjustId,
       receiptId,
@@ -261,6 +272,8 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       closeRestoration,
       openInventory,
       closeInventory,
+      openLotPurchase,
+      closeLotPurchase,
       openLabel,
       openLabels,
       closeLabel,
@@ -295,6 +308,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       reservationProductId,
       restorationProductId,
       inventoryOpen,
+      lotPurchaseOpen,
       labelProductIds,
       adjustId,
       receiptId,
@@ -310,6 +324,8 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       closeRestoration,
       openInventory,
       closeInventory,
+      openLotPurchase,
+      closeLotPurchase,
       openLabel,
       openLabels,
       closeLabel,

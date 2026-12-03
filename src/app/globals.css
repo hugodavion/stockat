@@ -1575,6 +1575,25 @@ button:disabled {
   grid-template-columns: 1fr 100px;
 }
 
+/* Achat en lot: one row per object. */
+.lot-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lot-line {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) 160px 120px 64px 120px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.lot-line-head span {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
 .inventory-count small,
 .check-line small {
   color: var(--muted);
@@ -2032,8 +2051,13 @@ button:disabled {
   .page-head,
   .two-col,
   .three-col,
-  .sale-line {
+  .sale-line,
+  .lot-line {
     display: block;
+  }
+
+  .lot-line-head {
+    display: none;
   }
 
   .page-head h1 {

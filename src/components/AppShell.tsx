@@ -9,6 +9,7 @@ import { AdjustForm } from "@/components/AdjustForm";
 import { InventoryProvider, useInventoryContext } from "@/components/InventoryProvider";
 import { ConfirmHost } from "@/components/ConfirmHost";
 import { DesktopBackup } from "@/components/DesktopBackup";
+import { LotPurchaseForm } from "@/components/LotPurchaseForm";
 import { MovementForm } from "@/components/MovementForm";
 import { Onboarding } from "@/components/Onboarding";
 import { ProductForm } from "@/components/ProductForm";
@@ -167,6 +168,7 @@ function ShellInner({ children }: { children: ReactNode }) {
       </main>
       <ProductForm />
       <MovementForm />
+      <LotPurchaseForm />
       <SaleForm />
       <ReservationForm />
       <RestorationForm />

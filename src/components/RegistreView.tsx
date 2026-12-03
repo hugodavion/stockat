@@ -16,7 +16,7 @@ function subscribeNothing() {
 
 export function RegistreView() {
   const { movements, products, parties, settings, ready } = useInventory();
-  const { openMovement } = useInventoryContext();
+  const { openMovement, openLotPurchase } = useInventoryContext();
   const [year, setYear] = useState<string>("tout");
   const [printing, setPrinting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -114,6 +114,9 @@ export function RegistreView() {
           </p>
         </div>
         <div className="page-actions">
+          <Button variant="secondary" onClick={openLotPurchase}>
+            Achat en lot
+          </Button>
           <Button variant="entry" onClick={() => openMovement({ type: "entree", reason: "achat" })}>
             Achat
           </Button>
