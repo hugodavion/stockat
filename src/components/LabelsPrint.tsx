@@ -289,7 +289,14 @@ function LabelsPrintInner({
                   <section key={pageIndex} className="label-page" aria-label={`Page ${pageIndex + 1}`}>
                     {page.slots.map((row, slotIndex) =>
                       row ? (
-                        <PriceTag key={slotIndex} row={row} shop={shop} options={options} price={priceOf(row)} />
+                        <PriceTag
+                          key={slotIndex}
+                          row={row}
+                          shop={shop}
+                          logo={settings?.logoOnLabels && settings.shopLogo ? settings.shopLogo : ""}
+                          options={options}
+                          price={priceOf(row)}
+                        />
                       ) : (
                         <span key={slotIndex} className="product-label label-empty" aria-hidden="true" />
                       ),
@@ -305,13 +312,31 @@ function LabelsPrintInner({
   );
 }
 
-function PriceTag({ row, shop, options, price }: { row: ProductRow; shop: string; options: LabelOptions; price: number }) {
+function PriceTag({
+  row,
+  shop,
+  logo,
+  options,
+  price,
+}: {
+  row: ProductRow;
+  shop: string;
+  /** Shop logo shown instead of the shop name, when the shop asked for it. */
+  logo: string;
+  options: LabelOptions;
+  price: number;
+}) {
   const details = options.showDetails ? detailsOf(row) : "";
   const dimensions = options.showDimensions ? dimensionsOf(row) : "";
   return (
     <article className={`product-label${options.showFrame ? " framed" : ""}`}>
       <div className="label-inner">
-        {options.showShop && shop ? <small className="label-shop">{shop}</small> : null}
+        {options.showShop && logo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={logo} alt="" className="label-logo" />
+        ) : options.showShop && shop ? (
+          <small className="label-shop">{shop}</small>
+        ) : null}
         <h1 className="label-name">{row.name}</h1>
         {details ? <p className="label-details">{details}</p> : null}
         {dimensions ? <p className="label-dimensions">{dimensions}</p> : null}

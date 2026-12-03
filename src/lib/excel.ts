@@ -57,12 +57,12 @@ export function buildWorkbookXml(
 
   const articles = [
     row([
-      cell("Reference"),
+      cell("Référence"),
       cell("Description / Nom"),
-      cell("Categorie"),
+      cell("Catégorie"),
       cell("Statut"),
       cell("Stock initial"),
-      cell("Entrees"),
+      cell("Entrées"),
       cell("Sorties"),
       cell("Stock disponible"),
       cell("Seuil d'alerte"),
@@ -72,7 +72,7 @@ export function buildWorkbookXml(
       cell("Valeur du stock (vente)"),
       cell("Alerte"),
       cell("Réservé"),
-      cell("Vendable"),
+      cell("Disponible"),
       cell("Coûts restauration"),
       cell("Dimensions"),
       cell("Matière"),
@@ -125,11 +125,11 @@ export function buildWorkbookXml(
   const journal = [
     row([
       cell("Date"),
-      cell("Reference"),
+      cell("Référence"),
       cell("Article"),
       cell("Type"),
       cell("Motif"),
-      cell("Quantite"),
+      cell("Quantité"),
       cell("Prix unitaire"),
       cell("Montant"),
       cell("Client / Fournisseur"),
@@ -168,23 +168,23 @@ export function buildWorkbookXml(
     row([]),
     row([cell("Indicateur"), cell("Montant")]),
     row([cell("CA du mois"), cell(stats.monthRevenue, "Number")]),
-    row([cell("CA de l'annee"), cell(stats.yearRevenue, "Number")]),
+    row([cell("CA de l'année"), cell(stats.yearRevenue, "Number")]),
     row([cell("CA total"), cell(stats.totalRevenue, "Number")]),
     row([cell("Marge du mois"), cell(stats.monthMargin, "Number")]),
-    row([cell("Marge de l'annee"), cell(stats.yearMargin, "Number")]),
+    row([cell("Marge de l'année"), cell(stats.yearMargin, "Number")]),
     row([cell("Valeur du stock (prix d'achat)"), cell(stats.stockValue, "Number")]),
     row([cell("Valeur du stock (prix de vente)"), cell(stats.saleValue, "Number")]),
     row([cell("Marge potentielle du stock"), cell(stats.potentialMargin, "Number")]),
     ...(stats.margins
       ? [
-          row([cell("Marge de l'annee TTC"), cell(stats.margins.year.ttc, "Number")]),
-          row([cell("Marge de l'annee HT (TVA classique)"), cell(stats.margins.year.ht, "Number")]),
-          row([cell("Marge de l'annee nette (TVA sur marge)"), cell(stats.margins.year.vatOnMargin, "Number")]),
-          row([cell("TVA due sur la marge (annee)"), cell(stats.margins.year.vatDueOnMargin, "Number")]),
+          row([cell("Marge de l'année TTC"), cell(stats.margins.year.ttc, "Number")]),
+          row([cell("Marge de l'année HT (TVA classique)"), cell(stats.margins.year.ht, "Number")]),
+          row([cell("Marge de l'année nette (TVA sur marge)"), cell(stats.margins.year.vatOnMargin, "Number")]),
+          row([cell("TVA due sur la marge (année)"), cell(stats.margins.year.vatDueOnMargin, "Number")]),
         ]
       : []),
     row([cell("Articles en catalogue"), cell(stats.productCount, "Number")]),
-    row([cell("Pieces en stock"), cell(stats.piecesInStock, "Number")]),
+    row([cell("Pièces en stock"), cell(stats.piecesInStock, "Number")]),
     row([cell("Articles sous le seuil"), cell(stats.alertCount, "Number")]),
     row([]),
     row([cell("Mois"), cell("CA"), cell("Marge"), cell("Ventes")]),
@@ -198,7 +198,7 @@ export function buildWorkbookXml(
     ),
     row([]),
     row([cell("Alertes stock")]),
-    row([cell("Reference"), cell("Article"), cell("Disponible"), cell("Seuil")]),
+    row([cell("Référence"), cell("Article"), cell("Disponible"), cell("Seuil")]),
     ...rows
       .filter((item) => item.isAlert)
       .map((item) =>

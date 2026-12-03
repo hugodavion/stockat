@@ -150,7 +150,7 @@ export function MouvementsView() {
                 <th>Article</th>
                 <th>Type</th>
                 <th>Tiers</th>
-                <th className="num">Qte</th>
+                <th className="num">Qté</th>
                 <th className="num">Prix</th>
                 <th className="num">Montant</th>
                 <th />
@@ -168,7 +168,7 @@ export function MouvementsView() {
                         className="linkish"
                         onClick={() => product && openProduct(product.id)}
                       >
-                        {product ? `${product.reference} · ${product.name}` : "Article archive"}
+                        {product ? `${product.reference} · ${product.name}` : "Article archivé"}
                       </button>
                       {move.note ? <small className="block-note">{move.note}</small> : null}
                     </td>

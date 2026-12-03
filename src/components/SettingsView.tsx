@@ -14,10 +14,32 @@ import { newId, nowIso } from "@/lib/format";
 import { MARGIN_MODES, marginModeOf } from "@/lib/margin";
 import { MAX_CUSTOM_FIELDS } from "@/lib/customFields";
 import { DEFAULT_DORMANT_DAYS } from "@/lib/stock";
-import type { UpdateState } from "@/lib/desktop";
+import { useUpdateState } from "@/hooks/useUpdateState";
+import { updateBanner, updateStatusText } from "@/lib/updates";
 import { isDesktop, type BackupInfo } from "@/lib/desktop";
 import { THEMES } from "@/lib/settings";
-import type { CustomField, MarginMode, Product, Settings, ThemeId } from "@/lib/types";
+import {
+  loadLabelOptions,
+  sanitizeLabelOptions,
+  SHEET_PRESETS,
+  storeLabelOptions,
+  type LabelOptions,
+  type SheetPresetId,
+} from "@/lib/labels";
+import { compressLogo } from "@/lib/image";
+import { TEXT_SIZES } from "@/lib/textSize";
+import type { CustomField, MarginMode, Product, Settings, TextSize, ThemeId } from "@/lib/types";
+
+type SettingsTab = "boutique" | "articles" | "apparence" | "sauvegardes" | "maj";
+
+/** Settings are split into tabs so each one fits on screen. */
+const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
+  { id: "boutique", label: "Boutique et bon de vente" },
+  { id: "articles", label: "Articles et étiquettes" },
+  { id: "apparence", label: "Apparence" },
+  { id: "sauvegardes", label: "Sauvegardes" },
+  { id: "maj", label: "Mises à jour" },
+];
 
 export function SettingsView() {
   const {
@@ -25,6 +47,7 @@ export function SettingsView() {
     restorationCosts, inventorySessions, inventoryCounts,
   } = useInventory();
   const [message, setMessage] = useState("");
+  const [tab, setTab] = useState<SettingsTab>("boutique");
   const jsonRef = useRef<HTMLInputElement>(null);
   const excelRef = useRef<HTMLInputElement>(null);
   const [backupInfo, setBackupInfo] = useState<BackupInfo | null>(null);
@@ -46,7 +69,7 @@ export function SettingsView() {
     });
     const stamp = formatDate(new Date().toISOString()).replaceAll("/", "-");
     await saveExcelFile(xml, `stockat-${stamp}.xls`);
-    setMessage("Classeur enregistre.");
+    setMessage("Classeur enregistré.");
   }
 
   async function backup() {
@@ -57,7 +80,7 @@ export function SettingsView() {
       `stockat-sauvegarde-${stamp}.json`,
       "application/json",
     );
-    setMessage("Sauvegarde exportee.");
+    setMessage("Sauvegarde exportée.");
   }
 
   async function safetyBackup() {
@@ -79,7 +102,7 @@ export function SettingsView() {
       if (
         !(await confirmAction({
           title: "Restaurer une sauvegarde",
-          text: "L'import remplace toutes les donnees actuelles.",
+          text: "L'import remplace toutes les données actuelles.",
           confirmLabel: "Remplacer",
           danger: true,
         }))
@@ -88,7 +111,7 @@ export function SettingsView() {
       }
       await safetyBackup();
       await importBackup(parsed);
-      setMessage("Sauvegarde restaurée. Une copie de sécurité de l’ancien registre a été créée.");
+      setMessage("Sauvegarde restaurée. Une copie de sécurité des anciennes données a été créée.");
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "Impossible de restaurer ce fichier.");
     } finally {
@@ -103,14 +126,14 @@ export function SettingsView() {
       const data: unknown = JSON.parse(raw);
       const accepted = await confirmAction({
         title: "Restaurer la dernière sauvegarde automatique",
-        text: `Stockat va d’abord conserver une copie du registre actuel, puis restaurer ${backupInfo?.lastAt ? `la sauvegarde du ${formatDate(backupInfo.lastAt)}` : "la dernière copie disponible"}.`,
+        text: `Stockat va d’abord conserver une copie des données actuelles, puis restaurer ${backupInfo?.lastAt ? `la sauvegarde du ${formatDate(backupInfo.lastAt)}` : "la dernière copie disponible"}.`,
         confirmLabel: "Restaurer",
         danger: true,
       });
       if (!accepted) return;
       await safetyBackup();
       await importBackup(data);
-      setMessage("Dernière sauvegarde restaurée. L’ancien registre a été conservé.");
+      setMessage("Dernière sauvegarde restaurée. Les anciennes données ont été conservées.");
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "Aucune sauvegarde automatique valide n’a été trouvée.");
     }
@@ -137,7 +160,7 @@ export function SettingsView() {
         return;
       }
       const result = await importArticles(articles);
-      setMessage(`${result.created} cree${result.created > 1 ? "s" : ""}, ${result.updated} mis a jour.`);
+      setMessage(`${result.created} créé${result.created > 1 ? "s" : ""}, ${result.updated} mis à jour.`);
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "Fichier CSV ou XML illisible.");
     } finally {
@@ -158,9 +181,9 @@ export function SettingsView() {
     }
     if (
       !(await confirmAction({
-        title: "Derniere confirmation",
-        text: "Catalogue, journal et chiffres seront effaces.",
-        confirmLabel: "Vider le registre",
+        title: "Dernière confirmation",
+        text: "Catalogue, journal et chiffres seront effacés.",
+        confirmLabel: "Tout effacer",
         danger: true,
       }))
     ) {
@@ -171,7 +194,7 @@ export function SettingsView() {
       await resetAll();
       setMessage("Registre vidé. Une sauvegarde de sécurité a été créée.");
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "Impossible de vider le registre.");
+      setMessage(cause instanceof Error ? cause.message : "Impossible de tout effacer.");
     }
   }
 
@@ -179,7 +202,7 @@ export function SettingsView() {
     const dir = await window.stockat?.chooseBackupDir();
     if (dir) {
       setBackupInfo((await window.stockat?.getBackupInfo()) ?? null);
-      setMessage("Dossier externe enregistre. Une copie y sera deposee a chaque sauvegarde.");
+      setMessage("Dossier externe enregistré. Une copie y sera déposée à chaque sauvegarde.");
     }
   }
 
@@ -193,25 +216,45 @@ export function SettingsView() {
     <div className="page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">Reglages</p>
-          <h1>La boutique</h1>
+          <p className="eyebrow">{settings?.businessName || "Stockat"}</p>
+          <h1>Réglages</h1>
         </div>
       </header>
 
+      <nav className="settings-tabs" role="tablist" aria-label="Rubriques des réglages">
+        {SETTINGS_TABS.filter((item) => item.id !== "maj" || desktop).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            className={tab === item.id ? "on" : ""}
+            onClick={() => setTab(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "boutique" ? (
+        <div className="settings-grid">
       <section className="panel form-narrow">
         <div className="panel-head">
-          <h2>Identite</h2>
+          <h2>Identité</h2>
         </div>
-        {settings ? <IdentityForm settings={settings} onSaved={() => setMessage("Enregistre.")} /> : null}
+        {settings ? <IdentityForm settings={settings} onSaved={setMessage} /> : null}
       </section>
-
       <section className="panel form-narrow">
         <div className="panel-head">
-          <h2>TVA</h2>
+          <h2>TVA et bon de vente</h2>
         </div>
-        {settings ? <VatForm settings={settings} onSaved={() => setMessage("TVA enregistree.")} /> : null}
+        {settings ? <VatForm settings={settings} onSaved={setMessage} /> : null}
       </section>
+        </div>
+      ) : null}
 
+      {tab === "articles" ? (
+        <div className="settings-grid">
       <section className="panel form-narrow">
         <div className="panel-head">
           <h2>Catégories</h2>
@@ -219,7 +262,6 @@ export function SettingsView() {
         </div>
         {settings ? <CategoriesForm settings={settings} products={products} onMessage={setMessage} /> : null}
       </section>
-
       <section className="panel form-narrow">
         <div className="panel-head">
           <h2>Fiches articles</h2>
@@ -227,8 +269,26 @@ export function SettingsView() {
         </div>
         {settings ? <ArticleSettingsForm settings={settings} onMessage={setMessage} /> : null}
       </section>
+      <section className="panel form-narrow">
+        <div className="panel-head">
+          <h2>Étiquettes prix</h2>
+          <span>Format et contenu proposés par défaut</span>
+        </div>
+        <LabelDefaultsForm onMessage={setMessage} />
+      </section>
+        </div>
+      ) : null}
 
+      {tab === "apparence" ? (
+        <div className="settings-grid">
       <section className="panel">
+        <div className="panel-head">
+          <h2>Affichage</h2>
+          <span>Taille du texte et prix visibles en boutique</span>
+        </div>
+        {settings ? <DisplayForm settings={settings} onMessage={setMessage} /> : null}
+      </section>
+      <section className="panel span-all">
         <div className="panel-head">
           <h2>Couleurs</h2>
           <span>Thèmes conçus pour rester lisibles</span>
@@ -237,8 +297,12 @@ export function SettingsView() {
           <ThemeForm settings={settings} onSaved={() => setMessage("Thème enregistré.")} />
         ) : null}
       </section>
+        </div>
+      ) : null}
 
-      <section className="panel">
+      {tab === "sauvegardes" ? (
+        <div className="settings-grid">
+      <section className="panel span-all">
         <div className="panel-head">
           <h2>Export, import et sauvegarde</h2>
         </div>
@@ -266,9 +330,9 @@ export function SettingsView() {
             </div>
           </article>
           <article>
-            <h3>Sauvegarde complete</h3>
+            <h3>Sauvegarde complète</h3>
             <p>
-              Fichier JSON avec tout le registre, photos comprises. Restaure l'ensemble. Dans l'application
+              Fichier JSON avec toutes vos données, photos comprises. Restaure l'ensemble. Dans l'application
               Windows, une copie est aussi écrite automatiquement dans Documents\Stockat\sauvegardes.
             </p>
             <div className="page-actions">
@@ -296,7 +360,7 @@ export function SettingsView() {
                 Dropbox, Google Drive) pour en garder une copie ailleurs.
               </p>
               {backupInfo?.lastAt ? (
-                <p className="muted">Derniere copie : {formatDate(backupInfo.lastAt)}</p>
+                <p className="muted">Dernière copie : {formatDate(backupInfo.lastAt)}</p>
               ) : null}
               {backupInfo?.extraDir ? <p className="muted">Dossier externe : {backupInfo.extraDir}</p> : null}
               <div className="page-actions">
@@ -329,22 +393,23 @@ export function SettingsView() {
           )}
         </div>
       </section>
-
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Donnees</h2>
-        </div>
+      <details className="danger-zone span-all">
+        <summary>Zone sensible</summary>
         <div className="setting-grid">
           <article>
             <h3>Tout effacer</h3>
-            <p>Remet Stockat à zéro sur cet ordinateur. Irréversible sans sauvegarde.</p>
+            <p>Remet Stockat à zéro sur cet ordinateur : catalogue, journal et chiffres. Une sauvegarde de sécurité est faite avant.</p>
             <Button variant="danger" onClick={() => void wipe()}>
-              Vider le registre
+              Tout effacer
             </Button>
           </article>
         </div>
-      </section>
+      </details>
+        </div>
+      ) : null}
 
+      {tab === "maj" ? (
+        <div className="settings-grid">
       {desktop ? (
         <section className="panel form-narrow">
           <div className="panel-head">
@@ -354,79 +419,15 @@ export function SettingsView() {
           <UpdateCheck />
         </section>
       ) : null}
+        </div>
+      ) : null}
 
       {message ? <p className="toast" role="status" aria-live="polite">{message}</p> : null}
 
       <p className="footnote">
-        Stockat {process.env.NEXT_PUBLIC_APP_VERSION ?? "1.0.0"} garde le catalogue, le journal et le CA
-        sur cet ordinateur. Par écrit reste hors ligne. Une mise à jour du logiciel ne touche pas au registre.
+        Stockat {process.env.NEXT_PUBLIC_APP_VERSION ?? ""} · Vos données restent sur cet ordinateur. L&apos;assistant
+        « Par écrit » fonctionne sans internet. Les mises à jour du logiciel ne touchent pas à vos données.
       </p>
-    </div>
-  );
-}
-
-function IdentityForm({ settings, onSaved }: { settings: Settings; onSaved: () => void }) {
-  const [businessName, setBusinessName] = useState(settings.businessName);
-  const [ownerName, setOwnerName] = useState(settings.ownerName);
-  const [address, setAddress] = useState(settings.address ?? "");
-  const [phone, setPhone] = useState(settings.phone ?? "");
-  const [siret, setSiret] = useState(settings.siret ?? "");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function saveIdentity() {
-    if (!businessName.trim()) {
-      setError("Le nom de la boutique est obligatoire.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      await saveSettings({
-        businessName: businessName.trim(),
-        ownerName: ownerName.trim(),
-        address: address.trim(),
-        phone: phone.trim(),
-        siret: siret.trim(),
-      });
-      onSaved();
-    } catch {
-      setError("Impossible d’enregistrer l’identité de la boutique.");
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="form-stack padded">
-      <Field label="Nom de la boutique">
-        <input
-          value={businessName}
-          onChange={(e) => setBusinessName(e.target.value)}
-          placeholder="Atelier Dupont"
-          required
-        />
-      </Field>
-      <Field label="Votre nom">
-        <input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
-      </Field>
-      <Field label="Adresse">
-        <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} />
-      </Field>
-      <div className="two-col">
-        <Field label="Telephone">
-          <input type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        </Field>
-        <Field label="SIRET">
-          <input value={siret} onChange={(e) => setSiret(e.target.value)} />
-        </Field>
-      </div>
-      {error ? <p className="form-error" role="alert">{error}</p> : null}
-      <div className="modal-actions">
-        <span />
-        <Button type="button" disabled={busy} onClick={() => void saveIdentity()}>
-          Enregistrer
-        </Button>
-      </div>
     </div>
   );
 }
@@ -477,40 +478,185 @@ function ThemeForm({ settings, onSaved }: { settings: Settings; onSaved: () => v
   );
 }
 
-function VatForm({ settings, onSaved }: { settings: Settings; onSaved: () => void }) {
-  const [vatRate, setVatRate] = useState(String(settings.vatRate ?? 20));
-  const [pricesAreTtc, setPricesAreTtc] = useState(settings.pricesAreTtc !== 0);
-  const [marginMode, setMarginMode] = useState<MarginMode>(marginModeOf(settings));
-  const [error, setError] = useState("");
+/**
+ * Saves one or more settings right away and reports it: settings save on their own
+ * (on leaving a field, or on a click), so nothing is lost by forgetting a button.
+ */
+function useSettingsSaver(onSaved: (message: string) => void) {
   const [busy, setBusy] = useState(false);
-
-  async function saveVat() {
-    const n = Number(vatRate.replace(",", "."));
-    if (!Number.isFinite(n) || n < 0 || n > 100) {
-      setError("Le taux de TVA doit être compris entre 0 et 100.");
-      return;
-    }
+  const [error, setError] = useState("");
+  async function save(partial: Partial<Settings>, message = "Enregistré.") {
     setBusy(true);
     setError("");
     try {
-      await saveSettings({ vatRate: n, pricesAreTtc: pricesAreTtc ? 1 : 0, marginMode });
-      onSaved();
+      await saveSettings(partial);
+      onSaved(message);
     } catch {
-      setError("Impossible d’enregistrer la TVA.");
+      setError("Impossible d’enregistrer ce réglage. Réessayez.");
+    } finally {
       setBusy(false);
+    }
+  }
+  return { save, busy, error, setError };
+}
+
+function IdentityForm({ settings, onSaved }: { settings: Settings; onSaved: (message: string) => void }) {
+  const [businessName, setBusinessName] = useState(settings.businessName);
+  const [ownerName, setOwnerName] = useState(settings.ownerName);
+  const [address, setAddress] = useState(settings.address ?? "");
+  const [phone, setPhone] = useState(settings.phone ?? "");
+  const [siret, setSiret] = useState(settings.siret ?? "");
+  const { save, busy, error, setError } = useSettingsSaver(onSaved);
+
+  /** Saves a text field when the user leaves it, only if it changed. */
+  function saveText(key: "businessName" | "ownerName" | "address" | "phone" | "siret", value: string) {
+    const clean = value.trim();
+    if (key === "businessName" && !clean) {
+      setError("Le nom de la boutique est obligatoire.");
+      return;
+    }
+    if (clean === (settings[key] ?? "")) return;
+    void save({ [key]: clean });
+  }
+
+  async function onLogo(file: File | undefined) {
+    if (!file) return;
+    try {
+      await save({ shopLogo: await compressLogo(file) }, "Logo enregistré.");
+    } catch {
+      setError("Impossible de lire cette image.");
     }
   }
 
   return (
     <div className="form-stack padded">
+      <Field label="Nom de la boutique">
+        <input
+          value={businessName}
+          onChange={(e) => setBusinessName(e.target.value)}
+          onBlur={() => saveText("businessName", businessName)}
+          placeholder="Atelier Dupont"
+          required
+        />
+      </Field>
+      <Field label="Votre nom">
+        <input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} onBlur={() => saveText("ownerName", ownerName)} />
+      </Field>
+      <Field label="Adresse">
+        <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} onBlur={() => saveText("address", address)} />
+      </Field>
       <div className="two-col">
-        <Field label="Taux de TVA (%)" hint="Utilise pour le CA HT / TTC et le bon de vente.">
-          <input inputMode="decimal" value={vatRate} onChange={(e) => setVatRate(e.target.value)} />
+        <Field label="Téléphone">
+          <input
+            type="tel"
+            autoComplete="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            onBlur={() => saveText("phone", phone)}
+          />
+        </Field>
+        <Field label="SIRET">
+          <input value={siret} onChange={(e) => setSiret(e.target.value)} onBlur={() => saveText("siret", siret)} />
+        </Field>
+      </div>
+      <div className="field">
+        <span className="field-label">Logo de votre boutique</span>
+        <div className="logo-field">
+          {settings.shopLogo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={settings.shopLogo} alt="Logo de la boutique" className="logo-preview" />
+          ) : (
+            <span className="logo-placeholder">Pas de logo</span>
+          )}
+          <div className="page-actions">
+            <label className="btn btn-secondary">
+              {settings.shopLogo ? "Changer le logo" : "Ajouter un logo"}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                hidden
+                disabled={busy}
+                onChange={(event) => {
+                  void onLogo(event.target.files?.[0]);
+                  event.target.value = "";
+                }}
+              />
+            </label>
+            {settings.shopLogo ? (
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => void save({ shopLogo: "" }, "Logo retiré.")}>
+                Retirer
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        <span className="field-hint">Imprimé en haut du bon de vente. Une image sur fond transparent (PNG) donne le meilleur rendu.</span>
+      </div>
+      {settings.shopLogo ? (
+        <label className="check-row">
+          <input
+            type="checkbox"
+            checked={Boolean(settings.logoOnLabels)}
+            disabled={busy}
+            onChange={(e) => void save({ logoOnLabels: e.target.checked })}
+          />
+          <span>
+            <strong>Mettre aussi le logo sur les étiquettes prix</strong>
+            <small>Il remplace le nom de la boutique en haut de l&apos;étiquette.</small>
+          </span>
+        </label>
+      ) : null}
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      <p className="autosave-hint">Chaque changement est enregistré automatiquement.</p>
+    </div>
+  );
+}
+
+function VatForm({ settings, onSaved }: { settings: Settings; onSaved: (message: string) => void }) {
+  const [vatRate, setVatRate] = useState(String(settings.vatRate ?? 20));
+  const [receiptFooter, setReceiptFooter] = useState(settings.receiptFooter ?? "");
+  const { save, busy, error, setError } = useSettingsSaver(onSaved);
+  const marginMode = marginModeOf(settings);
+  const vatExempt = Boolean(settings.vatExempt);
+
+  function saveRate() {
+    const n = Number(vatRate.replace(",", "."));
+    if (!Number.isFinite(n) || n < 0 || n > 100) {
+      setError("Le taux de TVA doit être compris entre 0 et 100.");
+      return;
+    }
+    if (n !== settings.vatRate) void save({ vatRate: n }, "Taux de TVA enregistré.");
+  }
+
+  return (
+    <div className="form-stack padded">
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={vatExempt}
+          disabled={busy}
+          onChange={(e) => {
+            // Under the VAT franchise every sale is recorded at 0 % VAT.
+            if (e.target.checked) setVatRate("0");
+            void save(
+              e.target.checked ? { vatExempt: true, vatRate: 0 } : { vatExempt: false },
+              e.target.checked ? "Franchise de TVA enregistrée." : "TVA réactivée : indiquez votre taux.",
+            );
+          }}
+        />
+        <span>
+          <strong>Je ne facture pas la TVA</strong> (micro-entreprise, franchise en base)
+          <small>Le bon de vente portera la mention « TVA non applicable, article 293 B du CGI ».</small>
+        </span>
+      </label>
+      <div className="two-col">
+        <Field label="Taux de TVA (%)" hint="Utilisé pour le CA HT / TTC et le bon de vente.">
+          <input inputMode="decimal" value={vatRate} disabled={vatExempt || busy} onChange={(e) => setVatRate(e.target.value)} onBlur={saveRate} />
         </Field>
         <Field label="Prix saisis">
           <select
-            value={pricesAreTtc ? "ttc" : "ht"}
-            onChange={(e) => setPricesAreTtc(e.target.value === "ttc")}
+            value={settings.pricesAreTtc === 0 ? "ht" : "ttc"}
+            disabled={busy}
+            onChange={(e) => void save({ pricesAreTtc: e.target.value === "ttc" ? 1 : 0 })}
           >
             <option value="ttc">TTC</option>
             <option value="ht">Hors taxes</option>
@@ -521,7 +667,7 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: () => voi
         label="Marge mise en avant"
         hint={`${MARGIN_MODES.find((item) => item.id === marginMode)?.hint ?? ""} Les trois marges restent visibles sur la page Chiffre d'affaires.`}
       >
-        <select value={marginMode} onChange={(e) => setMarginMode(e.target.value as MarginMode)}>
+        <select value={marginMode} disabled={busy} onChange={(e) => void save({ marginMode: e.target.value as MarginMode })}>
           {MARGIN_MODES.map((item) => (
             <option key={item.id} value={item.id}>
               {item.label}
@@ -529,13 +675,83 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: () => voi
           ))}
         </select>
       </Field>
+      <Field label="Texte en bas du bon de vente" hint="Conditions, garantie, coordonnées bancaires… Laissez vide si inutile.">
+        <textarea
+          rows={3}
+          maxLength={600}
+          value={receiptFooter}
+          placeholder="Ex. : Meubles anciens vendus en l'état. Garantie 3 mois sur la restauration."
+          onChange={(e) => setReceiptFooter(e.target.value)}
+          onBlur={() => {
+            if (receiptFooter.trim() !== (settings.receiptFooter ?? "")) void save({ receiptFooter: receiptFooter.trim() });
+          }}
+        />
+      </Field>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
-      <div className="modal-actions">
-        <span />
-        <Button type="button" disabled={busy} onClick={() => void saveVat()}>
-          Enregistrer
-        </Button>
+      <p className="autosave-hint">Chaque changement est enregistré automatiquement.</p>
+    </div>
+  );
+}
+
+/** Default label paper and content, used each time the label window opens. */
+function LabelDefaultsForm({ onMessage }: { onMessage: (message: string) => void }) {
+  const [options, setOptions] = useState<LabelOptions>(loadLabelOptions);
+  function patch(next: Partial<LabelOptions>) {
+    const merged = sanitizeLabelOptions({ ...options, ...next });
+    setOptions(merged);
+    storeLabelOptions(merged);
+    onMessage("Réglage des étiquettes enregistré.");
+  }
+  return (
+    <div className="form-stack padded">
+      <div className="two-col">
+        <Field label="Papier">
+          <select value={options.mode} onChange={(e) => patch({ mode: e.target.value === "rouleau" ? "rouleau" : "planche" })}>
+            <option value="planche">Feuille A4 d&apos;étiquettes</option>
+            <option value="rouleau">Rouleau (imprimante d&apos;étiquettes)</option>
+          </select>
+        </Field>
+        {options.mode === "planche" ? (
+          <Field label="Taille des étiquettes">
+            <select value={options.preset} onChange={(e) => patch({ preset: e.target.value as SheetPresetId })}>
+              {SHEET_PRESETS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : (
+          <div className="two-col">
+            <Field label="Largeur (mm)">
+              <input type="number" min={15} max={200} value={options.rollWidth} onChange={(e) => patch({ rollWidth: Number(e.target.value) })} />
+            </Field>
+            <Field label="Hauteur (mm)">
+              <input type="number" min={10} max={200} value={options.rollHeight} onChange={(e) => patch({ rollHeight: Number(e.target.value) })} />
+            </Field>
+          </div>
+        )}
       </div>
+      <div className="check-grid">
+        {(
+          [
+            ["showShop", "Nom ou logo de la boutique"],
+            ["showDetails", "Matière, époque, style"],
+            ["showDimensions", "Dimensions"],
+            ["showDescription", "Description"],
+            ["showPrice", "Prix (TTC)"],
+            ["showReference", "Référence"],
+            ["showFrame", "Cadre décoratif"],
+            ["showBarcode", "Code-barres (avec une douchette)"],
+          ] as const
+        ).map(([key, label]) => (
+          <label key={key} className="check-row">
+            <input type="checkbox" checked={options[key]} onChange={(e) => patch({ [key]: e.target.checked })} />
+            <span>{label}</span>
+          </label>
+        ))}
+      </div>
+      <p className="autosave-hint">Ces choix sont repris à chaque impression ; vous pouvez toujours les changer au moment d&apos;imprimer.</p>
     </div>
   );
 }
@@ -653,7 +869,7 @@ function CategoriesForm({
 
   return (
     <div className="form-stack padded">
-      <ul className="category-list">
+      <ul className="category-list compact">
         {list.map((name, index) => {
           const count = countOf(name);
           return (
@@ -873,27 +1089,17 @@ function ArticleSettingsForm({ settings, onMessage }: { settings: Settings; onMe
   );
 }
 
-const UPDATE_TEXT: Record<UpdateState["status"], string> = {
-  idle: "Vérification automatique au démarrage.",
-  unsupported: "Mises à jour automatiques non disponibles pour cette installation (version portable).",
-  checking: "Recherche en cours...",
-  "up-to-date": "Stockat est à jour.",
-  downloading: "Téléchargement de la nouvelle version...",
-  ready: "Nouvelle version prête : elle s'installera à la fermeture.",
-  error: "Impossible de vérifier pour l'instant (pas de connexion ?). Stockat réessaiera tout seul.",
-};
-
 function UpdateCheck() {
-  const [state, setState] = useState<UpdateState | null>(null);
-  useEffect(() => {
-    const desktop = window.stockat;
-    if (!desktop?.getUpdateState || !desktop.onUpdateState) return;
-    void desktop.getUpdateState().then(setState).catch(() => undefined);
-    return desktop.onUpdateState(setState);
-  }, []);
+  const [state, setState] = useUpdateState();
+  const banner = updateBanner(state);
   return (
     <div className="form-stack padded">
-      <p>{state ? UPDATE_TEXT[state.status] : UPDATE_TEXT.idle}</p>
+      <p>{updateStatusText(state)}</p>
+      {banner?.percent != null ? (
+        <span className="update-progress" aria-hidden="true">
+          <span style={{ width: `${banner.percent}%` }} />
+        </span>
+      ) : null}
       <div className="page-actions">
         <Button
           type="button"
@@ -905,10 +1111,68 @@ function UpdateCheck() {
         </Button>
         {state?.status === "ready" ? (
           <Button type="button" onClick={() => void window.stockat?.installUpdate?.()}>
-            Redémarrer et installer
+            Installer maintenant
           </Button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/** Text size and shop mode, saved as soon as they are changed (like the colour theme). */
+function DisplayForm({ settings, onMessage }: { settings: Settings; onMessage: (message: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  async function save(partial: Partial<Settings>, message: string) {
+    setBusy(true);
+    try {
+      await saveSettings(partial);
+      onMessage(message);
+    } catch {
+      onMessage("Impossible d’enregistrer ce réglage.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const current = settings.textSize ?? "normal";
+  return (
+    <div className="form-stack padded">
+      <div className="field">
+        <span className="field-label">Taille du texte</span>
+        <div className="segmented text-size-choice" role="radiogroup" aria-label="Taille du texte">
+          {TEXT_SIZES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="radio"
+              aria-checked={current === item.id}
+              className={current === item.id ? "on" : ""}
+              disabled={busy}
+              style={{ fontSize: `${item.factor}em` }}
+              onClick={() => void save({ textSize: item.id as TextSize }, `Taille du texte : ${item.label.toLowerCase()}.`)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <span className="field-hint">Agrandit tout Stockat, menus et boutons compris.</span>
+      </div>
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={Boolean(settings.hidePurchasePrices)}
+          disabled={busy}
+          onChange={(e) =>
+            void save(
+              { hidePurchasePrices: e.target.checked },
+              e.target.checked ? "Prix d’achat masqués en boutique." : "Prix d’achat affichés.",
+            )
+          }
+        />
+        <span>
+          <strong>Masquer les prix d&apos;achat et les marges</strong> sur la page Articles et le tableau de bord
+          <small>Utile si vos clients peuvent voir l&apos;écran. Les prix restent visibles dans la fiche de chaque article.</small>
+        </span>
+      </label>
     </div>
   );
 }
