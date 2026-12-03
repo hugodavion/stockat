@@ -141,7 +141,7 @@ function validateBackupJson(json) {
   }
   if (
     !data ||
-    (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5) ||
+    (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5 && data.version !== 6) ||
     !Array.isArray(data.products) ||
     !Array.isArray(data.movements)
   ) {
