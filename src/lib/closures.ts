@@ -116,3 +116,18 @@ export async function checkClosures(closures: DayClosure[]): Promise<string | nu
 export function dateForSale(isoDate: string, closingOn: boolean, closures: DayClosure[], now: Date): string {
   return closingOn && isDayClosed(localDay(isoDate), closures, now) ? now.toISOString() : isoDate;
 }
+
+/**
+ * First closed day whose lines no longer match its closure (count or total),
+ * else null. The fingerprints only protect the closures themselves: this also
+ * catches a day changed afterwards, for instance while the setting was off.
+ */
+export function closureMismatch(lines: BookLine[], closures: DayClosure[]): string | null {
+  const byDay = new Map<string, BookLine[]>();
+  for (const line of lines) byDay.set(line.day, [...(byDay.get(line.day) ?? []), line]);
+  for (const item of sortedByDay(closures)) {
+    const totals = bookTotals(byDay.get(item.day) ?? []);
+    if (totals.count !== item.count || totals.totalCents !== item.totalCents) return item.day;
+  }
+  return null;
+}

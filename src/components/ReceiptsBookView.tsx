@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Button, Empty } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
-import { checkClosures, closedThrough } from "@/lib/closures";
+import { checkClosures, closedThrough, closureMismatch } from "@/lib/closures";
 import { db } from "@/lib/db";
 import { isDesktop } from "@/lib/desktop";
 import { buildSimpleWorkbook, saveExcelFile } from "@/lib/excel";
@@ -48,6 +48,8 @@ export function ReceiptsBookView() {
     () => buildReceiptsBook({ sales, movements, reservations, products }),
     [sales, movements, reservations, products],
   );
+  // A closed day whose sales changed afterwards (setting turned off then on again).
+  const changedDay = useMemo(() => closureMismatch(all, closures.list), [all, closures.list]);
   // Months that have lines, the current one included, then one "whole year" entry per year.
   const periods = useMemo(() => {
     const months = new Set([...all.map((line) => line.day.slice(0, 7)), localDay(new Date().toISOString()).slice(0, 7)]);
@@ -157,6 +159,12 @@ export function ReceiptsBookView() {
       {closures.broken ? (
         <p className="form-error no-print" role="alert">
           Les clôtures ont été modifiées en dehors de Stockat (journée du {dayLabel(closures.broken)}).
+        </p>
+      ) : null}
+      {!closures.broken && changedDay ? (
+        <p className="form-error no-print" role="alert">
+          La journée du {dayLabel(changedDay)} a changé depuis sa clôture (vente ou acompte modifié pendant que le
+          réglage « Figer les journées » était désactivé).
         </p>
       ) : null}
       {message ? <p className="toast no-print">{message}</p> : null}

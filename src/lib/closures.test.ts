@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { checkClosures, closableThrough, closeDays, closedThrough, isDayClosed } from "@/lib/closures";
+import { checkClosures, closableThrough, closeDays, closedThrough, closureMismatch, isDayClosed } from "@/lib/closures";
 import type { BookLine } from "@/lib/receiptsBook";
 import type { DayClosure } from "@/lib/types";
 
@@ -80,5 +80,15 @@ describe("cloture des journees", () => {
     expect(next).toHaveLength(1);
     expect(next[0]).toMatchObject({ previousHash: first[0].hash, cumulativeCents: 1400 });
     expect(await checkClosures([...first, ...next])).toBeNull();
+  });
+
+  it("repere une journee cloturee dont les lignes ont change depuis", async () => {
+    const lines = [bookLine("2026-11-01", 1000), bookLine("2026-11-02", 2000)];
+    const closures = await closeDays(lines, [], local("2026-12-11"));
+    expect(closureMismatch(lines, closures)).toBeNull();
+    // A sale typed later at a closed date while the setting was off.
+    expect(closureMismatch([...lines, bookLine("2026-11-02", 500, "vente:late")], closures)).toBe("2026-11-02");
+    // A closed day whose lines all disappeared.
+    expect(closureMismatch([lines[1]], closures)).toBe("2026-11-01");
   });
 });
