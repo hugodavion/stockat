@@ -230,6 +230,8 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
         createdAt: now,
         updatedAt: now,
         reversalOfId: editing?.id,
+        // A corrected object stays in its lot, so the register mention keeps counting it.
+        lotId: editing?.lotId,
         paymentMethod: isPurchase ? validPayment(input.paymentMethod) : undefined,
         sellerId,
         migrationQuality: "exact",
