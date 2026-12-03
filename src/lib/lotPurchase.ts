@@ -1,7 +1,7 @@
 import { bumpInventory, db } from "@/lib/db";
 import { newId, nowIso } from "@/lib/format";
 import { splitUnitPrices } from "@/lib/lots";
-import { cleanSellerId, partySnapshot, validDate, validPayment } from "@/lib/movements";
+import { cleanSellerId, partySnapshot, settingsSnapshot, validDate, validPayment } from "@/lib/movements";
 import { nextRegisterNumber } from "@/lib/purchaseRegister";
 import { suggestReference } from "@/lib/reference";
 import type { Movement, PaymentMethod, Product, SellerIdentity } from "@/lib/types";
@@ -71,12 +71,13 @@ export async function saveLotPurchase(input: SaveLotPurchaseInput): Promise<stri
   const paymentMethod = validPayment(input.paymentMethod);
   const lotId = newId();
 
-  await db.transaction("rw", [db.products, db.movements, db.parties], async () => {
+  await db.transaction("rw", [db.products, db.movements, db.parties, db.settings], async () => {
     // Read inside the transaction so that numbers and references stay unique.
     const allMovements = await db.movements.toArray();
     const references = (await db.products.toArray()).map((item) => item.reference);
     let registerNumber = nextRegisterNumber(allMovements);
     const party = await partySnapshot("fournisseur", input.party, sellerId);
+    const snapshot = settingsSnapshot(await db.settings.get("main"));
     const stamp = nowIso();
     for (const [index, line] of input.lines.entries()) {
       const reference = suggestReference(line.category, references);
@@ -111,6 +112,7 @@ export async function saveLotPurchase(input: SaveLotPurchaseInput): Promise<stri
         unitPriceCents: unitCents,
         unitCost: unitCents / 100,
         unitCostCents: unitCents,
+        ...snapshot,
         registerNumber,
         lotId,
         productReference: reference,
