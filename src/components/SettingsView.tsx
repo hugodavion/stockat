@@ -237,7 +237,7 @@ export function SettingsView() {
       </nav>
 
       {tab === "boutique" ? (
-        <>
+        <div className="settings-grid">
       <section className="panel form-narrow">
         <div className="panel-head">
           <h2>Identité</h2>
@@ -250,11 +250,11 @@ export function SettingsView() {
         </div>
         {settings ? <VatForm settings={settings} onSaved={setMessage} /> : null}
       </section>
-        </>
+        </div>
       ) : null}
 
       {tab === "articles" ? (
-        <>
+        <div className="settings-grid">
       <section className="panel form-narrow">
         <div className="panel-head">
           <h2>Catégories</h2>
@@ -276,11 +276,11 @@ export function SettingsView() {
         </div>
         <LabelDefaultsForm onMessage={setMessage} />
       </section>
-        </>
+        </div>
       ) : null}
 
       {tab === "apparence" ? (
-        <>
+        <div className="settings-grid">
       <section className="panel">
         <div className="panel-head">
           <h2>Affichage</h2>
@@ -288,7 +288,7 @@ export function SettingsView() {
         </div>
         {settings ? <DisplayForm settings={settings} onMessage={setMessage} /> : null}
       </section>
-      <section className="panel">
+      <section className="panel span-all">
         <div className="panel-head">
           <h2>Couleurs</h2>
           <span>Thèmes conçus pour rester lisibles</span>
@@ -297,12 +297,12 @@ export function SettingsView() {
           <ThemeForm settings={settings} onSaved={() => setMessage("Thème enregistré.")} />
         ) : null}
       </section>
-        </>
+        </div>
       ) : null}
 
       {tab === "sauvegardes" ? (
-        <>
-      <section className="panel">
+        <div className="settings-grid">
+      <section className="panel span-all">
         <div className="panel-head">
           <h2>Export, import et sauvegarde</h2>
         </div>
@@ -393,7 +393,7 @@ export function SettingsView() {
           )}
         </div>
       </section>
-      <details className="danger-zone">
+      <details className="danger-zone span-all">
         <summary>Zone sensible</summary>
         <div className="setting-grid">
           <article>
@@ -405,11 +405,11 @@ export function SettingsView() {
           </article>
         </div>
       </details>
-        </>
+        </div>
       ) : null}
 
       {tab === "maj" ? (
-        <>
+        <div className="settings-grid">
       {desktop ? (
         <section className="panel form-narrow">
           <div className="panel-head">
@@ -419,7 +419,7 @@ export function SettingsView() {
           <UpdateCheck />
         </section>
       ) : null}
-        </>
+        </div>
       ) : null}
 
       {message ? <p className="toast" role="status" aria-live="polite">{message}</p> : null}
