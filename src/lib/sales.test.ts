@@ -59,6 +59,27 @@ afterAll(async () => {
 });
 
 describe("ventes groupées", () => {
+  it("cree le client tape dans la vente, ou reprend sa fiche existante", async () => {
+    const first = await saveSale({
+      lines: [{ productId: chair.id, quantity: 1, unitPrice: 80 }],
+      date: "2026-10-22T12:00:00.000Z",
+      customerName: "  M.  Durand ",
+      paymentMethod: "especes",
+      deliveryStatus: "non_requise",
+    });
+    expect(await db.sales.get(first)).toMatchObject({ customerName: "M. Durand" });
+    const created = (await db.parties.toArray()).filter((item) => item.name === "M. Durand");
+    expect(created).toHaveLength(1);
+    await saveSale({
+      lines: [{ productId: product.id, quantity: 1, unitPrice: 250 }],
+      date: "2026-10-23T12:00:00.000Z",
+      customerName: "mme martin",
+      paymentMethod: "especes",
+      deliveryStatus: "non_requise",
+    });
+    expect((await db.parties.toArray()).filter((item) => item.name.toLowerCase() === "mme martin")).toHaveLength(1);
+  });
+
   it("écrit un seul bon pour plusieurs meubles", async () => {
     const saleId = await saveSale({
       lines: [

@@ -2591,6 +2591,38 @@ button:disabled {
   margin-bottom: 12px;
 }
 
+/* Sale form: the amount to collect, large enough to read from a distance. */
+.sale-total {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 18px;
+  border: 2px solid var(--gold);
+  border-radius: 14px;
+  background: var(--inset);
+}
+
+.sale-total > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sale-total span {
+  font-weight: 600;
+}
+
+.sale-total strong {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 32px;
+  line-height: 1.1;
+}
+
+.sale-total small {
+  color: var(--muted);
+}
+
 .check-row {
   display: flex;
   gap: 10px;
