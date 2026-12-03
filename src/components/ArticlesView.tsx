@@ -34,6 +34,8 @@ export function ArticlesView() {
   const [archivedOnly, setArchivedOnly] = useState(false);
   const [onlyDormant, setOnlyDormant] = useState(params.get("dormants") === "1");
   const dormantDays = settings?.dormantDays ?? DEFAULT_DORMANT_DAYS;
+  // Shop mode: customers may see this screen, so purchase prices and margins can be hidden.
+  const hidePurchase = Boolean(settings?.hidePurchasePrices);
   const dormantCount = rows.filter((item) => (daysSince(item.inStockSince) ?? 0) >= dormantDays).length;
   const archivedRows = useMemo(
     () => buildRows(products, movements, true).filter((item) => item.archived === 1),
@@ -214,12 +216,16 @@ export function ArticlesView() {
           <span>
             Valeur de vente <strong>{money(totals.sale)}</strong>
           </span>
-          <span>
-            Valeur d&apos;achat <strong>{money(totals.purchase)}</strong>
-          </span>
-          <span>
-            Marge potentielle <strong>{money(totals.sale - totals.purchase)}</strong>
-          </span>
+          {hidePurchase ? null : (
+            <>
+              <span>
+                Valeur d&apos;achat <strong>{money(totals.purchase)}</strong>
+              </span>
+              <span>
+                Marge potentielle <strong>{money(totals.sale - totals.purchase)}</strong>
+              </span>
+            </>
+          )}
           <span>
             {qty(totals.pieces)} pièce{totals.pieces > 1 ? "s" : ""} en stock
           </span>
@@ -247,6 +253,7 @@ export function ArticlesView() {
               key={item.id}
               item={item}
               dormantDays={dormantDays}
+              hidePurchase={hidePurchase}
               onOpen={() => openProduct(item.id)}
               onSell={() => openMovement({ type: "sortie", productId: item.id, reason: "vente" })}
               onBuy={() => openMovement({ type: "entree", productId: item.id, reason: "achat" })}
@@ -262,6 +269,7 @@ export function ArticlesView() {
 
 function ArticleCard({
   dormantDays,
+  hidePurchase,
   item,
   onOpen,
   onSell,
@@ -271,6 +279,7 @@ function ArticleCard({
 }: {
   item: ProductRow;
   dormantDays: number;
+  hidePurchase: boolean;
   onOpen: () => void;
   onSell: () => void;
   onBuy: () => void;
@@ -312,10 +321,12 @@ function ArticleCard({
             <span>Disponible</span>
             <strong className={item.isAlert || item.isOut ? "alert-text" : ""}>{qty(item.sellable ?? item.available)}</strong>
           </div>
-          <div>
-            <span>Achat</span>
-            <strong>{money(item.purchasePrice)}</strong>
-          </div>
+          {hidePurchase ? null : (
+            <div>
+              <span>Achat</span>
+              <strong>{money(item.purchasePrice)}</strong>
+            </div>
+          )}
           <div>
             <span>Vente</span>
             <strong>{money(item.salePrice)}</strong>
