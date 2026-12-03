@@ -4,6 +4,7 @@
 
 - Nouvelles couleurs, plus harmonieuses : « Bordeaux et lin » (par défaut), « Bleu ardoise et sable », « Sauge et crème », « Prune », « Nuit » et « Contraste élevé ».
 - Nouveau thème « Noël » : rouge, vert sapin et doré (Réglages › Apparence).
+- Les anciens fichiers d'installation téléchargés par les mises à jour sont supprimés automatiquement (jusqu'à 567 Mo libérés). Les données de la boutique ne sont pas concernées.
 - Le bon de vente s'affiche comme une vraie page avant l'impression.
 - L'assistant « Par écrit » est retiré : les boutons Vendre et Achat restent le moyen le plus simple et le plus sûr. Les mises à jour sont aussi bien plus légères à télécharger.
 - Petites retouches : croix de fermeture et bouton « Plus » bien centrés, flèche des listes déroulantes qui ne déborde plus, cases à cocher aux couleurs du thème.
