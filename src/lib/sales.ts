@@ -1,3 +1,4 @@
+import { dateForSale } from "@/lib/closures";
 import { bumpInventory, db } from "@/lib/db";
 import { newId, nowIso } from "@/lib/format";
 import { nextReceiptNumber } from "@/lib/receipts";
@@ -73,9 +74,11 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
   let saleId = "";
   await db.transaction(
     "rw",
-    [db.products, db.movements, db.parties, db.settings, db.sales, db.reservations, db.restorationCosts],
+    [db.products, db.movements, db.parties, db.settings, db.sales, db.reservations, db.restorationCosts, db.closures],
     async () => {
       const allMovements = await db.movements.toArray();
+      const closingOn = (await db.settings.get("main"))?.closeDays === true;
+      const saleDate = dateForSale(date.toISOString(), closingOn, closingOn ? await db.closures.toArray() : [], new Date());
       const products = await db.products.bulkGet([...merged.keys()]);
       const reservations = await db.reservations.where("status").equals("active").toArray();
       const converted = input.reservationId
@@ -108,11 +111,11 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
         : await findOrCreateClient(input.customerName);
       const stamp = nowIso();
       saleId = newId();
-      const receiptNumber = nextReceiptNumber(allMovements, date.toISOString());
+      const receiptNumber = nextReceiptNumber(allMovements, saleDate);
       const sale: Sale = {
         id: saleId,
         receiptNumber,
-        date: date.toISOString(),
+        date: saleDate,
         partyId: party?.id,
         customerName: party?.name ?? "",
         customerAddress: party?.address ?? "",

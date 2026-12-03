@@ -6,6 +6,7 @@ import { useInventoryContext, type MovementPreset } from "@/components/Inventory
 import { ENTRY_REASONS, EXIT_REASONS, REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { fromDateInput, money, nowIso, parseAmount, parseQty, qty, toDateInput } from "@/lib/format";
 import { useInventory } from "@/hooks/useInventory";
+import { useClosedDayNotice } from "@/hooks/useClosedDayNotice";
 import { saveMovement } from "@/lib/movements";
 import type { Movement, MovementReason, MovementType, PaymentMethod, Product, SellerIdentity } from "@/lib/types";
 import type { ProductRow } from "@/lib/types";
@@ -68,6 +69,7 @@ function MovementFormInner({
         : "",
   );
   const [date, setDate] = useState(toDateInput(editing?.date ?? nowIso()));
+  const closedNotice = useClosedDayNotice(date, type === "sortie" && reason === "vente");
   const [party, setParty] = useState(editing?.party ?? "");
   const [note, setNote] = useState(editing?.note ?? "");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">(editing?.paymentMethod ?? "");
@@ -296,7 +298,7 @@ function MovementFormInner({
               onChange={(e) => setUnitPrice(e.target.value)}
             />
           </Field>
-          <Field label="Date">
+          <Field label="Date" hint={closedNotice}>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
         </div>

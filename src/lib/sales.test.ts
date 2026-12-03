@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { db, ensureSettings } from "@/lib/db";
+import { db, ensureSettings, saveSettings } from "@/lib/db";
 import { saveReservation } from "@/lib/reservations";
 import { addRestorationCost } from "@/lib/restoration";
 import { saveSale, voidSale } from "@/lib/sales";
@@ -158,5 +158,41 @@ describe("ventes groupées", () => {
     await voidSale(saleId);
     expect((await db.reservations.get(reservationId))?.status).toBe("active");
     expect((await db.products.get(product.id))?.status).toBe("reserve");
+  });
+});
+
+const closedAgo = (n: number) => {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, 12).toISOString();
+};
+const sameLocalDay = (iso: string, ref: Date) => new Date(iso).toDateString() === ref.toDateString();
+
+describe("journees cloturees", () => {
+  const sell = (date: string) =>
+    saveSale({
+      lines: [{ productId: chair.id, quantity: 1, unitPrice: 80 }],
+      date,
+      paymentMethod: "especes",
+      deliveryStatus: "non_requise",
+    });
+
+  it("enregistre aujourd'hui une vente datee d'une journee cloturee", async () => {
+    await saveSettings({ closeDays: true });
+    const id = await sell(closedAgo(20));
+    const sale = await db.sales.get(id);
+    expect(sameLocalDay(sale!.date, new Date())).toBe(true);
+    const lines = await db.movements.where("saleId").equals(id).toArray();
+    expect(lines.every((line) => line.date === sale!.date)).toBe(true);
+  });
+
+  it("garde la date d'une vente des 7 derniers jours", async () => {
+    await saveSettings({ closeDays: true });
+    const date = closedAgo(3);
+    expect((await db.sales.get(await sell(date)))?.date).toBe(date);
+  });
+
+  it("garde la date quand la cloture est desactivee", async () => {
+    const date = closedAgo(20);
+    expect((await db.sales.get(await sell(date)))?.date).toBe(date);
   });
 });

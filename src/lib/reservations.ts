@@ -1,4 +1,6 @@
+import { isDayClosed } from "@/lib/closures";
 import { bumpInventory, db } from "@/lib/db";
+import { localDay } from "@/lib/receiptsBook";
 import { newId, nowIso } from "@/lib/format";
 import { stockOf } from "@/lib/stock";
 import type { PaymentMethod, Reservation } from "@/lib/types";
@@ -18,7 +20,17 @@ export async function saveReservation(input: {
   const expires = new Date(input.expiresAt);
   if (Number.isNaN(expires.getTime()) || expires <= new Date()) throw new Error("Choisissez une échéance future.");
   const id = input.id ?? newId();
-  await db.transaction("rw", db.products, db.movements, db.parties, db.reservations, async () => {
+  await db.transaction("rw", [db.products, db.movements, db.parties, db.reservations, db.settings, db.closures], async () => {
+    const previous = input.id ? await db.reservations.get(input.id) : undefined;
+    if (previous && (await db.settings.get("main"))?.closeDays === true) {
+      const depositChanged =
+        Math.max(0, Math.round(input.deposit * 100)) !== previous.depositCents ||
+        input.depositPaymentMethod !== previous.depositPaymentMethod;
+      // The deposit is a line of the receipts book on the day it was taken: a closed day must not change.
+      if (depositChanged && isDayClosed(localDay(previous.createdAt), await db.closures.toArray(), new Date())) {
+        throw new Error("L'acompte de cette réservation date d'une journée clôturée : il ne peut plus être modifié.");
+      }
+    }
     const [product, party] = await Promise.all([
       db.products.get(input.productId),
       db.parties.get(input.partyId),
