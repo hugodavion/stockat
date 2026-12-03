@@ -76,6 +76,8 @@ export type Movement = {
    * purchase is recorded and never recomputed: like a paper register.
    */
   registerNumber?: number;
+  /** Same id on every purchase bought together for one price (achat en lot). */
+  lotId?: string;
   productReference?: string;
   productName?: string;
   businessName?: string;
