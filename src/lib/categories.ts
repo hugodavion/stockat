@@ -57,6 +57,8 @@ export const PAYMENT_LABEL: Record<string, string> = {
   virement: "Virement",
   cheque: "Chèque",
   autre: "Autre",
+  depot: "Dépôt-vente",
+  restitution: "Rendu au déposant",
 };
 
 export const REASON_LABEL: Record<string, string> = {

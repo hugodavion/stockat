@@ -9,11 +9,15 @@ export type MovementReason =
   | "retour"
   | "perte"
   | "inventaire"
-  | "autre";
+  | "autre"
+  /** Entree of a piece left on consignment (dépôt-vente). */
+  | "depot"
+  /** Sortie of an unsold consigned piece handed back to its depositor. */
+  | "restitution";
 
 export type ProductStatus = "en_stock" | "reserve" | "restauration" | "vendu";
 
-export type PartyKind = "client" | "fournisseur";
+export type PartyKind = "client" | "fournisseur" | "deposant";
 // "foret" (Sauge et creme) was removed in 1.4.0: a saved "foret" falls back to the default theme.
 export type ThemeId = "terre" | "ocean" | "prune" | "noel" | "nuit" | "contraste" | "perso";
 export type MarginMode = "ttc" | "ht" | "tva-marge";
@@ -21,6 +25,26 @@ export type TextSize = "normal" | "grand" | "tres-grand";
 export type PaymentMethod = "non_renseigne" | "especes" | "carte" | "virement" | "cheque" | "autre";
 export type FurnitureCondition = "non_renseigne" | "excellent" | "bon" | "usage" | "a_restaurer" | "restaure";
 export type DeliveryStatus = "non_requise" | "a_planifier" | "planifiee" | "livree" | "annulee";
+
+/**
+ * A piece left on consignment: the shop sells it for the depositor and keeps a
+ * commission (a percentage, or the price minus a promised net).
+ */
+export type Consignment = {
+  partyId: string;
+  /** Shared by the pieces of one deposit (one slip). */
+  depositId: string;
+  commissionPercent?: number;
+  netCents?: number;
+  /** With a promised net: the depositor gets it even when the piece sells for less. */
+  netGuaranteed?: boolean;
+  /** End of the contract, local day AAAA-MM-JJ. */
+  endDate?: string;
+  paidAt?: string;
+  paidCents?: number;
+  paidMethod?: PaymentMethod;
+  returnedAt?: string;
+};
 
 export type Product = {
   id: string;
@@ -53,6 +77,8 @@ export type Product = {
   provenance?: string;
   supplierInvoiceNumber?: string;
   status: ProductStatus;
+  /** Set only for a piece on consignment. */
+  consignment?: Consignment;
   archived: 0 | 1;
   createdAt: string;
   updatedAt: string;
@@ -78,6 +104,10 @@ export type Movement = {
   registerNumber?: number;
   /** Same id on every purchase bought together for one price (achat en lot). */
   lotId?: string;
+  /** Deposit (dépôt-vente) this entree belongs to. */
+  depositId?: string;
+  /** Sale of a consigned piece: the shop's commission for the whole line, TTC, frozen at sale time. */
+  consignmentCommissionCents?: number;
   productReference?: string;
   productName?: string;
   businessName?: string;
@@ -282,6 +312,8 @@ export type Settings = {
   vatMarginScheme?: boolean;
   /** Receipts book: freeze days more than 7 days old (off by default). */
   closeDays?: boolean;
+  /** Show the consignment (dépôt-vente) tab and windows (off by default). */
+  consignment?: boolean;
   /** Colours of "Ma palette" (theme "perso"); kept even when another theme is chosen. */
   customColors?: { primary: string; second: string; paper: string };
 };
