@@ -1618,6 +1618,25 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* Signature boxes at the bottom of the deposit slip. */
+.deposit-signatures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 32px;
+}
+
+.deposit-signatures p {
+  min-height: 80px;
+  border-top: 1px solid currentColor;
+  padding-top: 6px;
+}
+
+.deposit-doc-heading {
+  margin: 18px 0 6px;
+  font-size: 1em;
+}
+
 .deposit-group {
   margin-bottom: 24px;
 }
