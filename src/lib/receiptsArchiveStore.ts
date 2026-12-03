@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { readBookSources } from "@/lib/closuresStore";
 import { closuresCsv, receiptsBookCsv } from "@/lib/receiptsArchive";
 import { buildReceiptsBook } from "@/lib/receiptsBook";
 
@@ -16,13 +16,8 @@ let lastWritten = "";
 export async function archiveReceipts(reason: Reason): Promise<void> {
   const desktop = typeof window === "undefined" ? undefined : window.stockat;
   if (!desktop?.archiveReceipts) return;
-  const [sales, movements, reservations, products, closures] = await Promise.all([
-    db.sales.toArray(),
-    db.movements.toArray(),
-    db.reservations.toArray(),
-    db.products.toArray(),
-    db.closures.toArray(),
-  ]);
+  // One read transaction: the book and the closures written side by side match.
+  const { sales, movements, reservations, products, closures } = await readBookSources();
   const lines = buildReceiptsBook({ sales, movements, reservations, products });
   // Nothing received yet: no empty file.
   if (!lines.length) return;

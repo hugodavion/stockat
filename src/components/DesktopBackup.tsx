@@ -52,11 +52,26 @@ export function DesktopBackup({ settings, ready }: { settings?: Settings; ready:
           const data = await exportBackup({ photos: false });
           await window.stockat?.saveBackup(JSON.stringify(data));
           await syncPhotos();
+          // The backup itself is done: a failing archive copy below gets its own
+          // message instead of claiming that the backup failed.
+          const archiveErrors: string[] = [];
           // Copy of the purchase register with fingerprints (Documents › Stockat › sauvegardes › registre).
-          await archiveRegister("courant");
+          await archiveRegister("courant").catch((error: unknown) => {
+            console.error(error);
+            archiveErrors.push("registre des achats");
+          });
           // Same for the receipts book and its day closures (… › sauvegardes › recettes).
-          await archiveReceipts("courant");
-          if (active) setError("");
+          await archiveReceipts("courant").catch((error: unknown) => {
+            console.error(error);
+            archiveErrors.push("livre des recettes");
+          });
+          if (active) {
+            setError(
+              archiveErrors.length
+                ? `Sauvegarde faite, mais la copie du ${archiveErrors.join(" et du ")} n’a pas pu être enregistrée.`
+                : "",
+            );
+          }
         } catch (saveError) {
           console.error(saveError);
           if (active) {
