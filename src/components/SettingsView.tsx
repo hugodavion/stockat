@@ -684,6 +684,7 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: (message:
   const { save, busy, error, setError } = useSettingsSaver(onSaved);
   const marginMode = marginModeOf(settings);
   const vatExempt = Boolean(settings.vatExempt);
+  const marginScheme = !vatExempt && Boolean(settings.vatMarginScheme);
 
   function saveRate() {
     const n = Number(vatRate.replace(",", "."));
@@ -705,7 +706,8 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: (message:
             // Under the VAT franchise every sale is recorded at 0 % VAT.
             if (e.target.checked) setVatRate("0");
             void save(
-              e.target.checked ? { vatExempt: true, vatRate: 0 } : { vatExempt: false },
+              // The two schemes exclude each other: the franchise wins.
+              e.target.checked ? { vatExempt: true, vatRate: 0, vatMarginScheme: false } : { vatExempt: false },
               e.target.checked ? "Franchise de TVA enregistrée." : "TVA réactivée : indiquez votre taux.",
             );
           }}
@@ -713,6 +715,27 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: (message:
         <span>
           <strong>Je ne facture pas la TVA</strong> (micro-entreprise, franchise en base)
           <small>Le bon de vente portera la mention « TVA non applicable, article 293 B du CGI ».</small>
+        </span>
+      </label>
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={marginScheme}
+          disabled={busy || vatExempt}
+          onChange={(e) =>
+            void save(
+              // This scheme also sets how margins are read (net of the VAT due on the margin).
+              e.target.checked ? { vatMarginScheme: true, marginMode: "tva-marge" } : { vatMarginScheme: false },
+              e.target.checked ? "Régime de la TVA sur la marge enregistré." : "Régime de la TVA sur la marge retiré.",
+            )
+          }
+        />
+        <span>
+          <strong>Je vends des biens d’occasion avec la TVA sur la marge</strong> (régime des biens d’occasion)
+          <small>
+            Le bon de vente n’affichera pas de TVA et portera la mention « Régime particulier – Biens d’occasion ».
+            Les marges seront calculées nettes de la TVA due sur la marge.
+          </small>
         </span>
       </label>
       <div className="two-col">
