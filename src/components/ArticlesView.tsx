@@ -111,8 +111,7 @@ export function ArticlesView() {
           <p className="eyebrow">Le catalogue</p>
           <h1>Articles</h1>
           <p className="page-hint">
-            Nouvel article crée la fiche du meuble. Achat note une entrée de stock sur un meuble déjà
-            au catalogue.
+            Nouvel article : créer la fiche d'un meuble. Achat : noter l'arrivée d'un meuble déjà dans le catalogue.
           </p>
         </div>
         <div className="page-actions">
@@ -366,7 +365,7 @@ function MoreActions({ actions }: { actions: { label: string; onClick: () => voi
   }, []);
   return (
     <details className="more-actions" ref={ref}>
-      <summary className="btn btn-ghost">Autres actions</summary>
+      <summary className="btn btn-ghost" title="Imprimer l'étiquette, réserver, noter un achat">Plus</summary>
       <div className="more-actions-menu" role="menu">
         {actions.map((action) => (
           <button
