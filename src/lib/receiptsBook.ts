@@ -1,3 +1,4 @@
+import { shopSale } from "@/lib/consignment";
 import { deliveryOf } from "@/lib/settlement";
 import type { Movement, PaymentMethod, Product, Reservation, Sale } from "@/lib/types";
 import { splitMovementMoney } from "@/lib/vat";
@@ -46,7 +47,8 @@ function cut(text: string): string {
 }
 
 function ttcCents(move: Movement): number {
-  return Math.round(splitMovementMoney(move).ttc * 100);
+  // A consigned piece is a receipt of its commission only.
+  return Math.round(splitMovementMoney(shopSale(move)).ttc * 100);
 }
 
 /** One line per receipt, deposit and void, in chronological order. */

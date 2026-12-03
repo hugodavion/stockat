@@ -1,3 +1,4 @@
+import { shopSale } from "@/lib/consignment";
 import type {
   InventoryStats,
   MarginMode,
@@ -133,8 +134,10 @@ export function saleCost(move: Movement, products: Product[] | Map<string, Produ
   return (product?.purchasePrice ?? 0) * move.quantity;
 }
 
-export function saleRevenue(move: Movement): number {
-  if (move.voidedAt || move.type !== "sortie" || move.reason !== "vente") return 0;
+export function saleRevenue(sold: Movement): number {
+  if (sold.voidedAt || sold.type !== "sortie" || sold.reason !== "vente") return 0;
+  // A consigned piece brings the shop only its commission.
+  const move = shopSale(sold);
   return Number.isSafeInteger(move.unitPriceCents)
     ? ((move.unitPriceCents ?? 0) * move.quantity) / 100
     : move.unitPrice * move.quantity;
