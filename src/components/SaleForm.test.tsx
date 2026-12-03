@@ -47,7 +47,8 @@ function fieldValue(element: HTMLElement) {
 describe("Vente depuis une réservation", () => {
   it("reprend le client, la quantité réservée et la réservation à convertir", () => {
     render(<SaleForm />);
-    expect(fieldValue(screen.getByRole("combobox", { name: "Client" }))).toBe("c1");
+    // Client field is now free text with suggestions: it shows the reserved client's name.
+    expect(fieldValue(screen.getByPlaceholderText("Client de passage"))).toBe("Mme Martin");
     expect(fieldValue(screen.getByRole("combobox", { name: "Réservation à convertir" }))).toBe("r1");
     expect(fieldValue(screen.getByLabelText("Quantité Table"))).toBe("1");
     expect(fieldValue(screen.getByLabelText("Prix Table"))).toBe("250");

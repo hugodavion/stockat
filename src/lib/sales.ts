@@ -2,7 +2,7 @@ import { bumpInventory, db } from "@/lib/db";
 import { newId, nowIso } from "@/lib/format";
 import { nextReceiptNumber } from "@/lib/receipts";
 import { stockOf } from "@/lib/stock";
-import type { DeliveryStatus, Movement, PaymentMethod, Sale } from "@/lib/types";
+import type { DeliveryStatus, Movement, Party, PaymentMethod, Sale } from "@/lib/types";
 
 export type SaleLineInput = {
   productId: string;
@@ -15,6 +15,8 @@ export type SaveSaleInput = {
   lines: SaleLineInput[];
   date: string;
   partyId?: string;
+  /** Name typed for a client not yet in the address book: the client card is created with the sale. */
+  customerName?: string;
   paymentMethod: PaymentMethod;
   paymentReference?: string;
   deliveryStatus: DeliveryStatus;
@@ -25,6 +27,33 @@ export type SaveSaleInput = {
   note?: string;
   reservationId?: string;
 };
+
+const normalizeName = (value: string) => value.trim().replace(/\s+/g, " ").toLocaleLowerCase("fr");
+
+/** Existing client with this name (case and spaces ignored), or a new client card. Runs inside the sale transaction. */
+async function findOrCreateClient(rawName: string | undefined): Promise<Party | undefined> {
+  const name = (rawName ?? "").trim().replace(/\s+/g, " ");
+  if (!name) return undefined;
+  const key = normalizeName(name);
+  const clients = await db.parties.where("kind").equals("client").toArray();
+  const known = clients.find((item) => normalizeName(item.name) === key);
+  if (known) return known;
+  const stamp = nowIso();
+  const party: Party = {
+    id: newId(),
+    kind: "client",
+    name,
+    nameNormalized: key,
+    phone: "",
+    email: "",
+    address: "",
+    note: "",
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
+  await db.parties.add(party);
+  return party;
+}
 
 export async function saveSale(input: SaveSaleInput): Promise<string> {
   if (!input.lines.length) throw new Error("Ajoutez au moins un article.");
@@ -74,7 +103,9 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
         }
       }
       const settings = await db.settings.get("main");
-      const party = input.partyId ? await db.parties.get(input.partyId) : undefined;
+      const party = input.partyId
+        ? await db.parties.get(input.partyId)
+        : await findOrCreateClient(input.customerName);
       const stamp = nowIso();
       saleId = newId();
       const receiptNumber = nextReceiptNumber(allMovements, date.toISOString());

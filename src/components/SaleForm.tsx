@@ -78,6 +78,10 @@ function SaleFormInner({
   const [codeError, setCodeError] = useState("");
   const [selectedProduct, setSelectedProduct] = useState("");
   const [partyId, setPartyId] = useState(presetReservation?.partyId ?? "");
+  // What the shop types in the client field: an existing client is matched by name, a new one is created on save.
+  const [customerName, setCustomerName] = useState(
+    () => parties.find((item) => item.id === presetReservation?.partyId)?.name ?? "",
+  );
   const [reservationId, setReservationId] = useState(presetReservation?.id ?? "");
   const [date, setDate] = useState(toDateInput(nowIso()));
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("non_renseigne");
@@ -131,6 +135,7 @@ function SaleFormInner({
         lines: lines.map(({ productId, quantity, unitPrice }) => ({ productId, quantity, unitPrice })),
         date: fromDateInput(date),
         partyId: partyId || undefined,
+        customerName: partyId ? undefined : customerName,
         reservationId: reservationId || undefined,
         paymentMethod,
         paymentReference,
@@ -209,12 +214,26 @@ function SaleFormInner({
           </div>
         ) : <p className="muted">Ajoutez au moins un article.</p>}
         <div className="two-col">
-          <Field label="Client">
-            <select value={partyId} onChange={(e) => setPartyId(e.target.value)}>
-              <option value="">Client de passage</option>
-              {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
-            </select>
+          <Field label="Client" hint="Laissez vide pour un client de passage. Un nouveau nom crée sa fiche.">
+            <input
+              value={customerName}
+              list="sale-clients"
+              placeholder="Client de passage"
+              onChange={(e) => {
+                const value = e.target.value;
+                setCustomerName(value);
+                const key = value.trim().toLocaleLowerCase("fr");
+                const known = clients.find((client) => client.name.trim().toLocaleLowerCase("fr") === key);
+                setPartyId(known?.id ?? "");
+              }}
+            />
+            <datalist id="sale-clients">
+              {clients.map((client) => (
+                <option key={client.id} value={client.name} />
+              ))}
+            </datalist>
           </Field>
+          {activeReservations.length || reservationId ? (
           <Field label="Réservation à convertir">
             <select value={reservationId} onChange={(e) => {
               const id = e.target.value;
@@ -222,6 +241,7 @@ function SaleFormInner({
               const reservation = reservations.find((item) => item.id === id);
               if (reservation) {
                 setPartyId(reservation.partyId);
+                setCustomerName(parties.find((item) => item.id === reservation.partyId)?.name ?? "");
                 const product = rows.find((item) => item.id === reservation.productId);
                 if (product) {
                   setLines((current) => {
@@ -239,6 +259,7 @@ function SaleFormInner({
               })}
             </select>
           </Field>
+          ) : null}
         </div>
         <div className="three-col">
           <Field label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
@@ -249,17 +270,33 @@ function SaleFormInner({
               <option value="cheque">Chèque</option><option value="autre">Autre</option>
             </select>
           </Field>
-          <Field label="Référence paiement"><input value={paymentReference} onChange={(e) => setPaymentReference(e.target.value)} /></Field>
+          {paymentMethod === "cheque" || paymentMethod === "virement" ? (
+            <Field label={paymentMethod === "cheque" ? "N° du chèque" : "Référence du virement"}>
+              <input value={paymentReference} onChange={(e) => setPaymentReference(e.target.value)} />
+            </Field>
+          ) : null}
         </div>
         <div className="three-col">
           <Field label="Livraison">
-            <select value={deliveryStatus} onChange={(e) => setDeliveryStatus(e.target.value as DeliveryStatus)}>
+            <select
+              value={deliveryStatus}
+              onChange={(e) => {
+                const next = e.target.value as DeliveryStatus;
+                setDeliveryStatus(next);
+                // Back to "Retrait boutique": no delivery fee may stay hidden in the total.
+                if (next === "non_requise") setDeliveryFee("0");
+              }}
+            >
               <option value="non_requise">Retrait boutique</option><option value="a_planifier">À planifier</option>
               <option value="planifiee">Planifiée</option><option value="livree">Livrée</option>
             </select>
           </Field>
-          <Field label="Date prévue"><input type="date" value={deliveryPlannedAt} onChange={(e) => setDeliveryPlannedAt(e.target.value)} /></Field>
-          <Field label="Frais de livraison"><input type="number" min="0" step="0.01" value={deliveryFee} onChange={(e) => setDeliveryFee(e.target.value)} /></Field>
+          {deliveryStatus !== "non_requise" ? (
+            <>
+              <Field label="Date prévue"><input type="date" value={deliveryPlannedAt} onChange={(e) => setDeliveryPlannedAt(e.target.value)} /></Field>
+              <Field label="Frais de livraison"><input type="number" min="0" step="0.01" value={deliveryFee} onChange={(e) => setDeliveryFee(e.target.value)} /></Field>
+            </>
+          ) : null}
         </div>
         {deliveryStatus !== "non_requise" ? (
           <>
@@ -268,16 +305,22 @@ function SaleFormInner({
           </>
         ) : null}
         <Field label="Note de vente"><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-        <p className="recap recap-box">
-          Total du bon : <strong>{money(settlement.dueCents / 100)}</strong>
+        <div className="sale-total" aria-live="polite">
+          <div>
+            <span>{settlement.depositCents > 0 ? (settlement.balanceCents < 0 ? "À rembourser" : "Reste à encaisser") : "Total à encaisser"}</span>
+            <strong>
+              {money(
+                settlement.depositCents > 0 ? Math.abs(settlement.balanceCents) / 100 : settlement.dueCents / 100,
+              )}
+            </strong>
+          </div>
           {settlement.depositCents > 0 ? (
-            <>
-              . Acompte déjà versé : <strong>{money(settlement.depositCents / 100)}</strong>
-              . {settlement.balanceCents < 0 ? "À rembourser" : "Reste à encaisser"} : <strong>{money(Math.abs(settlement.balanceCents) / 100)}</strong>
-            </>
+            <small>
+              Total du bon {money(settlement.dueCents / 100)} · Acompte déjà versé {money(settlement.depositCents / 100)}
+            </small>
           ) : null}
-          . Rien n’est écrit avant l’enregistrement.
-        </p>
+          <small>Rien n’est enregistré avant de cliquer sur « Enregistrer ».</small>
+        </div>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         <footer className="modal-actions">
           <Button type="button" variant="ghost" onClick={close}>Annuler</Button>
