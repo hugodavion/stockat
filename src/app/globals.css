@@ -2568,6 +2568,29 @@ button:disabled {
 }
 
 
+/* Article form: folded sections for everything beyond the essentials. */
+.form-more {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 14px;
+  background: var(--surface);
+}
+
+.form-more > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 4px 0;
+}
+
+.form-more[open] > summary {
+  margin-bottom: 12px;
+}
+
+.form-more > .field,
+.form-more > div {
+  margin-bottom: 12px;
+}
+
 .check-row {
   display: flex;
   gap: 10px;
