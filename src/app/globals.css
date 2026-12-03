@@ -482,7 +482,7 @@ button:disabled {
   grid-template-columns: repeat(2, 1fr);
 }
 
-@media (min-width: 1400px) {
+@media (min-width: 1180px) {
   .stat-grid {
     grid-template-columns: repeat(4, 1fr);
   }
@@ -922,6 +922,66 @@ button:disabled {
   align-items: center;
   justify-content: center;
   gap: 8px;
+}
+
+/* Dashboard: today's figures and to-do first. */
+.today-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.7fr) 1.3fr;
+  gap: 16px;
+  padding: 4px 18px 18px;
+}
+
+.today-sales,
+.today-todo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.today-sales > span,
+.today-todo > span {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.today-sales strong {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 34px;
+  line-height: 1.1;
+}
+
+.today-sales em {
+  font-style: normal;
+  color: var(--muted);
+}
+
+.today-todo ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.today-todo a,
+.today-todo .linkish {
+  color: var(--terracotta-deep);
+  text-decoration: none;
+  font: inherit;
+}
+
+.today-todo p {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .today-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .filter-bar {
