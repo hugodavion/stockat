@@ -123,7 +123,7 @@ function MovementFormInner({
     }
     const amount = parseQty(quantity);
     if (amount <= 0) {
-      setError("La quantite doit etre au moins 1.");
+      setError("La quantité doit être au moins 1.");
       return;
     }
     const selected = products.find((item) => item.id === productId);
@@ -249,7 +249,7 @@ function MovementFormInner({
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Rechercher une reference ou un nom"
+                placeholder="Rechercher une référence ou un nom"
               />
               <ul className="suggest">
                 {matches.map((item) => (
@@ -414,7 +414,7 @@ function MovementFormInner({
               {editing
                 ? "Enregistrer la correction"
                 : type === "entree"
-                  ? "Enregistrer l'entree"
+                  ? "Enregistrer l'entrée"
                   : "Enregistrer la sortie"}
             </Button>
           </div>

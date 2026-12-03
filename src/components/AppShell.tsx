@@ -86,7 +86,7 @@ function ShellInner({ children }: { children: ReactNode }) {
   if (!ready) {
     return (
       <div className="boot" role="status" aria-live="polite" aria-busy="true">
-        Ouverture du registre...
+        Ouverture de Stockat…
       </div>
     );
   }

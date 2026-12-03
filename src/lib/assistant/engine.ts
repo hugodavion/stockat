@@ -1051,7 +1051,7 @@ function realizeAction(
     const alerts = rows.filter((row) => row.isAlert);
     return {
       text: alerts.length
-        ? `Lecture seule. Sous le seuil :\n${alerts.map((row) => `· ${row.reference} · ${row.name} · ${qty(row.available)} / seuil ${qty(row.alertThreshold)}`).join("\n")}`
+        ? `Lecture seule. Stock bas :\n${alerts.map((row) => `· ${row.reference} · ${row.name} · ${qty(row.available)} / seuil ${qty(row.alertThreshold)}`).join("\n")}`
         : "Lecture seule. Aucun article sous le seuil pour le moment.",
       pending: null,
       session: { ...session, pending: null },

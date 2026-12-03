@@ -198,8 +198,8 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         setBootError(
           error instanceof Error && error.message === "timeout"
-            ? "Le registre met trop de temps à s’ouvrir."
-            : "Impossible d’ouvrir le registre sur cet ordinateur.",
+            ? "Stockat met trop de temps à s’ouvrir."
+            : "Impossible d’ouvrir vos données sur cet ordinateur.",
         );
         setReady(true);
       }

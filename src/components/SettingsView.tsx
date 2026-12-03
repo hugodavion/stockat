@@ -47,7 +47,7 @@ export function SettingsView() {
     });
     const stamp = formatDate(new Date().toISOString()).replaceAll("/", "-");
     await saveExcelFile(xml, `stockat-${stamp}.xls`);
-    setMessage("Classeur enregistre.");
+    setMessage("Classeur enregistré.");
   }
 
   async function backup() {
@@ -58,7 +58,7 @@ export function SettingsView() {
       `stockat-sauvegarde-${stamp}.json`,
       "application/json",
     );
-    setMessage("Sauvegarde exportee.");
+    setMessage("Sauvegarde exportée.");
   }
 
   async function safetyBackup() {
@@ -80,7 +80,7 @@ export function SettingsView() {
       if (
         !(await confirmAction({
           title: "Restaurer une sauvegarde",
-          text: "L'import remplace toutes les donnees actuelles.",
+          text: "L'import remplace toutes les données actuelles.",
           confirmLabel: "Remplacer",
           danger: true,
         }))
@@ -89,7 +89,7 @@ export function SettingsView() {
       }
       await safetyBackup();
       await importBackup(parsed);
-      setMessage("Sauvegarde restaurée. Une copie de sécurité de l’ancien registre a été créée.");
+      setMessage("Sauvegarde restaurée. Une copie de sécurité des anciennes données a été créée.");
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "Impossible de restaurer ce fichier.");
     } finally {
@@ -104,14 +104,14 @@ export function SettingsView() {
       const data: unknown = JSON.parse(raw);
       const accepted = await confirmAction({
         title: "Restaurer la dernière sauvegarde automatique",
-        text: `Stockat va d’abord conserver une copie du registre actuel, puis restaurer ${backupInfo?.lastAt ? `la sauvegarde du ${formatDate(backupInfo.lastAt)}` : "la dernière copie disponible"}.`,
+        text: `Stockat va d’abord conserver une copie des données actuelles, puis restaurer ${backupInfo?.lastAt ? `la sauvegarde du ${formatDate(backupInfo.lastAt)}` : "la dernière copie disponible"}.`,
         confirmLabel: "Restaurer",
         danger: true,
       });
       if (!accepted) return;
       await safetyBackup();
       await importBackup(data);
-      setMessage("Dernière sauvegarde restaurée. L’ancien registre a été conservé.");
+      setMessage("Dernière sauvegarde restaurée. Les anciennes données ont été conservées.");
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "Aucune sauvegarde automatique valide n’a été trouvée.");
     }
@@ -138,7 +138,7 @@ export function SettingsView() {
         return;
       }
       const result = await importArticles(articles);
-      setMessage(`${result.created} cree${result.created > 1 ? "s" : ""}, ${result.updated} mis a jour.`);
+      setMessage(`${result.created} créé${result.created > 1 ? "s" : ""}, ${result.updated} mis à jour.`);
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "Fichier CSV ou XML illisible.");
     } finally {
@@ -159,9 +159,9 @@ export function SettingsView() {
     }
     if (
       !(await confirmAction({
-        title: "Derniere confirmation",
-        text: "Catalogue, journal et chiffres seront effaces.",
-        confirmLabel: "Vider le registre",
+        title: "Dernière confirmation",
+        text: "Catalogue, journal et chiffres seront effacés.",
+        confirmLabel: "Tout effacer",
         danger: true,
       }))
     ) {
@@ -172,7 +172,7 @@ export function SettingsView() {
       await resetAll();
       setMessage("Registre vidé. Une sauvegarde de sécurité a été créée.");
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "Impossible de vider le registre.");
+      setMessage(cause instanceof Error ? cause.message : "Impossible de tout effacer.");
     }
   }
 
@@ -180,7 +180,7 @@ export function SettingsView() {
     const dir = await window.stockat?.chooseBackupDir();
     if (dir) {
       setBackupInfo((await window.stockat?.getBackupInfo()) ?? null);
-      setMessage("Dossier externe enregistre. Une copie y sera deposee a chaque sauvegarde.");
+      setMessage("Dossier externe enregistré. Une copie y sera déposée à chaque sauvegarde.");
     }
   }
 
@@ -194,23 +194,23 @@ export function SettingsView() {
     <div className="page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">Reglages</p>
+          <p className="eyebrow">Réglages</p>
           <h1>La boutique</h1>
         </div>
       </header>
 
       <section className="panel form-narrow">
         <div className="panel-head">
-          <h2>Identite</h2>
+          <h2>Identité</h2>
         </div>
-        {settings ? <IdentityForm settings={settings} onSaved={() => setMessage("Enregistre.")} /> : null}
+        {settings ? <IdentityForm settings={settings} onSaved={() => setMessage("Enregistré.")} /> : null}
       </section>
 
       <section className="panel form-narrow">
         <div className="panel-head">
           <h2>TVA</h2>
         </div>
-        {settings ? <VatForm settings={settings} onSaved={() => setMessage("TVA enregistree.")} /> : null}
+        {settings ? <VatForm settings={settings} onSaved={() => setMessage("TVA enregistrée.")} /> : null}
       </section>
 
       <section className="panel form-narrow">
@@ -267,9 +267,9 @@ export function SettingsView() {
             </div>
           </article>
           <article>
-            <h3>Sauvegarde complete</h3>
+            <h3>Sauvegarde complète</h3>
             <p>
-              Fichier JSON avec tout le registre, photos comprises. Restaure l'ensemble. Dans l'application
+              Fichier JSON avec toutes vos données, photos comprises. Restaure l'ensemble. Dans l'application
               Windows, une copie est aussi écrite automatiquement dans Documents\Stockat\sauvegardes.
             </p>
             <div className="page-actions">
@@ -333,14 +333,14 @@ export function SettingsView() {
 
       <section className="panel">
         <div className="panel-head">
-          <h2>Donnees</h2>
+          <h2>Données</h2>
         </div>
         <div className="setting-grid">
           <article>
             <h3>Tout effacer</h3>
             <p>Remet Stockat à zéro sur cet ordinateur. Irréversible sans sauvegarde.</p>
             <Button variant="danger" onClick={() => void wipe()}>
-              Vider le registre
+              Tout effacer
             </Button>
           </article>
         </div>
@@ -414,7 +414,7 @@ function IdentityForm({ settings, onSaved }: { settings: Settings; onSaved: () =
         <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} />
       </Field>
       <div className="two-col">
-        <Field label="Telephone">
+        <Field label="Téléphone">
           <input type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </Field>
         <Field label="SIRET">

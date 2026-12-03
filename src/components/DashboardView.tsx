@@ -64,7 +64,7 @@ export function DashboardView() {
   const year = combine(sumPeriod((date) => isSameYear(date)), deliveryPeriod((date) => isSameYear(date)));
   const byId = new Map(products.map((item) => [item.id, item]));
 
-  if (!ready) return <div className="page-loading">Chargement du registre...</div>;
+  if (!ready) return <div className="page-loading">Chargement…</div>;
 
   return (
     <div className="page">
@@ -85,7 +85,7 @@ export function DashboardView() {
 
       {rows.length === 0 ? (
         <Empty
-          title="Votre registre est vide"
+          title="Votre catalogue est vide"
           text="Nouvel article pour créer la fiche. Achat ensuite, quand le meuble est déjà au catalogue."
           action={
             <div className="page-actions">
@@ -112,7 +112,7 @@ export function DashboardView() {
           <strong>{qty(stats.restorationCount)}</strong>
         </Link>
         <Link href="/articles?alerte=1">
-          <span>Sous le seuil</span>
+          <span>Stock bas</span>
           <strong>{qty(stats.alertCount)}</strong>
         </Link>
       </div>
@@ -150,7 +150,7 @@ export function DashboardView() {
             au prix de vente{settings?.pricesAreTtc === 0 ? " (HT)" : ""} · achat {money(stats.stockValue)}
           </em>
           <em>
-            Marge potentielle {money(stats.potentialMargin)} · {qty(stats.piecesInStock)} piece
+            Marge potentielle {money(stats.potentialMargin)} · {qty(stats.piecesInStock)} pièce
             {stats.piecesInStock > 1 ? "s" : ""}
           </em>
         </Link>
@@ -160,7 +160,7 @@ export function DashboardView() {
         <section className="panel">
           <div className="panel-head">
             <h2>CA sur 12 mois</h2>
-            <Link href="/ca">Voir le detail</Link>
+            <Link href="/ca">Voir le détail</Link>
           </div>
           <ul className="bars">
             {stats.months.map((item) => (
@@ -183,7 +183,7 @@ export function DashboardView() {
             <h2>Alertes stock</h2>
             <span>
               {stats.alertCount === 0
-                ? "Aucun seuil depasse"
+                ? "Aucun stock bas"
                 : `${stats.alertCount} article${stats.alertCount > 1 ? "s" : ""} sous le seuil`}
             </span>
           </div>
@@ -276,7 +276,7 @@ export function DashboardView() {
           <Link href="/mouvements">Journal complet</Link>
         </div>
         {recent.length === 0 ? (
-          <p className="muted padded">Aucun mouvement pour le moment. Enregistrez une entree ou une vente.</p>
+          <p className="muted padded">Aucun mouvement pour le moment. Enregistrez un achat ou une vente.</p>
         ) : (
           <div className="table-wrap"><table className="ledger">
             <thead>
@@ -284,7 +284,7 @@ export function DashboardView() {
                 <th>Date</th>
                 <th>Article</th>
                 <th>Type</th>
-                <th>Qte</th>
+                <th>Qté</th>
                 <th>Montant</th>
               </tr>
             </thead>
@@ -296,7 +296,7 @@ export function DashboardView() {
                     <td>{formatDate(move.date)}</td>
                     <td>
                       <button type="button" className="linkish" onClick={() => product && openProduct(product.id)}>
-                        {product ? `${product.reference} · ${product.name}` : "Article archive"}
+                        {product ? `${product.reference} · ${product.name}` : "Article archivé"}
                       </button>
                     </td>
                     <td>
