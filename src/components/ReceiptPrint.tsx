@@ -8,6 +8,7 @@ import { money } from "@/lib/format";
 import { qty } from "@/lib/format";
 import { deliveryOf, settlementOf } from "@/lib/settlement";
 import { splitMovementMoney } from "@/lib/vat";
+import { DELIVERY_LABEL, paymentLabel, receiptNotes } from "@/lib/receipt";
 
 export function ReceiptPrint() {
   const { receiptId, closeReceipt, movements, products, parties, settings, sales } = useInventoryContext();
@@ -65,6 +66,7 @@ export function ReceiptPrint() {
   amounts.ttc += delivery.ttc;
   amounts.vat = Math.round((amounts.ttc - amounts.ht) * 100) / 100;
   const settlement = settlementOf(Math.round(amounts.ttc * 100), sale?.depositCents ?? 0);
+  const receipt = receiptNotes(settings, lines);
   const shop = sale?.businessName || move.businessName || settings?.businessName || "Stockat";
 
   return (
@@ -72,6 +74,7 @@ export function ReceiptPrint() {
       <style>{"@media print { @page { size: A4; margin: 12mm; } }"}</style>
       <button className="modal-backdrop no-print" aria-label="Fermer" onClick={closeReceipt} type="button" />
       <div ref={dialog} className="receipt-panel print-panel" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
+        <div className="modal-scroll">
         <header className="modal-head no-print">
           <div>
             <h2 id="receipt-title">Bon de vente</h2>
@@ -98,6 +101,10 @@ export function ReceiptPrint() {
         ) : null}
         <article className="receipt-sheet print-sheet">
           <header className="receipt-brand">
+            {settings?.shopLogo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={settings.shopLogo} alt="" className="receipt-logo" />
+            ) : null}
             <strong>{shop}</strong>
             {sale?.businessOwnerName || move.businessOwnerName || settings?.ownerName ? <span>{sale?.businessOwnerName || move.businessOwnerName || settings?.ownerName}</span> : null}
             {sale?.businessAddress || move.businessAddress || settings?.address ? <span>{sale?.businessAddress || move.businessAddress || settings?.address}</span> : null}
@@ -130,9 +137,9 @@ export function ReceiptPrint() {
           <table className="receipt-table">
             <thead>
               <tr>
-                <th>Reference</th>
-                <th>Designation</th>
-                <th className="num">Qte</th>
+                <th>Référence</th>
+                <th>Désignation</th>
+                <th className="num">Qté</th>
                 <th className="num">Prix unit.</th>
                 <th className="num">Montant</th>
               </tr>
@@ -158,16 +165,20 @@ export function ReceiptPrint() {
             </tbody>
           </table>
           <dl className="receipt-totals">
-            <div>
-              <dt>Total HT</dt>
-              <dd>{money(amounts.ht)}</dd>
-            </div>
-            <div>
-              <dt>TVA {amounts.rate}%</dt>
-              <dd>{money(amounts.vat)}</dd>
-            </div>
+            {receipt.vatExempt ? null : (
+              <>
+                <div>
+                  <dt>Total HT</dt>
+                  <dd>{money(amounts.ht)}</dd>
+                </div>
+                <div>
+                  <dt>TVA {amounts.rate}%</dt>
+                  <dd>{money(amounts.vat)}</dd>
+                </div>
+              </>
+            )}
             <div className="total">
-              <dt>Total TTC</dt>
+              <dt>{receipt.vatExempt ? "Total" : "Total TTC"}</dt>
               <dd>{money(amounts.ttc)}</dd>
             </div>
             {settlement.depositCents > 0 ? (
@@ -185,17 +196,16 @@ export function ReceiptPrint() {
           </dl>
           {sale ? (
             <p className="receipt-meta">
-              Paiement : {sale.paymentMethod === "non_renseigne" ? "non renseigné" : sale.paymentMethod}
-              {sale.deliveryStatus !== "non_requise" ? ` · Livraison : ${sale.deliveryStatus.replaceAll("_", " ")}` : ""}
+              Paiement : {paymentLabel(sale.paymentMethod)}
+              {sale.deliveryStatus !== "non_requise" ? ` · Livraison : ${DELIVERY_LABEL[sale.deliveryStatus] ?? sale.deliveryStatus}` : ""}
             </p>
           ) : null}
           <p className="receipt-foot">
-            {move.pricesAreTtc === 0
-              ? "Les prix saisis dans le registre sont hors taxes."
-              : "Les prix indiques sont TTC."}{" "}
-            Document remis au client.
+            {receipt.notes.join(" ")} Document remis au client.
           </p>
+          {receipt.footer ? <p className="receipt-footer-text">{receipt.footer}</p> : null}
         </article>
+        </div>
       </div>
     </div>
   );

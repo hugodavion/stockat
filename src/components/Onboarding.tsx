@@ -24,7 +24,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       });
       onDone();
     } catch {
-      setError("Impossible de préparer le registre. Réessayez.");
+      setError("Impossible de préparer Stockat. Réessayez.");
       setBusy(false);
     }
   }

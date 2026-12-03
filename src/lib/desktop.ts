@@ -9,6 +9,8 @@ export type UpdateState = {
   status: "idle" | "unsupported" | "checking" | "up-to-date" | "downloading" | "ready" | "error";
   version: string | null;
   error: string | null;
+  /** Download percentage (0 to 100) while downloading; absent from older main processes. */
+  progress?: number | null;
 };
 
 type StockatDesktop = {
@@ -27,6 +29,7 @@ type StockatDesktop = {
   backupPhotoIndex?: () => Promise<string[]>;
   backupPhoto?: (id: string, dataUrl: string) => Promise<boolean>;
   readBackupPhoto?: (id: string) => Promise<string | null>;
+  setZoom?: (factor: number) => Promise<number>;
   getUpdateState?: () => Promise<UpdateState>;
   checkForUpdate?: () => Promise<UpdateState>;
   installUpdate?: () => Promise<boolean>;
