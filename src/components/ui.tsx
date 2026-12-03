@@ -122,16 +122,19 @@ export function Modal({
         aria-describedby={subtitle ? subtitleId : undefined}
         tabIndex={-1}
       >
-        <header className="modal-head">
-          <div>
-            <h2 id={titleId}>{title}</h2>
-            {subtitle ? <p id={subtitleId}>{subtitle}</p> : null}
-          </div>
-          <button className="icon-btn" type="button" onClick={onClose} aria-label="Fermer">
-            <CloseIcon />
-          </button>
-        </header>
-        {children}
+        {/* Scrolling happens inside the panel, so the scrollbar never covers the rounded corners. */}
+        <div className="modal-scroll">
+          <header className="modal-head">
+            <div>
+              <h2 id={titleId}>{title}</h2>
+              {subtitle ? <p id={subtitleId}>{subtitle}</p> : null}
+            </div>
+            <button className="icon-btn" type="button" onClick={onClose} aria-label="Fermer">
+              <CloseIcon />
+            </button>
+          </header>
+          {children}
+        </div>
       </div>
     </div>
   );
