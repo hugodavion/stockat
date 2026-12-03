@@ -1,4 +1,5 @@
 import Dexie, { type Table } from "dexie";
+import { numberUnnumberedPurchases } from "@/lib/purchaseRegister";
 import { formatReceiptNumber } from "@/lib/receipts";
 import { newId } from "@/lib/format";
 import { SETTINGS_DEFAULTS, withSettings } from "@/lib/settings";
@@ -218,6 +219,17 @@ export class InventoryDB extends Dexie {
             createdAt: product.updatedAt || product.createdAt,
           } satisfies Photo);
           await tx.table("products").update(product.id, { photoIds: [id], photo: null });
+        }
+      });
+    // v6 (1.4.0): fixed order numbers in the purchase register. Existing purchases
+    // are numbered in the order the register already showed (date, then time of
+    // entry), so the numbers a shop has already seen do not change. No index added.
+    this.version(6)
+      .stores({})
+      .upgrade(async (tx) => {
+        const movements = (await tx.table("movements").toArray()) as Movement[];
+        for (const move of numberUnnumberedPurchases(movements)) {
+          await tx.table("movements").update(move.id, { registerNumber: move.registerNumber });
         }
       });
   }

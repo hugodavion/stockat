@@ -44,6 +44,8 @@ const api = Object.freeze({
   backupPhotoIndex: () => ipcRenderer.invoke("backup:photoIndex"),
   backupPhoto: (id, dataUrl) => ipcRenderer.invoke("backup:savePhoto", String(id), checkedText(dataUrl, "La photo")),
   readBackupPhoto: (id) => ipcRenderer.invoke("backup:readPhoto", String(id)),
+  archiveRegister: (csv, reason) =>
+    ipcRenderer.invoke("register:archive", checkedText(csv, "Le registre"), String(reason)),
   setZoom: (factor) => ipcRenderer.invoke("ui:zoom", Number(factor)),
   getUpdateState: () => ipcRenderer.invoke("update:state"),
   checkForUpdate: () => ipcRenderer.invoke("update:check"),

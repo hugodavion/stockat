@@ -7,6 +7,7 @@ const { createPhotoLan } = require("./photoLan.cjs");
 const updater = require("./updater.cjs");
 const { backupsToDelete } = require("./backupRetention.cjs");
 const { commonPhotoIds } = require("./photoIndex.cjs");
+const { REGISTER_REASONS, writeRegisterArchive } = require("./registerArchiveFiles.cjs");
 
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 const MAX_EXPORT_BYTES = 100 * 1024 * 1024;
@@ -391,6 +392,28 @@ async function boot() {
   registerAppProtocol();
   await createWindow("stockat://app/");
 }
+
+// Archive of the purchase register (CSV with chained fingerprints, built by the
+// page), see registerArchiveFiles.cjs. Never deleted by Stockat.
+const MAX_REGISTER_BYTES = 20 * 1024 * 1024;
+
+ipcMain.handle("register:archive", async (event, csv, reason) => {
+  assertTrustedIpc(event);
+  if (typeof csv !== "string" || Buffer.byteLength(csv, "utf8") > MAX_REGISTER_BYTES) {
+    throw new TypeError("Registre invalide.");
+  }
+  if (!REGISTER_REASONS.has(reason)) throw new TypeError("Motif d'archivage invalide.");
+  const store = readStore();
+  writeRegisterArchive(backupDirFrom(store), csv, reason);
+  if (store.extraDir) {
+    try {
+      writeRegisterArchive(store.extraDir, csv, reason);
+    } catch {
+      // External copy unavailable (USB key removed): the main archive is written.
+    }
+  }
+  return true;
+});
 
 ipcMain.handle("backup:save", async (event, json) => {
   assertTrustedIpc(event);

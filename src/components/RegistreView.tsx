@@ -1,12 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Button, Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
 import { buildSimpleWorkbook, saveExcelFile } from "@/lib/excel";
 import { formatDate, money } from "@/lib/format";
 import { buildRegister } from "@/lib/purchaseRegister";
+import { isDesktop } from "@/lib/desktop";
+
+/** The desktop bridge never appears or disappears while the page is open. */
+function subscribeNothing() {
+  return () => undefined;
+}
 
 export function RegistreView() {
   const { movements, products, parties, settings, ready } = useInventory();
@@ -15,6 +21,8 @@ export function RegistreView() {
   const [printing, setPrinting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  // False while pre-rendering (no desktop bridge there), then the real value.
+  const desktop = useSyncExternalStore(subscribeNothing, isDesktop, () => false);
 
   const all = useMemo(
     () => buildRegister(movements, products, parties, settings?.customFields ?? []),
@@ -201,8 +209,17 @@ export function RegistreView() {
         </div>
       )}
       <p className="footnote no-print">
-        Les achats annulés restent visibles (barrés) : un registre ne s&apos;efface pas. Vérifiez auprès de votre
-        préfecture la forme demandée (cahier papier numéroté et signé, ou tenue sur ordinateur).
+        Chaque achat garde son numéro pour toujours. Les achats annulés restent visibles (barrés) : un registre
+        ne s&apos;efface pas.
+        {desktop ? (
+          <>
+            {" "}
+            Une copie du registre est enregistrée automatiquement, chaque mois, dans Documents › Stockat › sauvegardes
+            › registre (fichier Excel). Chaque ligne y porte une empreinte qui révèle toute modification après coup.
+          </>
+        ) : null}{" "}
+        Vérifiez auprès de votre préfecture la forme demandée (cahier papier numéroté et signé, ou tenue sur
+        ordinateur).
       </p>
     </div>
   );

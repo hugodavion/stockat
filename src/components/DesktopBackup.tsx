@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { exportBackup, listPhotoIds } from "@/lib/backup";
 import { db, inventoryBus } from "@/lib/db";
+import { archiveRegister } from "@/lib/registerArchiveStore";
 import type { Settings } from "@/lib/types";
 
 /** Copie dans le dossier de sauvegarde les photos qui n'y sont pas encore. */
@@ -47,6 +48,8 @@ export function DesktopBackup({ settings, ready }: { settings?: Settings; ready:
           const data = await exportBackup({ photos: false });
           await window.stockat?.saveBackup(JSON.stringify(data));
           await syncPhotos();
+          // Copy of the purchase register with fingerprints (Documents › Stockat › sauvegardes › registre).
+          await archiveRegister("courant");
           if (active) setError("");
         } catch (saveError) {
           console.error(saveError);

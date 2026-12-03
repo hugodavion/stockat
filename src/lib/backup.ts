@@ -1,5 +1,6 @@
 import { bumpInventory, db } from "@/lib/db";
 import { formatReceiptNumber } from "@/lib/receipts";
+import { numberUnnumberedPurchases } from "@/lib/purchaseRegister";
 import { withSettings } from "@/lib/settings";
 import { newId } from "@/lib/format";
 import { asStatus } from "@/lib/status";
@@ -407,6 +408,9 @@ export async function importBackup(value: unknown) {
     sequenceByYear.set(year, next);
     movement.receiptNumber ??= formatReceiptNumber(year, next);
   }
+  // Backups made before 1.4.0 have no register numbers: give them in the same
+  // chronological order the register used to show.
+  numberUnnumberedPurchases(movements);
   await db.transaction("rw", [
     db.products, db.movements, db.settings, db.parties, db.sales, db.reservations,
     db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos,
