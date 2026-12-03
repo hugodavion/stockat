@@ -12,10 +12,10 @@ jobs:
   check:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
       - run: npm ci
       - run: npm run check
@@ -29,13 +29,13 @@ jobs:
       # S'il est absent, la mise a jour automatique n'est simplement pas publiee.
       RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
       - run: npm ci
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: models
           key: llm-${{ hashFiles('scripts/fetch-model.cjs') }}
@@ -79,7 +79,9 @@ jobs:
 
             Ces fichiers ne sont pas signés. Windows peut afficher SmartScreen. Utilisez Informations complémentaires, puis Exécuter quand même uniquement pour cette version.
       - name: Publier pour la mise à jour automatique
-        if: env.RELEASES_TOKEN != ''
+        # Seulement depuis main : une pull request de test ne doit pas
+        # declencher la mise a jour automatique chez tous les clients.
+        if: env.RELEASES_TOKEN != '' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           repository: hugodavion/stockat-releases
