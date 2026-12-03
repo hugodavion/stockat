@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 1.2.2
+
+- Mise à jour plus visible : un bandeau en haut de l'écran indique le téléchargement de la nouvelle version avec son pourcentage, puis qu'elle est prête, avec un bouton « Installer maintenant ».
+- Le bandeau reste visible quand on fait défiler la page. Le même suivi apparaît dans Réglages › Mises à jour.
+
 ## 1.2.1
 
 - Mise à jour de sécurité des composants du logiciel. Rien ne change dans l'utilisation.
