@@ -1,3 +1,4 @@
+import { RECEIPTS_CHAIN_START } from "@/lib/closures";
 import { bumpInventory, db } from "@/lib/db";
 import { formatReceiptNumber } from "@/lib/receipts";
 import { numberUnnumberedPurchases } from "@/lib/purchaseRegister";
@@ -350,7 +351,7 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       !validText(value.firstLine, 300) || !validText(value.lastLine, 300) || !validText(value.createdAt, 100) ||
       !hash(value.hash) ||
       // The first closure of the chain starts from a fixed text, not a fingerprint.
-      !(hash(value.previousHash) || value.previousHash === "STOCKAT-LIVRE-DES-RECETTES")
+      !(hash(value.previousHash) || value.previousHash === RECEIPTS_CHAIN_START)
     ) {
       throw new Error("Une clôture de la sauvegarde est invalide.");
     }
@@ -370,6 +371,8 @@ export async function importBackup(value: unknown) {
   const productsById = new Map(products.map((product) => [product.id, product]));
   const partiesById = new Map(parties.map((party) => [party.id, party]));
   const settings = data.settings ? withSettings({}, data.settings) : undefined;
+  // Read before the tables are cleared (see the 1.5 options below).
+  const current = await db.settings.get("main");
   const movements = data.movements.map((move) =>
     normalizeMovement(
       move,
@@ -462,7 +465,15 @@ export async function importBackup(value: unknown) {
     if (products.length) await db.products.bulkAdd(products);
     if (movements.length) await db.movements.bulkAdd(movements);
     if (parties.length) await db.parties.bulkAdd(parties);
-    if (settings) await db.settings.put(settings);
+    if (settings) {
+      // Backups made before 1.5 (format < 6) know nothing of the 1.5 options:
+      // keep the shop's current choice instead of turning them off.
+      if (data.version < 6) {
+        if (current?.closeDays) settings.closeDays = true;
+        if (current?.consignment) settings.consignment = true;
+      }
+      await db.settings.put(settings);
+    }
     if (sales.length) await db.sales.bulkAdd(sales);
     if (reservations.length) await db.reservations.bulkAdd(reservations);
     if (restorationCosts.length) await db.restorationCosts.bulkAdd(restorationCosts);

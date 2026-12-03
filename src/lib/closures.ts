@@ -16,7 +16,8 @@ export const CLOSED_DAY_MESSAGE =
   "Cette journée est clôturée (plus de 7 jours). La vente est enregistrée à la date d'aujourd'hui.";
 
 /** Starting value of the chain, so that the first closure is also protected. */
-const CHAIN_START = "STOCKAT-LIVRE-DES-RECETTES";
+/** Seed of the receipts book fingerprint chains (closures and archive files). */
+export const RECEIPTS_CHAIN_START = "STOCKAT-LIVRE-DES-RECETTES";
 
 /** Last day that may be closed: today minus 8 days (local). */
 export function closableThrough(now: Date): string {
@@ -73,7 +74,7 @@ export async function closeDays(lines: BookLine[], closures: DayClosure[], now: 
     if (line.day <= after || line.day > limit) continue;
     byDay.set(line.day, [...(byDay.get(line.day) ?? []), line]);
   }
-  let previousHash = previous?.hash ?? CHAIN_START;
+  let previousHash = previous?.hash ?? RECEIPTS_CHAIN_START;
   let cumulativeCents = previous?.cumulativeCents ?? 0;
   const createdAt = now.toISOString();
   const added: DayClosure[] = [];
@@ -99,7 +100,7 @@ export async function closeDays(lines: BookLine[], closures: DayClosure[], now: 
 
 /** First day whose closure was changed, removed from or inserted in the chain, or null when intact. */
 export async function checkClosures(closures: DayClosure[]): Promise<string | null> {
-  let previousHash = CHAIN_START;
+  let previousHash = RECEIPTS_CHAIN_START;
   for (const item of sortedByDay(closures)) {
     const expected = await sha256Hex(`${previousHash}\n${closureContent(item)}`);
     if (item.previousHash !== previousHash || item.hash !== expected) return item.day;
