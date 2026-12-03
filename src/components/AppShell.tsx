@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { findByCode } from "@/lib/barcode";
+import { zoomFactor } from "@/lib/textSize";
 import { AdjustForm } from "@/components/AdjustForm";
 import { InventoryProvider, useInventoryContext } from "@/components/InventoryProvider";
 import { ConfirmHost } from "@/components/ConfirmHost";
@@ -75,6 +76,16 @@ function ShellInner({ children }: { children: ReactNode }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [rows, openMovement]);
+
+  // Text size: Electron zooms the whole window; in a browser, CSS zoom does the same.
+  useEffect(() => {
+    const factor = zoomFactor(settings?.textSize);
+    if (window.stockat?.setZoom) {
+      void window.stockat.setZoom(factor).catch(() => undefined);
+    } else {
+      document.documentElement.style.setProperty("zoom", factor === 1 ? "" : String(factor));
+    }
+  }, [settings?.textSize]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings?.theme ?? "terre";

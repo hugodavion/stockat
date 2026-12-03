@@ -18,7 +18,8 @@ import { useUpdateState } from "@/hooks/useUpdateState";
 import { updateBanner, updateStatusText } from "@/lib/updates";
 import { isDesktop, type BackupInfo } from "@/lib/desktop";
 import { THEMES } from "@/lib/settings";
-import type { CustomField, MarginMode, Product, Settings, ThemeId } from "@/lib/types";
+import { TEXT_SIZES } from "@/lib/textSize";
+import type { CustomField, MarginMode, Product, Settings, TextSize, ThemeId } from "@/lib/types";
 
 export function SettingsView() {
   const {
@@ -227,6 +228,14 @@ export function SettingsView() {
           <span>Champs en plus et stock dormant</span>
         </div>
         {settings ? <ArticleSettingsForm settings={settings} onMessage={setMessage} /> : null}
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Affichage</h2>
+          <span>Taille du texte et prix visibles en boutique</span>
+        </div>
+        {settings ? <DisplayForm settings={settings} onMessage={setMessage} /> : null}
       </section>
 
       <section className="panel">
@@ -932,6 +941,64 @@ function UpdateCheck() {
           </Button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/** Text size and shop mode, saved as soon as they are changed (like the colour theme). */
+function DisplayForm({ settings, onMessage }: { settings: Settings; onMessage: (message: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  async function save(partial: Partial<Settings>, message: string) {
+    setBusy(true);
+    try {
+      await saveSettings(partial);
+      onMessage(message);
+    } catch {
+      onMessage("Impossible d’enregistrer ce réglage.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const current = settings.textSize ?? "normal";
+  return (
+    <div className="form-stack padded">
+      <div className="field">
+        <span className="field-label">Taille du texte</span>
+        <div className="segmented text-size-choice" role="radiogroup" aria-label="Taille du texte">
+          {TEXT_SIZES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="radio"
+              aria-checked={current === item.id}
+              className={current === item.id ? "on" : ""}
+              disabled={busy}
+              style={{ fontSize: `${item.factor}em` }}
+              onClick={() => void save({ textSize: item.id as TextSize }, `Taille du texte : ${item.label.toLowerCase()}.`)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <span className="field-hint">Agrandit tout Stockat, menus et boutons compris.</span>
+      </div>
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={Boolean(settings.hidePurchasePrices)}
+          disabled={busy}
+          onChange={(e) =>
+            void save(
+              { hidePurchasePrices: e.target.checked },
+              e.target.checked ? "Prix d’achat masqués en boutique." : "Prix d’achat affichés.",
+            )
+          }
+        />
+        <span>
+          <strong>Masquer les prix d&apos;achat et les marges</strong> sur la page Articles et le tableau de bord
+          <small>Utile si vos clients peuvent voir l&apos;écran. Les prix restent visibles dans la fiche de chaque article.</small>
+        </span>
+      </label>
     </div>
   );
 }
