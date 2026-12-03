@@ -6,6 +6,7 @@ import { Button, Field, Modal } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { fromDateInput, money, nowIso, parseAmount, parseQty, toDateInput } from "@/lib/format";
 import { useClosedDayNotice } from "@/hooks/useClosedDayNotice";
+import { splitUnitPrices } from "@/lib/lots";
 import { saveSale, type SaleLineInput } from "@/lib/sales";
 import { withSettings } from "@/lib/settings";
 import { settlementOf } from "@/lib/settlement";
@@ -96,6 +97,32 @@ function SaleFormInner({
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Lot sale: one price for all the lines (null when each line has its own price).
+  const [globalPrice, setGlobalPrice] = useState<string | null>(null);
+
+  // Line prices actually used: typed per line, or the global price split in
+  // proportion to the catalogue prices.
+  const lot = useMemo(() => {
+    if (globalPrice === null) return { lines, gapCents: 0 };
+    const split = splitUnitPrices(
+      Math.max(0, Math.round(parseAmount(globalPrice) * 100)),
+      lines.map((line) => ({
+        weightCents: Math.round((rows.find((row) => row.id === line.productId)?.salePrice ?? 0) * 100),
+        quantity: Math.max(1, line.quantity),
+      })),
+    );
+    return {
+      lines: lines.map((line, index) => ({ ...line, unitPrice: split.unitCents[index] / 100 })),
+      gapCents: split.gapCents,
+    };
+  }, [globalPrice, lines, rows]);
+  const pricedLines = lot.lines;
+
+  /** Typing one line price ends the global price: the split prices are kept as typed prices. */
+  function editLinePrice(key: string, unitPrice: number) {
+    setLines(pricedLines.map((item) => (item.key === key ? { ...item, unitPrice } : item)));
+    setGlobalPrice(null);
+  }
 
   const clients = parties.filter((item) => item.kind === "client");
   const activeReservations = reservations.filter(
@@ -111,12 +138,12 @@ function SaleFormInner({
         }),
       ).ttc;
     const goodsCents = Math.round(
-      lines.reduce((sum, line) => sum + price(line.quantity * line.unitPrice), 0) * 100,
+      pricedLines.reduce((sum, line) => sum + price(line.quantity * line.unitPrice), 0) * 100,
     );
     const deliveryCents = Math.round(price(Math.max(0, parseAmount(deliveryFee))) * 100);
     const depositCents = reservations.find((item) => item.id === reservationId)?.depositCents ?? 0;
     return settlementOf(goodsCents + deliveryCents, depositCents);
-  }, [lines, deliveryFee, reservationId, reservations, settings]);
+  }, [pricedLines, deliveryFee, reservationId, reservations, settings]);
 
   function addLine() {
     const row = rows.find((item) => item.id === selectedProduct);
@@ -134,7 +161,7 @@ function SaleFormInner({
     setError("");
     try {
       const id = await saveSale({
-        lines: lines.map(({ productId, quantity, unitPrice }) => ({ productId, quantity, unitPrice })),
+        lines: pricedLines.map(({ productId, quantity, unitPrice }) => ({ productId, quantity, unitPrice })),
         date: fromDateInput(date),
         partyId: partyId || undefined,
         customerName: partyId ? undefined : customerName,
@@ -199,7 +226,7 @@ function SaleFormInner({
         </div>
         {lines.length ? (
           <div className="sale-lines">
-            {lines.map((line) => {
+            {pricedLines.map((line) => {
               const row = rows.find((item) => item.id === line.productId);
               return (
                 <div className="sale-line" key={line.key}>
@@ -207,7 +234,7 @@ function SaleFormInner({
                   <input aria-label={`Quantité ${row?.name}`} type="number" min="1" max={row?.available} step="1" value={line.quantity}
                     onChange={(e) => setLines((current) => current.map((item) => item.key === line.key ? { ...item, quantity: parseQty(e.target.value) } : item))} />
                   <input aria-label={`Prix ${row?.name}`} type="number" min="0.01" step="0.01" value={line.unitPrice}
-                    onChange={(e) => setLines((current) => current.map((item) => item.key === line.key ? { ...item, unitPrice: parseAmount(e.target.value) } : item))} />
+                    onChange={(e) => editLinePrice(line.key, parseAmount(e.target.value))} />
                   <strong>{money(line.quantity * line.unitPrice)}</strong>
                   <button type="button" className="text-btn" onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))}>Retirer</button>
                 </div>
@@ -215,6 +242,33 @@ function SaleFormInner({
             })}
           </div>
         ) : <p className="muted">Ajoutez au moins un article.</p>}
+        {lines.length >= 2 ? (
+          <div className="two-col">
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={globalPrice !== null}
+                // Starts from the current total of the lines, in the same unit as the line prices.
+                onChange={(e) =>
+                  setGlobalPrice(
+                    e.target.checked
+                      ? String(Math.round(lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0) * 100) / 100).replace(".", ",")
+                      : null,
+                  )
+                }
+              />
+              <span>
+                <strong>Prix global pour ces articles</strong>
+                <small>Un seul prix pour le lot, réparti selon les prix du catalogue.</small>
+              </span>
+            </label>
+            {globalPrice !== null ? (
+              <Field label="Prix global" hint={lot.gapCents ? `Écart : ${money(lot.gapCents / 100)} — ajustez un prix.` : undefined}>
+                <input inputMode="decimal" value={globalPrice} onChange={(e) => setGlobalPrice(e.target.value)} />
+              </Field>
+            ) : null}
+          </div>
+        ) : null}
         <div className="two-col">
           <Field label="Client" hint="Laissez vide pour un client de passage. Un nouveau nom crée sa fiche.">
             <input
@@ -327,8 +381,8 @@ function SaleFormInner({
         <footer className="modal-actions">
           <Button type="button" variant="ghost" onClick={close}>Annuler</Button>
           <div className="page-actions">
-            <Button type="submit" disabled={busy || !lines.length}>Enregistrer</Button>
-            <Button type="button" variant="secondary" disabled={busy || !lines.length} onClick={() => void submit(true)}>Enregistrer et imprimer</Button>
+            <Button type="submit" disabled={busy || !lines.length || lot.gapCents !== 0}>Enregistrer</Button>
+            <Button type="button" variant="secondary" disabled={busy || !lines.length || lot.gapCents !== 0} onClick={() => void submit(true)}>Enregistrer et imprimer</Button>
           </div>
         </footer>
       </form>
