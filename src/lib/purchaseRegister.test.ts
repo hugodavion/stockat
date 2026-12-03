@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildRegister, nextRegisterNumber, numberUnnumberedPurchases } from "@/lib/purchaseRegister";
+import { money } from "@/lib/format";
 import type { Movement } from "@/lib/types";
 
 /** Purchase of one item; only the fields the register needs. */
@@ -58,5 +59,27 @@ describe("numeros du registre des achats", () => {
       ["numbered", 1],
       ["old1", 2],
     ]);
+  });
+});
+
+describe("achats en lot dans le registre", () => {
+  const lot = [
+    purchase("a", "2026-11-20T12:00:00.000Z", { registerNumber: 1, lotId: "L1", unitPrice: 300, unitPriceCents: 30000 }),
+    purchase("b", "2026-11-20T12:00:00.000Z", { registerNumber: 2, lotId: "L1", unitPrice: 100, unitPriceCents: 10000 }),
+    purchase("c", "2026-11-21T12:00:00.000Z", { registerNumber: 3 }),
+  ];
+
+  it("mentionne le lot sur chacun de ses objets", () => {
+    const entries = buildRegister(lot, [], []);
+    for (const entry of entries.slice(0, 2)) {
+      expect(entry.description).toContain("Lot du 20/11/2026 : 2 objets, ");
+      expect(entry.description).toContain(`${money(400)} au total`);
+    }
+    expect(entries[2].description).not.toContain("Lot");
+  });
+
+  it("ne compte plus un objet annule du lot", () => {
+    const entries = buildRegister([{ ...lot[0], voidedAt: "2026-11-22T12:00:00.000Z" }, lot[1]], [], []);
+    expect(entries[1].description).toContain(`1 objet, ${money(100)} au total`);
   });
 });

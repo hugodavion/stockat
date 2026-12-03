@@ -1,5 +1,6 @@
 import { extraEntries } from "@/lib/customFields";
 import { PAYMENT_LABEL } from "@/lib/categories";
+import { formatDate, money } from "@/lib/format";
 import type { CustomField, Movement, Party, Product } from "@/lib/types";
 
 /**
@@ -76,6 +77,20 @@ export function buildRegister(
 ): RegisterEntry[] {
   const productById = new Map(products.map((item) => [item.id, item]));
   const partyById = new Map(parties.map((item) => [item.id, item]));
+  // Lots (achat en lot): objects and amount of each lot, voided purchases left out.
+  const lots = new Map<string, { count: number; cents: number }>();
+  for (const move of movements) {
+    if (!isPurchase(move) || !move.lotId || move.voidedAt) continue;
+    const lot = lots.get(move.lotId) ?? { count: 0, cents: 0 };
+    lot.count += move.quantity;
+    lot.cents += (move.unitPriceCents ?? Math.round(move.unitPrice * 100)) * move.quantity;
+    lots.set(move.lotId, lot);
+  }
+  const lotNote = (move: Movement) => {
+    const lot = move.lotId ? lots.get(move.lotId) : undefined;
+    if (!lot) return "";
+    return ` · Lot du ${formatDate(move.date)} : ${lot.count} objet${lot.count > 1 ? "s" : ""}, ${money(lot.cents / 100)} au total`;
+  };
   // Numbered purchases in register order; any still unnumbered (should not
   // happen after the v6 migration) come after them, chronologically.
   const unnumbered = Number.MAX_SAFE_INTEGER;
@@ -107,7 +122,7 @@ export function buildRegister(
         movementId: move.id,
         date: move.date,
         reference: move.productReference || product?.reference || "",
-        description: describe(move, product, fields),
+        description: describe(move, product, fields) + lotNote(move),
         quantity: move.quantity,
         unitPrice: move.unitPrice,
         total,
