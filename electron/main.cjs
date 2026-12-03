@@ -572,6 +572,15 @@ ipcMain.handle("photo-lan:stop", async (event) => {
   await stopPhotoLan();
 });
 
+// Taille du texte : zoom de toute la fenetre (comme Ctrl +), mise en page conservee.
+ipcMain.handle("ui:zoom", async (event, factor) => {
+  assertTrustedIpc(event);
+  const value = Number(factor);
+  if (!Number.isFinite(value) || value < 0.8 || value > 1.6) throw new RangeError("Zoom invalide.");
+  event.sender.setZoomFactor(value);
+  return value;
+});
+
 ipcMain.handle("update:state", async (event) => {
   assertTrustedIpc(event);
   return updater.getState();
