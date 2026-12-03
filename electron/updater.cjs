@@ -20,7 +20,8 @@ const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 const FIRST_CHECK_DELAY_MS = 15 * 1000;
 const MAX_INSTALLER_BYTES = 1024 * 1024 * 1024;
 
-let state = { status: "idle", version: null, error: null };
+// progress : pourcentage du telechargement (0 a 100), null hors telechargement.
+let state = { status: "idle", version: null, error: null, progress: null };
 let installerPath = null;
 let listener = () => {};
 let timer = null;
@@ -61,6 +62,9 @@ function parseLatestYml(text) {
   for (const line of text.split(/\r?\n/)) {
     const match = line.match(/^([A-Za-z0-9]+):\s*['"]?(.*?)['"]?\s*$/);
     if (match) out[match[1]] = match[2];
+    // La taille n'existe que dans la liste "files" (indentee) : sert au pourcentage.
+    const size = line.match(/^\s+size:\s*(\d+)\s*$/);
+    if (size && !out.size) out.size = size[1];
   }
   if (!out.version || !out.path || !out.sha512) throw new Error("Fichier de mise a jour incomplet.");
   if (path.basename(out.path) !== out.path || !/\.exe$/i.test(out.path)) {
@@ -74,9 +78,12 @@ function updatesSupported() {
   return app.isPackaged && process.platform === "win32" && !process.env.PORTABLE_EXECUTABLE_DIR && Boolean(feedUrl());
 }
 
-async function download(url, file, expectedSha512) {
+async function download(url, file, expectedSha512, expectedSize, onProgress) {
   const response = await net.fetch(url, { cache: "no-store" });
   if (!response.ok || !response.body) throw new Error(`Telechargement impossible (${response.status}).`);
+  // Taille totale pour le pourcentage : en-tete HTTP, sinon celle annoncee par latest.yml.
+  const total = Number(response.headers.get("content-length")) || Number(expectedSize) || 0;
+  let lastPercent = -1;
   const hash = crypto.createHash("sha512");
   const temp = `${file}.part`;
   const out = fs.createWriteStream(temp);
@@ -89,6 +96,15 @@ async function download(url, file, expectedSha512) {
       size += value.byteLength;
       if (size > MAX_INSTALLER_BYTES) throw new Error("Installateur trop volumineux.");
       hash.update(value);
+      if (total > 0) {
+        // On ne previent l'interface qu'a chaque point de pourcentage, pas a chaque paquet.
+        // 99 au plus : 100 n'est annonce qu'une fois l'empreinte verifiee.
+        const percent = Math.min(99, Math.floor((size / total) * 100));
+        if (percent !== lastPercent) {
+          lastPercent = percent;
+          onProgress(percent);
+        }
+      }
       if (!out.write(Buffer.from(value))) await new Promise((resolve) => out.once("drain", resolve));
     }
     await new Promise((resolve, reject) => out.end((error) => (error ? reject(error) : resolve())));
@@ -113,19 +129,21 @@ async function check() {
     if (!response.ok) throw new Error(`Serveur de mise a jour indisponible (${response.status}).`);
     const latest = parseLatestYml(await response.text());
     if (!isNewer(latest.version, app.getVersion())) {
-      setState({ status: "up-to-date", version: latest.version });
+      setState({ status: "up-to-date", version: latest.version, progress: null });
       return state;
     }
-    setState({ status: "downloading", version: latest.version });
+    setState({ status: "downloading", version: latest.version, progress: 0 });
     const folder = path.join(app.getPath("temp"), "Stockat-maj");
     fs.mkdirSync(folder, { recursive: true });
     const file = path.join(folder, latest.path);
-    await download(`${base}/${encodeURIComponent(latest.path)}`, file, latest.sha512);
+    await download(`${base}/${encodeURIComponent(latest.path)}`, file, latest.sha512, latest.size, (progress) =>
+      setState({ progress }),
+    );
     installerPath = file;
-    setState({ status: "ready", version: latest.version });
+    setState({ status: "ready", version: latest.version, progress: 100 });
   } catch (error) {
     // Hors ligne ou serveur absent : on reessaiera plus tard, sans gener l'utilisateur.
-    setState({ status: "error", error: error instanceof Error ? error.message : String(error) });
+    setState({ status: "error", progress: null, error: error instanceof Error ? error.message : String(error) });
   }
   return state;
 }
