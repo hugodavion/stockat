@@ -15,6 +15,10 @@ import { useMainPhoto } from "@/lib/photos";
 import { STATUS_LABEL, STATUSES } from "@/lib/status";
 import type { ProductRow, ProductStatus } from "@/lib/types";
 
+/** Filters shown as buttons: the views used every day. The others are in a list. */
+const MAIN_VIEWS = ["tous", "en_stock", "reserve", "vendu"] as const;
+type OtherFilter = "" | "restauration" | "stock-bas" | "dormants" | "archives";
+
 function subscribeDesktop() {
   return () => {};
 }
@@ -42,6 +46,22 @@ export function ArticlesView() {
     [products, movements],
   );
   const sourceRows = archivedOnly ? archivedRows : rows;
+  // The list shows the one "other" filter in use, derived from the filter states.
+  const otherFilter: OtherFilter = archivedOnly
+    ? "archives"
+    : onlyAlert
+      ? "stock-bas"
+      : onlyDormant
+        ? "dormants"
+        : status === "restauration"
+          ? "restauration"
+          : "";
+  function clearFilters() {
+    setStatus("tous");
+    setOnlyAlert(false);
+    setOnlyDormant(false);
+    setArchivedOnly(false);
+  }
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -108,75 +128,49 @@ export function ArticlesView() {
         </div>
       </header>
 
-      <fieldset className="status-chips">
-        <legend className="sr-only">Filtrer les articles par statut</legend>
-        <button
-          type="button"
-          className={status === "tous" && !onlyAlert ? "on" : ""}
-          aria-pressed={status === "tous" && !onlyAlert}
-          onClick={() => {
-            setStatus("tous");
-            setOnlyAlert(false);
-            setOnlyDormant(false);
-            setArchivedOnly(false);
-          }}
-        >
-          Tous · {qty(rows.length)}
-        </button>
-        {STATUSES.map((item) => {
-          const count = rows.filter((row) => row.status === item).length;
-          return (
-            <button
-              key={item}
-              type="button"
-              className={status === item ? `on status-${item}` : `status-${item}`}
-              aria-pressed={status === item}
-              onClick={() => {
-                setStatus(item);
-                setOnlyAlert(false);
-                setArchivedOnly(false);
-              }}
-            >
-              {STATUS_LABEL[item]} · {qty(count)}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          className={onlyAlert ? "on alert" : "alert"}
-          aria-pressed={onlyAlert}
-          onClick={() => {
-            setArchivedOnly(false);
-            setOnlyAlert((value) => !value);
-          }}
-        >
-          Stock bas · {qty(stats.alertCount)}
-        </button>
-        <button
-          type="button"
-          className={archivedOnly ? "on" : ""}
-          aria-pressed={archivedOnly}
-          onClick={() => {
-            setArchivedOnly(true);
-            setOnlyAlert(false);
-            setStatus("tous");
-          }}
-        >
-          Archivés · {qty(archivedRows.length)}
-        </button>
-        <button
-          type="button"
-          className={onlyDormant ? "on alert" : "alert"}
-          aria-pressed={onlyDormant}
-          title={`En stock depuis plus de ${dormantDays} jours`}
-          onClick={() => {
-            setArchivedOnly(false);
-            setOnlyDormant((value) => !value);
-          }}
-        >
-          En stock depuis longtemps · {qty(dormantCount)}
-        </button>
-      </fieldset>
+      <div className="filter-bar">
+        <fieldset className="status-chips">
+          <legend className="sr-only">Filtrer les articles</legend>
+          {MAIN_VIEWS.map((view) => {
+            const count = view === "tous" ? rows.length : rows.filter((row) => row.status === view).length;
+            const on = !otherFilter && status === view;
+            return (
+              <button
+                key={view}
+                type="button"
+                className={on ? `on status-${view}` : `status-${view}`}
+                aria-pressed={on}
+                onClick={() => {
+                  clearFilters();
+                  setStatus(view);
+                }}
+              >
+                {view === "tous" ? "Tous" : STATUS_LABEL[view]} · {qty(count)}
+              </button>
+            );
+          })}
+        </fieldset>
+        <label className="other-filter">
+          <span>Autres filtres</span>
+          <select
+            value={otherFilter}
+            onChange={(e) => {
+              const next = e.target.value as OtherFilter;
+              clearFilters();
+              if (next === "restauration") setStatus("restauration");
+              if (next === "stock-bas") setOnlyAlert(true);
+              if (next === "dormants") setOnlyDormant(true);
+              if (next === "archives") setArchivedOnly(true);
+            }}
+          >
+            <option value="">Aucun</option>
+            <option value="restauration">En restauration · {qty(rows.filter((row) => row.status === "restauration").length)}</option>
+            <option value="stock-bas">Stock bas · {qty(stats.alertCount)}</option>
+            <option value="dormants">En stock depuis longtemps · {qty(dormantCount)}</option>
+            <option value="archives">Archivés · {qty(archivedRows.length)}</option>
+          </select>
+        </label>
+      </div>
 
       <div className="toolbar">
         <label className="sr-only" htmlFor="articles-recherche">
