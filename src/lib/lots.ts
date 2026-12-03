@@ -38,16 +38,23 @@ export function splitTotal(totalCents: number, weights: number[]): number[] {
  * share: the difference goes onto the first line of quantity 1, which can take
  * any amount. Without such a line, `gapCents` tells the form what is left to
  * adjust by hand.
+ *
+ * `minUnitCents` reserves a floor for every object before splitting (a sale
+ * refuses a 0 € price, so an article without catalogue price still gets a
+ * cent). It applies only when the total can cover it.
  */
 export function splitUnitPrices(
   totalCents: number,
   lines: { weightCents: number; quantity: number }[],
+  minUnitCents = 0,
 ): { unitCents: number[]; gapCents: number } {
+  const units = lines.reduce((sum, line) => sum + line.quantity, 0);
+  const floor = minUnitCents > 0 && Math.round(totalCents) >= minUnitCents * units ? minUnitCents : 0;
   const parts = splitTotal(
-    totalCents,
+    Math.round(totalCents) - floor * units,
     lines.map((line) => line.weightCents * line.quantity),
   );
-  const unitCents = parts.map((part, index) => Math.round(part / lines[index].quantity));
+  const unitCents = parts.map((part, index) => floor + Math.round(part / lines[index].quantity));
   const placed = () => unitCents.reduce((sum, unit, index) => sum + unit * lines[index].quantity, 0);
   const single = lines.findIndex((line) => line.quantity === 1);
   if (single >= 0) {

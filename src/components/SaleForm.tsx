@@ -110,6 +110,8 @@ function SaleFormInner({
         weightCents: Math.round((rows.find((row) => row.id === line.productId)?.salePrice ?? 0) * 100),
         quantity: Math.max(1, line.quantity),
       })),
+      // A sale refuses a 0 € line: an article without catalogue price still gets a cent.
+      1,
     );
     return {
       lines: lines.map((line, index) => ({ ...line, unitPrice: split.unitCents[index] / 100 })),
