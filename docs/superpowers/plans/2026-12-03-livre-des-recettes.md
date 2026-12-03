@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A receipts book built automatically from sales, voids and deposits, with automatic chained closures of days older than 7 days and a fingerprinted CSV archive on disk.
+**Goal:** A receipts book built automatically from sales, voids and deposits, with optional (off by default) automatic chained closures of days older than 7 days, and a fingerprinted CSV archive on disk.
 
 **Architecture:** The book lines are computed on the fly (pure `src/lib/receiptsBook.ts`). Day closures are frozen records in a new Dexie table `closures` (DB v7), chained by SHA-256 and created at startup and after each automatic backup. Saving a sale dated in a closed day records it today instead. The CSV + fingerprint chain of the purchase register is generalised and reused for the book.
 
@@ -17,6 +17,7 @@
 - Old JSON backups (formats 2 to 5) stay restorable; new backups are format 6 with optional `closures`.
 - Logic in `src/lib/` with tests; UI text in French; code, identifiers, comments, commit messages in English.
 - A day = local date of the computer, `AAAA-MM-JJ`.
+- Closures are optional: setting `Settings.closeDays` (« Figer les journées de plus de 7 jours »), **false by default**. Off → no closure created, no date moved, no deposit edit refused, no « clôturées jusqu'au » line. The book, its tab and its archive work in both cases. Turning it off keeps the existing closures.
 - Closing delay: a day is closed when it is **more than 7 days old**: on 2026-12-11, day 2026-12-03 is closed, 2026-12-04 is not (`CLOSING_DELAY_DAYS = 7`).
 - Exact message: « Cette journée est clôturée (plus de 7 jours). La vente est enregistrée à la date d'aujourd'hui. »
 - Exact note line: « Journées clôturées jusqu'au JJ/MM/AAAA. Les totaux de ces journées ne peuvent plus changer. »
@@ -26,6 +27,7 @@
 
 ## Review Focus
 
+0. **Shop that never turns the setting on** — nothing may change for it except the new tab and archive: old-dated sales keep their date. (Task 5 test `garde la date quand la cloture est desactivee`.)
 1. **A sale linked to a reservation with a deposit** — the book must show the deposit on the reservation day and only the balance on the sale day; total over both days = sale total. (Task 2 test `compte l'acompte le jour de la reservation et le solde le jour de la vente`.)
 2. **A sale corrected through the movement form (`editingId`)** — the old line gets an « Annulation » line on the correction day and the new one a « Vente » line; nothing disappears. (Task 2 test `une correction donne une annulation et une nouvelle vente`.)
 3. **Editing a reservation whose deposit day is closed** — changing the deposit amount or method would rewrite a closed day: refuse with a clear message; other edits (échéance, note) still allowed. (Task 5 test.)
@@ -152,13 +154,16 @@ Rules (from the spec):
 - Consumes: `buildReceiptsBook` (Task 2), `closeDays`, `closedThrough`, `isDayClosed`, `CLOSED_DAY_MESSAGE` (Task 3).
 - Produces:
   - `db.closures: Table<DayClosure, string>`; v7 `.stores({ closures: "id, day" })`, no upgrade function.
-  - `closePastDays(now = new Date()): Promise<number>` — reads sales, movements, reservations, products, closures; adds the new closures in one `rw` transaction on `db.closures`; returns how many were added. Errors are caught by the callers and logged (`console.error`), never shown as blocking.
-  - `closedDayNotice(isoDate: string, now = new Date()): Promise<string>` — `CLOSED_DAY_MESSAGE` if the day of `isoDate` is closed, else `""`.
+  - `Settings.closeDays?: boolean` in `src/lib/types.ts`; `withSettings` (`src/lib/settings.ts`) normalises it to `false`.
+  - `closingEnabled(): Promise<boolean>` — reads `settings.closeDays === true`.
+  - `closePastDays(now = new Date()): Promise<number>` — returns 0 without writing when `closingEnabled()` is false; otherwise reads sales, movements, reservations, products, closures; adds the new closures in one `rw` transaction on `db.closures`; returns how many were added. Errors are caught by the callers and logged (`console.error`), never shown as blocking.
+  - `closedDayNotice(isoDate: string, now = new Date()): Promise<string>` — `CLOSED_DAY_MESSAGE` if closing is enabled and the day of `isoDate` is closed, else `""`.
+- Settings UI: a checkbox « Figer les journées de plus de 7 jours » in `src/components/SettingsView.tsx`, next to the VAT options, help text: « Les ventes de plus de 7 jours ne peuvent plus être modifiées ni ajoutées à leur date : une vente saisie en retard est comptée aujourd'hui. Utile pour un livre des recettes fiable. Si vous désactivez, les journées déjà figées le restent. »
 
 - [ ] **Step 1: Write the failing migration test** `ajoute la table des clotures a une base 1.4 (v6) sans rien perdre`, following the existing v5→v6 test: open a v6 database with one sale, its movement and a purchase; open with the app's `db`; expect the same records and `db.closures.count()` = 0.
-- [ ] **Step 2: Write failing store tests**: with a sale dated 10 days before `now` and one dated yesterday, `closePastDays(now)` returns 1 and a second call returns 0; `closedDayNotice` returns the message for the old date and `""` for yesterday.
+- [ ] **Step 2: Write failing store tests**: setting off (default) → `closePastDays` returns 0 and `closedDayNotice` returns `""` for any date; with `closeDays: true` and a sale dated 10 days before `now` and one dated yesterday, `closePastDays(now)` returns 1 and a second call returns 0; `closedDayNotice` returns the message for the old date and `""` for yesterday.
 - [ ] **Step 3: Run** `npx vitest run src/lib/migrations.test.ts src/lib/closuresStore.test.ts` — FAIL.
-- [ ] **Step 4: Implement** v7 + `closuresStore.ts`; call `closePastDays()` in `InventoryProvider` load and in `DesktopBackup` `persist` (wrapped so a failure never stops loading or the backup).
+- [ ] **Step 4: Implement** v7, the setting (type, `withSettings`, checkbox) and `closuresStore.ts`; call `closePastDays()` in `InventoryProvider` load and in `DesktopBackup` `persist` (wrapped so a failure never stops loading or the backup).
 - [ ] **Step 5: Run** the same tests plus `npx vitest run src/lib/db.test.ts` — PASS.
 - [ ] **Step 6: Commit** `feat: closures table (DB v7), closed automatically at startup and after backups`
 
@@ -171,11 +176,13 @@ Rules (from the spec):
 
 **Interfaces:**
 - Consumes: `isDayClosed`, `localDay`, `db.closures`, `closedDayNotice`, `CLOSED_DAY_MESSAGE`.
-- Produces: no new exports. Inside each transaction (add `db.closures` to its table list), when the sale's day is closed, the sale is saved with `date = nowIso()` (and the receipt number computed from that date). `saveReservation`, when editing a reservation whose `createdAt` day is closed and whose `depositCents` or `depositPaymentMethod` changes, throws `Error("L'acompte de cette réservation date d'une journée clôturée : il ne peut plus être modifié.")`.
+- Produces: no new exports. Inside each transaction (add `db.closures` to its table list; `settings` is already read there), when `settings.closeDays === true` and the sale's day is closed, the sale is saved with `date = nowIso()` (and the receipt number computed from that date). `saveReservation`, when editing a reservation whose `createdAt` day is closed and whose `depositCents` or `depositPaymentMethod` changes, throws `Error("L'acompte de cette réservation date d'une journée clôturée : il ne peut plus être modifié.")`.
 
 - [ ] **Step 1: Write failing tests**:
   - sales: `enregistre aujourd'hui une vente datee d'une journee cloturee` — add a closure for a day 20 days ago, save a sale dated that day → saved `sale.date` is today (same local day as `new Date()`), movement dates match.
   - sales: `garde la date d'une vente des 7 derniers jours` — sale dated 3 days ago keeps its date.
+  - sales: `garde la date quand la cloture est desactivee` — same closure as above but `closeDays` false → the 20-day-old date is kept.
+  - (the closed-day tests above set `closeDays: true` with `saveSettings`.)
   - movements: same pair for a simple sale through `saveMovement`; a purchase (`entree`/`achat`) dated 20 days ago keeps its date.
   - reservations: changing the deposit of a reservation whose `createdAt` is in a closed day throws the message; changing only `expiresAt` succeeds.
 - [ ] **Step 2: Run** `npx vitest run src/lib/sales.test.ts src/lib/movements.test.ts src/lib/reservations.test.ts` — FAIL on the new tests.
@@ -230,8 +237,8 @@ Rules (from the spec):
 - Consumes: `useInventory()` data (sales, movements, reservations, products), `buildReceiptsBook`, `bookTotals`, `db.closures`, `closedThrough`, `checkClosures`, `buildSimpleWorkbook`/`saveExcelFile` (`src/lib/excel`), print pattern of `RegistreView`.
 
 - [ ] **Step 1: CaView**: a `segmented` group « Chiffre d'affaires » / « Livre des recettes » under the title; the existing page content is unchanged in the first tab.
-- [ ] **Step 2: ReceiptsBookView**: month select (default current month, plus « Toute l'année » per year), table Date / N° de bon / Client / Libellé / Règlement / Montant, a subtotal row per day, month total and totals per payment method; « Exporter Excel » (`livre-des-recettes-AAAA-MM.xls`) and « Imprimer » like the register; the note line « Journées clôturées jusqu'au JJ/MM/AAAA. Les totaux de ces journées ne peuvent plus changer. » (hidden when no closure); a warning « Les clôtures ont été modifiées en dehors de Stockat (journée du JJ/MM/AAAA). » when `checkClosures` returns a day. Closures loaded with `db.closures.toArray()` in an effect that sets state in the promise callback (lint rule `react-hooks/set-state-in-effect`).
-- [ ] **Step 3: Check in the browser** (`npm run dev`, page `/ca`): seed a sale dated 10 days ago and one today through the forms; reload; the tab shows both lines, the closed-through line shows the old day; a sale entered with a 20-day-old date shows the notice and lands today; print preview fits A4.
+- [ ] **Step 2: ReceiptsBookView**: month select (default current month, plus « Toute l'année » per year), table Date / N° de bon / Client / Libellé / Règlement / Montant, a subtotal row per day, month total and totals per payment method; « Exporter Excel » (`livre-des-recettes-AAAA-MM.xls`) and « Imprimer » like the register; the note line « Journées clôturées jusqu'au JJ/MM/AAAA. Les totaux de ces journées ne peuvent plus changer. » (shown only when the setting is on and a closure exists); a warning « Les clôtures ont été modifiées en dehors de Stockat (journée du JJ/MM/AAAA). » when `checkClosures` returns a day. Closures loaded with `db.closures.toArray()` in an effect that sets state in the promise callback (lint rule `react-hooks/set-state-in-effect`).
+- [ ] **Step 3: Check in the browser** (`npm run dev`, page `/ca`): setting off → a 20-day-old sale keeps its date and no closure line shows; then turn the setting on in Réglages, seed a sale dated 10 days ago and one today through the forms; reload; the tab shows both lines, the closed-through line shows the old day; a sale entered with a 20-day-old date shows the notice and lands today; print preview fits A4.
 - [ ] **Step 4: Commit** `feat: receipts book tab in the revenue page`
 
 ### Task 9: Release notes and full check
@@ -239,6 +246,6 @@ Rules (from the spec):
 **Files:**
 - Modify: `package.json` (`1.5.0`), `CHANGELOG.md`, `CLAUDE.md` (« schéma versionné (v1 à v7) »)
 
-- [ ] **Step 1:** CHANGELOG 1.5.0 in French for the shop: livre des recettes in Chiffre d'affaires, days frozen after 7 days, late sale recorded today, archive in `sauvegardes/recettes`.
+- [ ] **Step 1:** CHANGELOG 1.5.0 in French for the shop: livre des recettes in Chiffre d'affaires, archive in `sauvegardes/recettes`, and the new optional setting to freeze days after 7 days (off by default).
 - [ ] **Step 2: Run** `npm run check` — all green (lint, Electron lint, types, tests, build, audit).
 - [ ] **Step 3: Commit** `Stockat 1.5.0: receipts book and frozen days`

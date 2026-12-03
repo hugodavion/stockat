@@ -31,9 +31,16 @@ Le but : un livre des recettes tenu tout seul, des journées passées qui ne bou
 2. **Journal d'écritures séparé, rempli à chaque encaissement.** C'est le plus « comptable », mais il double les données et risque de diverger des ventes. Il faudrait aussi reconstruire l'historique des clientes existantes. Écarté.
 3. **Archive CSV seule, sans clôture en base.** C'est simple, mais rien n'empêche alors de modifier une journée passée dans l'appli. Écarté.
 
-Choix validé avec l'utilisateur : clôture **automatique** (pas de bouton à cliquer).
+Choix validé avec l'utilisateur : clôture **automatique** (pas de bouton à cliquer), mais **désactivée par défaut** et activable dans les Réglages (voir « Activation »).
 
 ## Conception
+
+### Activation (décidé avec l'utilisateur)
+- Certaines boutiques se servent de Stockat surtout pour le stock et doivent pouvoir corriger après coup une vente ou un meuble ancien. La clôture n'est donc **pas imposée**.
+- Réglage « Figer les journées de plus de 7 jours » (`Settings.closeDays`), **désactivé par défaut**, y compris pour les boutiques qui mettent à jour.
+- Toujours actifs, car ils ne bloquent rien : le livre des recettes (onglet, impression, export) et son archive CSV sur disque.
+- Seulement quand le réglage est activé : la création des clôtures, la vente datée d'une journée clôturée reportée à aujourd'hui, le refus de modifier un acompte d'une journée clôturée, et la ligne « Journées clôturées jusqu'au … ».
+- À l'activation, la première clôture rattrape tout l'historique. À la désactivation, les clôtures déjà faites restent (rien n'est effacé), mais il n'en est plus créé et plus rien n'est reporté ni refusé. Le texte d'aide du réglage le dit.
 
 ### Lignes du livre (`src/lib/receiptsBook.ts`, pur, testé)
 Une ligne par encaissement ou annulation, dans l'ordre chronologique :
