@@ -37,11 +37,11 @@ export type SaveMovementInput = {
 
 const PAYMENT_METHODS = new Set<PaymentMethod>(["especes", "cheque", "carte", "virement", "autre"]);
 
-function validPayment(value: unknown): PaymentMethod | undefined {
+export function validPayment(value: unknown): PaymentMethod | undefined {
   return PAYMENT_METHODS.has(value as PaymentMethod) ? (value as PaymentMethod) : undefined;
 }
 
-function cleanSellerId(value: SellerIdentity | undefined): SellerIdentity | undefined {
+export function cleanSellerId(value: SellerIdentity | undefined): SellerIdentity | undefined {
   if (!value) return undefined;
   const clean = (text: unknown) => (typeof text === "string" ? text.trim().slice(0, 200) : "");
   const out: SellerIdentity = {
@@ -61,7 +61,7 @@ function requiredText(value: unknown, label: string) {
   return value.trim();
 }
 
-function validDate(value: string) {
+export function validDate(value: string) {
   const date = new Date(value);
   if (!value || Number.isNaN(date.getTime())) throw new Error("La date est invalide.");
   return date.toISOString();
@@ -85,7 +85,7 @@ function normalizeName(value: string) {
   return value.trim().replace(/\s+/g, " ").toLocaleLowerCase("fr");
 }
 
-async function partySnapshot(
+export async function partySnapshot(
   kind: PartyKind,
   rawName: string,
   identity?: SellerIdentity,
