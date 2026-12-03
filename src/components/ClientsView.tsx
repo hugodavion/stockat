@@ -156,7 +156,10 @@ function PartyForm({
   reservations: ReturnType<typeof useInventory>["reservations"];
   openReceipt: (id: string) => void;
 }) {
-  const { parties, settings } = useInventory();
+  const { parties, settings, products } = useInventory();
+  // A depositor with pieces stays a depositor: changing the type would make the
+  // next deposit create a second card under the same name.
+  const lockedDepositor = party.kind === "deposant" && products.some((item) => item.consignment?.partyId === party.id);
   const exists = parties.some((item) => item.id === party.id);
   const [form, setForm] = useState({
     kind: party.kind,
@@ -252,8 +255,9 @@ function PartyForm({
         }}
       >
         <div className="two-col">
-          <Field label="Type">
+          <Field label="Type" hint={lockedDepositor ? "Ce déposant a des meubles en dépôt." : undefined}>
             <select
+              disabled={lockedDepositor}
               value={form.kind}
               onChange={(e) => setForm({ ...form, kind: e.target.value as PartyKind })}
             >

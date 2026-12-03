@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { commissionCents, consignmentState, owedCents, saleOwedCents, shopMoney, shopSale } from "@/lib/consignment";
+import { belowNetWarning, commissionCents, consignmentState, owedCents, saleOwedCents, shopMoney, shopSale } from "@/lib/consignment";
 import type { Movement, Product } from "@/lib/types";
 
 const piece = (consignment: Product["consignment"]): Product => ({
@@ -98,5 +98,12 @@ describe("commission du depot-vente", () => {
 
   it("donne le montant de la boutique pour une vente ordinaire", () => {
     expect(shopMoney(sale({ vatRate: 20 })).ttc).toBe(250);
+  });
+
+  it("avertit sous le net promis en disant qui paie la difference", () => {
+    expect(belowNetWarning({ commissionPercent: 30 }, 1000)).toBe("");
+    expect(belowNetWarning({ netCents: 30000 }, 30000)).toBe("");
+    expect(belowNetWarning({ netCents: 30000 }, 28000)).toContain("le déposant reçoit le prix payé");
+    expect(belowNetWarning({ netCents: 30000, netGuaranteed: true }, 28000)).toContain("la boutique paie la différence");
   });
 });

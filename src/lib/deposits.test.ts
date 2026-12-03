@@ -3,6 +3,7 @@ import { consignmentState } from "@/lib/consignment";
 import { db, ensureSettings } from "@/lib/db";
 import { cancelPayout, recordPayout, returnToDepositor, saveDeposit, type SaveDepositInput } from "@/lib/deposits";
 import { saveMovement, voidMovement } from "@/lib/movements";
+import { saveReservation } from "@/lib/reservations";
 import { saveSale } from "@/lib/sales";
 import { stockOf } from "@/lib/stock";
 
@@ -112,5 +113,15 @@ describe("depots", () => {
     const restitution = (await db.movements.toArray()).find((move) => move.reason === "restitution")!;
     await expect(voidMovement(restitution.id)).rejects.toThrow(message);
     expect((await db.movements.get(deposit.id))?.voidedAt).toBeUndefined();
+  });
+
+  it("refuse de rendre un meuble reserve", async () => {
+    await saveDeposit(base);
+    const { buffet } = await pieces();
+    const now2 = new Date().toISOString();
+    await db.parties.add({ id: "c1", kind: "client", name: "M. Leroy", phone: "", email: "", address: "", note: "", createdAt: now2, updatedAt: now2 });
+    await saveReservation({ productId: buffet.id, partyId: "c1", quantity: 1, expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(), deposit: 0, depositPaymentMethod: "especes" });
+    await expect(returnToDepositor(buffet.id)).rejects.toThrow("Ce meuble est réservé : annulez d'abord la réservation.");
+    expect((await db.products.get(buffet.id))?.archived).toBe(0);
   });
 });
