@@ -18,9 +18,28 @@ import { useUpdateState } from "@/hooks/useUpdateState";
 import { updateBanner, updateStatusText } from "@/lib/updates";
 import { isDesktop, type BackupInfo } from "@/lib/desktop";
 import { THEMES } from "@/lib/settings";
+import {
+  loadLabelOptions,
+  sanitizeLabelOptions,
+  SHEET_PRESETS,
+  storeLabelOptions,
+  type LabelOptions,
+  type SheetPresetId,
+} from "@/lib/labels";
 import { compressLogo } from "@/lib/image";
 import { TEXT_SIZES } from "@/lib/textSize";
 import type { CustomField, MarginMode, Product, Settings, TextSize, ThemeId } from "@/lib/types";
+
+type SettingsTab = "boutique" | "articles" | "apparence" | "sauvegardes" | "maj";
+
+/** Settings are split into tabs so each one fits on screen. */
+const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
+  { id: "boutique", label: "Boutique et bon de vente" },
+  { id: "articles", label: "Articles et étiquettes" },
+  { id: "apparence", label: "Apparence" },
+  { id: "sauvegardes", label: "Sauvegardes" },
+  { id: "maj", label: "Mises à jour" },
+];
 
 export function SettingsView() {
   const {
@@ -28,6 +47,7 @@ export function SettingsView() {
     restorationCosts, inventorySessions, inventoryCounts,
   } = useInventory();
   const [message, setMessage] = useState("");
+  const [tab, setTab] = useState<SettingsTab>("boutique");
   const jsonRef = useRef<HTMLInputElement>(null);
   const excelRef = useRef<HTMLInputElement>(null);
   const [backupInfo, setBackupInfo] = useState<BackupInfo | null>(null);
@@ -201,20 +221,40 @@ export function SettingsView() {
         </div>
       </header>
 
+      <nav className="settings-tabs" role="tablist" aria-label="Rubriques des réglages">
+        {SETTINGS_TABS.filter((item) => item.id !== "maj" || desktop).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            className={tab === item.id ? "on" : ""}
+            onClick={() => setTab(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "boutique" ? (
+        <>
       <section className="panel form-narrow">
         <div className="panel-head">
           <h2>Identité</h2>
         </div>
-        {settings ? <IdentityForm settings={settings} onSaved={() => setMessage("Enregistré.")} /> : null}
+        {settings ? <IdentityForm settings={settings} onSaved={setMessage} /> : null}
       </section>
-
       <section className="panel form-narrow">
         <div className="panel-head">
           <h2>TVA et bon de vente</h2>
         </div>
-        {settings ? <VatForm settings={settings} onSaved={() => setMessage("TVA enregistrée.")} /> : null}
+        {settings ? <VatForm settings={settings} onSaved={setMessage} /> : null}
       </section>
+        </>
+      ) : null}
 
+      {tab === "articles" ? (
+        <>
       <section className="panel form-narrow">
         <div className="panel-head">
           <h2>Catégories</h2>
@@ -222,7 +262,6 @@ export function SettingsView() {
         </div>
         {settings ? <CategoriesForm settings={settings} products={products} onMessage={setMessage} /> : null}
       </section>
-
       <section className="panel form-narrow">
         <div className="panel-head">
           <h2>Fiches articles</h2>
@@ -230,7 +269,18 @@ export function SettingsView() {
         </div>
         {settings ? <ArticleSettingsForm settings={settings} onMessage={setMessage} /> : null}
       </section>
+      <section className="panel form-narrow">
+        <div className="panel-head">
+          <h2>Étiquettes prix</h2>
+          <span>Format et contenu proposés par défaut</span>
+        </div>
+        <LabelDefaultsForm onMessage={setMessage} />
+      </section>
+        </>
+      ) : null}
 
+      {tab === "apparence" ? (
+        <>
       <section className="panel">
         <div className="panel-head">
           <h2>Affichage</h2>
@@ -238,7 +288,6 @@ export function SettingsView() {
         </div>
         {settings ? <DisplayForm settings={settings} onMessage={setMessage} /> : null}
       </section>
-
       <section className="panel">
         <div className="panel-head">
           <h2>Couleurs</h2>
@@ -248,7 +297,11 @@ export function SettingsView() {
           <ThemeForm settings={settings} onSaved={() => setMessage("Thème enregistré.")} />
         ) : null}
       </section>
+        </>
+      ) : null}
 
+      {tab === "sauvegardes" ? (
+        <>
       <section className="panel">
         <div className="panel-head">
           <h2>Export, import et sauvegarde</h2>
@@ -307,7 +360,7 @@ export function SettingsView() {
                 Dropbox, Google Drive) pour en garder une copie ailleurs.
               </p>
               {backupInfo?.lastAt ? (
-                <p className="muted">Derniere copie : {formatDate(backupInfo.lastAt)}</p>
+                <p className="muted">Dernière copie : {formatDate(backupInfo.lastAt)}</p>
               ) : null}
               {backupInfo?.extraDir ? <p className="muted">Dossier externe : {backupInfo.extraDir}</p> : null}
               <div className="page-actions">
@@ -340,22 +393,23 @@ export function SettingsView() {
           )}
         </div>
       </section>
-
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Données</h2>
-        </div>
+      <details className="danger-zone">
+        <summary>Zone sensible</summary>
         <div className="setting-grid">
           <article>
             <h3>Tout effacer</h3>
-            <p>Remet Stockat à zéro sur cet ordinateur. Irréversible sans sauvegarde.</p>
+            <p>Remet Stockat à zéro sur cet ordinateur : catalogue, journal et chiffres. Une sauvegarde de sécurité est faite avant.</p>
             <Button variant="danger" onClick={() => void wipe()}>
               Tout effacer
             </Button>
           </article>
         </div>
-      </section>
+      </details>
+        </>
+      ) : null}
 
+      {tab === "maj" ? (
+        <>
       {desktop ? (
         <section className="panel form-narrow">
           <div className="panel-head">
@@ -365,133 +419,15 @@ export function SettingsView() {
           <UpdateCheck />
         </section>
       ) : null}
+        </>
+      ) : null}
 
       {message ? <p className="toast" role="status" aria-live="polite">{message}</p> : null}
 
       <p className="footnote">
-        Stockat {process.env.NEXT_PUBLIC_APP_VERSION ?? "1.0.0"} garde le catalogue, le journal et le CA
-        sur cet ordinateur. Par écrit reste hors ligne. Une mise à jour du logiciel ne touche pas au registre.
+        Stockat {process.env.NEXT_PUBLIC_APP_VERSION ?? ""} · Vos données restent sur cet ordinateur. L&apos;assistant
+        « Par écrit » fonctionne sans internet. Les mises à jour du logiciel ne touchent pas à vos données.
       </p>
-    </div>
-  );
-}
-
-function IdentityForm({ settings, onSaved }: { settings: Settings; onSaved: () => void }) {
-  const [businessName, setBusinessName] = useState(settings.businessName);
-  const [ownerName, setOwnerName] = useState(settings.ownerName);
-  const [address, setAddress] = useState(settings.address ?? "");
-  const [phone, setPhone] = useState(settings.phone ?? "");
-  const [siret, setSiret] = useState(settings.siret ?? "");
-  const [shopLogo, setShopLogo] = useState(settings.shopLogo ?? "");
-  const [logoOnLabels, setLogoOnLabels] = useState(Boolean(settings.logoOnLabels));
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function onLogo(file: File | undefined) {
-    if (!file) return;
-    try {
-      setShopLogo(await compressLogo(file));
-      setError("");
-    } catch {
-      setError("Impossible de lire cette image.");
-    }
-  }
-
-  async function saveIdentity() {
-    if (!businessName.trim()) {
-      setError("Le nom de la boutique est obligatoire.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      await saveSettings({
-        businessName: businessName.trim(),
-        ownerName: ownerName.trim(),
-        address: address.trim(),
-        phone: phone.trim(),
-        siret: siret.trim(),
-        shopLogo,
-        logoOnLabels,
-      });
-      onSaved();
-    } catch {
-      setError("Impossible d’enregistrer l’identité de la boutique.");
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="form-stack padded">
-      <Field label="Nom de la boutique">
-        <input
-          value={businessName}
-          onChange={(e) => setBusinessName(e.target.value)}
-          placeholder="Atelier Dupont"
-          required
-        />
-      </Field>
-      <Field label="Votre nom">
-        <input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
-      </Field>
-      <Field label="Adresse">
-        <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} />
-      </Field>
-      <div className="two-col">
-        <Field label="Téléphone">
-          <input type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        </Field>
-        <Field label="SIRET">
-          <input value={siret} onChange={(e) => setSiret(e.target.value)} />
-        </Field>
-      </div>
-      <div className="field">
-        <span className="field-label">Logo de votre boutique</span>
-        <div className="logo-field">
-          {shopLogo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={shopLogo} alt="Logo de la boutique" className="logo-preview" />
-          ) : (
-            <span className="logo-placeholder">Pas de logo</span>
-          )}
-          <div className="page-actions">
-            <label className="btn btn-secondary">
-              {shopLogo ? "Changer le logo" : "Ajouter un logo"}
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                hidden
-                onChange={(event) => {
-                  void onLogo(event.target.files?.[0]);
-                  event.target.value = "";
-                }}
-              />
-            </label>
-            {shopLogo ? (
-              <Button type="button" variant="ghost" onClick={() => setShopLogo("")}>
-                Retirer
-              </Button>
-            ) : null}
-          </div>
-        </div>
-        <span className="field-hint">Imprimé en haut du bon de vente. Une image sur fond transparent (PNG) donne le meilleur rendu.</span>
-      </div>
-      {shopLogo ? (
-        <label className="check-row">
-          <input type="checkbox" checked={logoOnLabels} onChange={(e) => setLogoOnLabels(e.target.checked)} />
-          <span>
-            <strong>Mettre aussi le logo sur les étiquettes prix</strong>
-            <small>Il remplace le nom de la boutique en haut de l&apos;étiquette.</small>
-          </span>
-        </label>
-      ) : null}
-      {error ? <p className="form-error" role="alert">{error}</p> : null}
-      <div className="modal-actions">
-        <span />
-        <Button type="button" disabled={busy} onClick={() => void saveIdentity()}>
-          Enregistrer
-        </Button>
-      </div>
     </div>
   );
 }
@@ -542,37 +478,153 @@ function ThemeForm({ settings, onSaved }: { settings: Settings; onSaved: () => v
   );
 }
 
-function VatForm({ settings, onSaved }: { settings: Settings; onSaved: () => void }) {
-  const [vatRate, setVatRate] = useState(String(settings.vatRate ?? 20));
-  const [pricesAreTtc, setPricesAreTtc] = useState(settings.pricesAreTtc !== 0);
-  const [marginMode, setMarginMode] = useState<MarginMode>(marginModeOf(settings));
-  const [vatExempt, setVatExempt] = useState(Boolean(settings.vatExempt));
-  const [receiptFooter, setReceiptFooter] = useState(settings.receiptFooter ?? "");
-  const [error, setError] = useState("");
+/**
+ * Saves one or more settings right away and reports it: settings save on their own
+ * (on leaving a field, or on a click), so nothing is lost by forgetting a button.
+ */
+function useSettingsSaver(onSaved: (message: string) => void) {
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function save(partial: Partial<Settings>, message = "Enregistré.") {
+    setBusy(true);
+    setError("");
+    try {
+      await saveSettings(partial);
+      onSaved(message);
+    } catch {
+      setError("Impossible d’enregistrer ce réglage. Réessayez.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { save, busy, error, setError };
+}
 
-  async function saveVat() {
-    // Under the VAT franchise every sale is recorded at 0 % VAT.
-    const n = vatExempt ? 0 : Number(vatRate.replace(",", "."));
+function IdentityForm({ settings, onSaved }: { settings: Settings; onSaved: (message: string) => void }) {
+  const [businessName, setBusinessName] = useState(settings.businessName);
+  const [ownerName, setOwnerName] = useState(settings.ownerName);
+  const [address, setAddress] = useState(settings.address ?? "");
+  const [phone, setPhone] = useState(settings.phone ?? "");
+  const [siret, setSiret] = useState(settings.siret ?? "");
+  const { save, busy, error, setError } = useSettingsSaver(onSaved);
+
+  /** Saves a text field when the user leaves it, only if it changed. */
+  function saveText(key: "businessName" | "ownerName" | "address" | "phone" | "siret", value: string) {
+    const clean = value.trim();
+    if (key === "businessName" && !clean) {
+      setError("Le nom de la boutique est obligatoire.");
+      return;
+    }
+    if (clean === (settings[key] ?? "")) return;
+    void save({ [key]: clean });
+  }
+
+  async function onLogo(file: File | undefined) {
+    if (!file) return;
+    try {
+      await save({ shopLogo: await compressLogo(file) }, "Logo enregistré.");
+    } catch {
+      setError("Impossible de lire cette image.");
+    }
+  }
+
+  return (
+    <div className="form-stack padded">
+      <Field label="Nom de la boutique">
+        <input
+          value={businessName}
+          onChange={(e) => setBusinessName(e.target.value)}
+          onBlur={() => saveText("businessName", businessName)}
+          placeholder="Atelier Dupont"
+          required
+        />
+      </Field>
+      <Field label="Votre nom">
+        <input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} onBlur={() => saveText("ownerName", ownerName)} />
+      </Field>
+      <Field label="Adresse">
+        <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} onBlur={() => saveText("address", address)} />
+      </Field>
+      <div className="two-col">
+        <Field label="Téléphone">
+          <input
+            type="tel"
+            autoComplete="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            onBlur={() => saveText("phone", phone)}
+          />
+        </Field>
+        <Field label="SIRET">
+          <input value={siret} onChange={(e) => setSiret(e.target.value)} onBlur={() => saveText("siret", siret)} />
+        </Field>
+      </div>
+      <div className="field">
+        <span className="field-label">Logo de votre boutique</span>
+        <div className="logo-field">
+          {settings.shopLogo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={settings.shopLogo} alt="Logo de la boutique" className="logo-preview" />
+          ) : (
+            <span className="logo-placeholder">Pas de logo</span>
+          )}
+          <div className="page-actions">
+            <label className="btn btn-secondary">
+              {settings.shopLogo ? "Changer le logo" : "Ajouter un logo"}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                hidden
+                disabled={busy}
+                onChange={(event) => {
+                  void onLogo(event.target.files?.[0]);
+                  event.target.value = "";
+                }}
+              />
+            </label>
+            {settings.shopLogo ? (
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => void save({ shopLogo: "" }, "Logo retiré.")}>
+                Retirer
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        <span className="field-hint">Imprimé en haut du bon de vente. Une image sur fond transparent (PNG) donne le meilleur rendu.</span>
+      </div>
+      {settings.shopLogo ? (
+        <label className="check-row">
+          <input
+            type="checkbox"
+            checked={Boolean(settings.logoOnLabels)}
+            disabled={busy}
+            onChange={(e) => void save({ logoOnLabels: e.target.checked })}
+          />
+          <span>
+            <strong>Mettre aussi le logo sur les étiquettes prix</strong>
+            <small>Il remplace le nom de la boutique en haut de l&apos;étiquette.</small>
+          </span>
+        </label>
+      ) : null}
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      <p className="autosave-hint">Chaque changement est enregistré automatiquement.</p>
+    </div>
+  );
+}
+
+function VatForm({ settings, onSaved }: { settings: Settings; onSaved: (message: string) => void }) {
+  const [vatRate, setVatRate] = useState(String(settings.vatRate ?? 20));
+  const [receiptFooter, setReceiptFooter] = useState(settings.receiptFooter ?? "");
+  const { save, busy, error, setError } = useSettingsSaver(onSaved);
+  const marginMode = marginModeOf(settings);
+  const vatExempt = Boolean(settings.vatExempt);
+
+  function saveRate() {
+    const n = Number(vatRate.replace(",", "."));
     if (!Number.isFinite(n) || n < 0 || n > 100) {
       setError("Le taux de TVA doit être compris entre 0 et 100.");
       return;
     }
-    setBusy(true);
-    setError("");
-    try {
-      await saveSettings({
-        vatRate: n,
-        pricesAreTtc: pricesAreTtc ? 1 : 0,
-        marginMode,
-        vatExempt,
-        receiptFooter: receiptFooter.trim(),
-      });
-      onSaved();
-    } catch {
-      setError("Impossible d’enregistrer la TVA.");
-      setBusy(false);
-    }
+    if (n !== settings.vatRate) void save({ vatRate: n }, "Taux de TVA enregistré.");
   }
 
   return (
@@ -581,9 +633,14 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: () => voi
         <input
           type="checkbox"
           checked={vatExempt}
+          disabled={busy}
           onChange={(e) => {
-            setVatExempt(e.target.checked);
+            // Under the VAT franchise every sale is recorded at 0 % VAT.
             if (e.target.checked) setVatRate("0");
+            void save(
+              e.target.checked ? { vatExempt: true, vatRate: 0 } : { vatExempt: false },
+              e.target.checked ? "Franchise de TVA enregistrée." : "TVA réactivée : indiquez votre taux.",
+            );
           }}
         />
         <span>
@@ -593,12 +650,13 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: () => voi
       </label>
       <div className="two-col">
         <Field label="Taux de TVA (%)" hint="Utilisé pour le CA HT / TTC et le bon de vente.">
-          <input inputMode="decimal" value={vatRate} disabled={vatExempt} onChange={(e) => setVatRate(e.target.value)} />
+          <input inputMode="decimal" value={vatRate} disabled={vatExempt || busy} onChange={(e) => setVatRate(e.target.value)} onBlur={saveRate} />
         </Field>
         <Field label="Prix saisis">
           <select
-            value={pricesAreTtc ? "ttc" : "ht"}
-            onChange={(e) => setPricesAreTtc(e.target.value === "ttc")}
+            value={settings.pricesAreTtc === 0 ? "ht" : "ttc"}
+            disabled={busy}
+            onChange={(e) => void save({ pricesAreTtc: e.target.value === "ttc" ? 1 : 0 })}
           >
             <option value="ttc">TTC</option>
             <option value="ht">Hors taxes</option>
@@ -609,7 +667,7 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: () => voi
         label="Marge mise en avant"
         hint={`${MARGIN_MODES.find((item) => item.id === marginMode)?.hint ?? ""} Les trois marges restent visibles sur la page Chiffre d'affaires.`}
       >
-        <select value={marginMode} onChange={(e) => setMarginMode(e.target.value as MarginMode)}>
+        <select value={marginMode} disabled={busy} onChange={(e) => void save({ marginMode: e.target.value as MarginMode })}>
           {MARGIN_MODES.map((item) => (
             <option key={item.id} value={item.id}>
               {item.label}
@@ -624,15 +682,76 @@ function VatForm({ settings, onSaved }: { settings: Settings; onSaved: () => voi
           value={receiptFooter}
           placeholder="Ex. : Meubles anciens vendus en l'état. Garantie 3 mois sur la restauration."
           onChange={(e) => setReceiptFooter(e.target.value)}
+          onBlur={() => {
+            if (receiptFooter.trim() !== (settings.receiptFooter ?? "")) void save({ receiptFooter: receiptFooter.trim() });
+          }}
         />
       </Field>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
-      <div className="modal-actions">
-        <span />
-        <Button type="button" disabled={busy} onClick={() => void saveVat()}>
-          Enregistrer
-        </Button>
+      <p className="autosave-hint">Chaque changement est enregistré automatiquement.</p>
+    </div>
+  );
+}
+
+/** Default label paper and content, used each time the label window opens. */
+function LabelDefaultsForm({ onMessage }: { onMessage: (message: string) => void }) {
+  const [options, setOptions] = useState<LabelOptions>(loadLabelOptions);
+  function patch(next: Partial<LabelOptions>) {
+    const merged = sanitizeLabelOptions({ ...options, ...next });
+    setOptions(merged);
+    storeLabelOptions(merged);
+    onMessage("Réglage des étiquettes enregistré.");
+  }
+  return (
+    <div className="form-stack padded">
+      <div className="two-col">
+        <Field label="Papier">
+          <select value={options.mode} onChange={(e) => patch({ mode: e.target.value === "rouleau" ? "rouleau" : "planche" })}>
+            <option value="planche">Feuille A4 d&apos;étiquettes</option>
+            <option value="rouleau">Rouleau (imprimante d&apos;étiquettes)</option>
+          </select>
+        </Field>
+        {options.mode === "planche" ? (
+          <Field label="Taille des étiquettes">
+            <select value={options.preset} onChange={(e) => patch({ preset: e.target.value as SheetPresetId })}>
+              {SHEET_PRESETS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : (
+          <div className="two-col">
+            <Field label="Largeur (mm)">
+              <input type="number" min={15} max={200} value={options.rollWidth} onChange={(e) => patch({ rollWidth: Number(e.target.value) })} />
+            </Field>
+            <Field label="Hauteur (mm)">
+              <input type="number" min={10} max={200} value={options.rollHeight} onChange={(e) => patch({ rollHeight: Number(e.target.value) })} />
+            </Field>
+          </div>
+        )}
       </div>
+      <div className="check-grid">
+        {(
+          [
+            ["showShop", "Nom ou logo de la boutique"],
+            ["showDetails", "Matière, époque, style"],
+            ["showDimensions", "Dimensions"],
+            ["showDescription", "Description"],
+            ["showPrice", "Prix (TTC)"],
+            ["showReference", "Référence"],
+            ["showFrame", "Cadre décoratif"],
+            ["showBarcode", "Code-barres (avec une douchette)"],
+          ] as const
+        ).map(([key, label]) => (
+          <label key={key} className="check-row">
+            <input type="checkbox" checked={options[key]} onChange={(e) => patch({ [key]: e.target.checked })} />
+            <span>{label}</span>
+          </label>
+        ))}
+      </div>
+      <p className="autosave-hint">Ces choix sont repris à chaque impression ; vous pouvez toujours les changer au moment d&apos;imprimer.</p>
     </div>
   );
 }
@@ -750,7 +869,7 @@ function CategoriesForm({
 
   return (
     <div className="form-stack padded">
-      <ul className="category-list">
+      <ul className="category-list compact">
         {list.map((name, index) => {
           const count = countOf(name);
           return (
