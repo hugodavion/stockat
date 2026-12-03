@@ -32,7 +32,7 @@ Commandes utiles :
 
 - `npm run dev` : interface dans le navigateur
 - `npm run dev:desktop` : fenêtre Electron en développement
-- `npm run dist` : installateur et version portable Windows x64
+- `npm run dist` : installateur Windows x64
 
 Aucune variable d'environnement n'est requise. Voir `.env.example`.
 
@@ -46,14 +46,13 @@ npm run dist
 
 Les fichiers sortent dans `dist-exe` :
 
-- `Stockat-<version>-Setup-x64.exe` : installation Windows x64
-- `Stockat-<version>-Portable-x64.exe` : exécutable sans installation
+- `Stockat-<version>-Setup-x64.exe` : installation Windows x64 (seul fichier publié depuis la 1.4.0 : la version portable ne se mettait pas à jour toute seule)
 
 Le numéro vient de `package.json`. On l’augmente à chaque livraison : un correctif change le dernier chiffre, une fonction nouvelle change le chiffre du milieu.
 
 Sur GitHub, le job « Installateur Windows » publie ces fichiers dans [Releases](https://github.com/dariohd/stockat/releases), sous le tag de cette version. Si Stockat est déjà installé, le Setup le dit dès le premier écran et propose la mise à jour.
 
-Une mise à jour n'écrase pas le registre. La version portable conserve elle aussi les données dans le profil Windows. Copier l'exécutable sur une clé USB ne déplace pas les données : utilisez la copie externe des réglages.
+Une mise à jour n'écrase pas le registre : les données restent dans le profil Windows. Pour en garder une copie sur une clé USB, utilisez la copie externe des réglages.
 
 La procédure complète est dans `RELEASE.md`.
 
