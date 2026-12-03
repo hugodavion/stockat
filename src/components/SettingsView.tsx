@@ -14,7 +14,8 @@ import { newId, nowIso } from "@/lib/format";
 import { MARGIN_MODES, marginModeOf } from "@/lib/margin";
 import { MAX_CUSTOM_FIELDS } from "@/lib/customFields";
 import { DEFAULT_DORMANT_DAYS } from "@/lib/stock";
-import type { UpdateState } from "@/lib/desktop";
+import { useUpdateState } from "@/hooks/useUpdateState";
+import { updateBanner, updateStatusText } from "@/lib/updates";
 import { isDesktop, type BackupInfo } from "@/lib/desktop";
 import { THEMES } from "@/lib/settings";
 import type { CustomField, MarginMode, Product, Settings, ThemeId } from "@/lib/types";
@@ -873,27 +874,17 @@ function ArticleSettingsForm({ settings, onMessage }: { settings: Settings; onMe
   );
 }
 
-const UPDATE_TEXT: Record<UpdateState["status"], string> = {
-  idle: "Vérification automatique au démarrage.",
-  unsupported: "Mises à jour automatiques non disponibles pour cette installation (version portable).",
-  checking: "Recherche en cours...",
-  "up-to-date": "Stockat est à jour.",
-  downloading: "Téléchargement de la nouvelle version...",
-  ready: "Nouvelle version prête : elle s'installera à la fermeture.",
-  error: "Impossible de vérifier pour l'instant (pas de connexion ?). Stockat réessaiera tout seul.",
-};
-
 function UpdateCheck() {
-  const [state, setState] = useState<UpdateState | null>(null);
-  useEffect(() => {
-    const desktop = window.stockat;
-    if (!desktop?.getUpdateState || !desktop.onUpdateState) return;
-    void desktop.getUpdateState().then(setState).catch(() => undefined);
-    return desktop.onUpdateState(setState);
-  }, []);
+  const [state, setState] = useUpdateState();
+  const banner = updateBanner(state);
   return (
     <div className="form-stack padded">
-      <p>{state ? UPDATE_TEXT[state.status] : UPDATE_TEXT.idle}</p>
+      <p>{updateStatusText(state)}</p>
+      {banner?.percent != null ? (
+        <span className="update-progress" aria-hidden="true">
+          <span style={{ width: `${banner.percent}%` }} />
+        </span>
+      ) : null}
       <div className="page-actions">
         <Button
           type="button"
@@ -905,7 +896,7 @@ function UpdateCheck() {
         </Button>
         {state?.status === "ready" ? (
           <Button type="button" onClick={() => void window.stockat?.installUpdate?.()}>
-            Redémarrer et installer
+            Installer maintenant
           </Button>
         ) : null}
       </div>
