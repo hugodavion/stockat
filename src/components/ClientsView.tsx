@@ -51,7 +51,7 @@ export function ClientsView() {
           className="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Nom, telephone, ville..."
+          placeholder="Nom, téléphone, ville…"
         />
         <select value={kind} onChange={(e) => setKind(e.target.value as "tous" | PartyKind)}>
           <option value="tous">Tous</option>
@@ -76,7 +76,7 @@ export function ClientsView() {
               <tr>
                 <th>Nom</th>
                 <th>Type</th>
-                <th>Telephone</th>
+                <th>Téléphone</th>
                 <th>Adresse</th>
                 <th />
               </tr>
@@ -218,7 +218,7 @@ function PartyForm({
     if (
       !(await confirmAction({
         title: "Supprimer cette fiche",
-        text: "Les mouvements deja enregistres gardent le nom saisi.",
+        text: "Les ventes et achats déjà enregistrés gardent le nom saisi.",
         confirmLabel: "Supprimer",
         danger: true,
       }))
@@ -267,7 +267,7 @@ function PartyForm({
           </Field>
         </div>
         <div className="two-col">
-          <Field label="Telephone">
+          <Field label="Téléphone">
             <input type="tel" autoComplete="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
           </Field>
           <Field label="Email">

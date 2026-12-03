@@ -1,5 +1,27 @@
 # Historique des versions
 
+## 1.3.0
+
+Plus simple à lire et à utiliser
+- Taille du texte réglable : Normal, Grand ou Très grand (Réglages › Apparence).
+- Textes corrigés (accents, mots plus clairs : « Disponible », « Stock bas », « Quantité déjà en stock »…), y compris sur le bon de vente.
+- Tableau de bord : un bloc « Aujourd'hui » en tête, avec les ventes du jour et ce qu'il reste à faire (réservations qui se terminent, livraisons, clients à prévenir).
+- Fiche article plus courte : l'essentiel en haut (nom, catégorie, référence, prix), le reste replié. La référence est proposée automatiquement.
+- Vente plus simple : on tape le nom du client (une nouvelle fiche est créée si besoin), les champs de livraison n'apparaissent que pour une livraison, le total à encaisser est affiché en grand.
+- Cartes d'articles allégées : « Vendre » et « Fiche », les autres actions dans « Plus ». Filtres regroupés.
+- Réglages en onglets, enregistrés automatiquement : plus besoin de cliquer sur « Enregistrer ».
+
+Pour la boutique
+- Logo de la boutique sur le bon de vente, et en option sur les étiquettes.
+- Mention « TVA non applicable, article 293 B du CGI » pour les micro-entreprises, et texte libre en bas du bon de vente.
+- Option pour masquer les prix d'achat et les marges si les clients voient l'écran.
+- Format et contenu des étiquettes réglables par défaut dans les réglages.
+
+## 1.2.2
+
+- Mise à jour plus visible : un bandeau en haut de l'écran indique le téléchargement de la nouvelle version avec son pourcentage, puis qu'elle est prête, avec un bouton « Installer maintenant ».
+- Le bandeau reste visible quand on fait défiler la page. Le même suivi apparaît dans Réglages › Mises à jour.
+
 ## 1.2.1
 
 - Mise à jour de sécurité des composants du logiciel. Rien ne change dans l'utilisation.

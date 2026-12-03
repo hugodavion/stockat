@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { openPhotoPhone } from "@/components/PhotoPhone";
 import { Button, Empty } from "@/components/ui";
@@ -14,6 +14,10 @@ import { formatAge } from "@/lib/format-age";
 import { useMainPhoto } from "@/lib/photos";
 import { STATUS_LABEL, STATUSES } from "@/lib/status";
 import type { ProductRow, ProductStatus } from "@/lib/types";
+
+/** Filters shown as buttons: the views used every day. The others are in a list. */
+const MAIN_VIEWS = ["tous", "en_stock", "reserve", "vendu"] as const;
+type OtherFilter = "" | "restauration" | "stock-bas" | "dormants" | "archives";
 
 function subscribeDesktop() {
   return () => {};
@@ -34,12 +38,30 @@ export function ArticlesView() {
   const [archivedOnly, setArchivedOnly] = useState(false);
   const [onlyDormant, setOnlyDormant] = useState(params.get("dormants") === "1");
   const dormantDays = settings?.dormantDays ?? DEFAULT_DORMANT_DAYS;
+  // Shop mode: customers may see this screen, so purchase prices and margins can be hidden.
+  const hidePurchase = Boolean(settings?.hidePurchasePrices);
   const dormantCount = rows.filter((item) => (daysSince(item.inStockSince) ?? 0) >= dormantDays).length;
   const archivedRows = useMemo(
     () => buildRows(products, movements, true).filter((item) => item.archived === 1),
     [products, movements],
   );
   const sourceRows = archivedOnly ? archivedRows : rows;
+  // The list shows the one "other" filter in use, derived from the filter states.
+  const otherFilter: OtherFilter = archivedOnly
+    ? "archives"
+    : onlyAlert
+      ? "stock-bas"
+      : onlyDormant
+        ? "dormants"
+        : status === "restauration"
+          ? "restauration"
+          : "";
+  function clearFilters() {
+    setStatus("tous");
+    setOnlyAlert(false);
+    setOnlyDormant(false);
+    setArchivedOnly(false);
+  }
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -89,8 +111,7 @@ export function ArticlesView() {
           <p className="eyebrow">Le catalogue</p>
           <h1>Articles</h1>
           <p className="page-hint">
-            Nouvel article crée la fiche du meuble. Achat note une entrée de stock sur un meuble déjà
-            au catalogue.
+            Nouvel article : créer la fiche d'un meuble. Achat : noter l'arrivée d'un meuble déjà dans le catalogue.
           </p>
         </div>
         <div className="page-actions">
@@ -106,75 +127,49 @@ export function ArticlesView() {
         </div>
       </header>
 
-      <fieldset className="status-chips">
-        <legend className="sr-only">Filtrer les articles par statut</legend>
-        <button
-          type="button"
-          className={status === "tous" && !onlyAlert ? "on" : ""}
-          aria-pressed={status === "tous" && !onlyAlert}
-          onClick={() => {
-            setStatus("tous");
-            setOnlyAlert(false);
-            setOnlyDormant(false);
-            setArchivedOnly(false);
-          }}
-        >
-          Tous · {qty(rows.length)}
-        </button>
-        {STATUSES.map((item) => {
-          const count = rows.filter((row) => row.status === item).length;
-          return (
-            <button
-              key={item}
-              type="button"
-              className={status === item ? `on status-${item}` : `status-${item}`}
-              aria-pressed={status === item}
-              onClick={() => {
-                setStatus(item);
-                setOnlyAlert(false);
-                setArchivedOnly(false);
-              }}
-            >
-              {STATUS_LABEL[item]} · {qty(count)}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          className={onlyAlert ? "on alert" : "alert"}
-          aria-pressed={onlyAlert}
-          onClick={() => {
-            setArchivedOnly(false);
-            setOnlyAlert((value) => !value);
-          }}
-        >
-          Sous le seuil · {qty(stats.alertCount)}
-        </button>
-        <button
-          type="button"
-          className={archivedOnly ? "on" : ""}
-          aria-pressed={archivedOnly}
-          onClick={() => {
-            setArchivedOnly(true);
-            setOnlyAlert(false);
-            setStatus("tous");
-          }}
-        >
-          Archivés · {qty(archivedRows.length)}
-        </button>
-        <button
-          type="button"
-          className={onlyDormant ? "on alert" : "alert"}
-          aria-pressed={onlyDormant}
-          title={`En stock depuis plus de ${dormantDays} jours`}
-          onClick={() => {
-            setArchivedOnly(false);
-            setOnlyDormant((value) => !value);
-          }}
-        >
-          En stock depuis longtemps · {qty(dormantCount)}
-        </button>
-      </fieldset>
+      <div className="filter-bar">
+        <fieldset className="status-chips">
+          <legend className="sr-only">Filtrer les articles</legend>
+          {MAIN_VIEWS.map((view) => {
+            const count = view === "tous" ? rows.length : rows.filter((row) => row.status === view).length;
+            const on = !otherFilter && status === view;
+            return (
+              <button
+                key={view}
+                type="button"
+                className={on ? `on status-${view}` : `status-${view}`}
+                aria-pressed={on}
+                onClick={() => {
+                  clearFilters();
+                  setStatus(view);
+                }}
+              >
+                {view === "tous" ? "Tous" : STATUS_LABEL[view]} · {qty(count)}
+              </button>
+            );
+          })}
+        </fieldset>
+        <label className="other-filter">
+          <span>Autres filtres</span>
+          <select
+            value={otherFilter}
+            onChange={(e) => {
+              const next = e.target.value as OtherFilter;
+              clearFilters();
+              if (next === "restauration") setStatus("restauration");
+              if (next === "stock-bas") setOnlyAlert(true);
+              if (next === "dormants") setOnlyDormant(true);
+              if (next === "archives") setArchivedOnly(true);
+            }}
+          >
+            <option value="">Aucun</option>
+            <option value="restauration">En restauration · {qty(rows.filter((row) => row.status === "restauration").length)}</option>
+            <option value="stock-bas">Stock bas · {qty(stats.alertCount)}</option>
+            <option value="dormants">En stock depuis longtemps · {qty(dormantCount)}</option>
+            <option value="archives">Archivés · {qty(archivedRows.length)}</option>
+          </select>
+        </label>
+      </div>
 
       <div className="toolbar">
         <label className="sr-only" htmlFor="articles-recherche">
@@ -214,12 +209,16 @@ export function ArticlesView() {
           <span>
             Valeur de vente <strong>{money(totals.sale)}</strong>
           </span>
-          <span>
-            Valeur d&apos;achat <strong>{money(totals.purchase)}</strong>
-          </span>
-          <span>
-            Marge potentielle <strong>{money(totals.sale - totals.purchase)}</strong>
-          </span>
+          {hidePurchase ? null : (
+            <>
+              <span>
+                Valeur d&apos;achat <strong>{money(totals.purchase)}</strong>
+              </span>
+              <span>
+                Marge potentielle <strong>{money(totals.sale - totals.purchase)}</strong>
+              </span>
+            </>
+          )}
           <span>
             {qty(totals.pieces)} pièce{totals.pieces > 1 ? "s" : ""} en stock
           </span>
@@ -231,7 +230,7 @@ export function ArticlesView() {
           title={rows.length === 0 ? "Aucun article pour l'instant" : "Aucun résultat"}
           text={
             rows.length === 0
-              ? "Nouvel article ouvre une fiche vide (nom, prix, photo). Achat note une entrée sur un meuble qui existe déjà."
+              ? "Nouvel article : créer la fiche d'un meuble (nom, prix, photo). Achat : noter l'arrivée d'un meuble déjà dans le catalogue."
               : "Essayez un autre mot ou un autre filtre."
           }
           action={
@@ -247,6 +246,7 @@ export function ArticlesView() {
               key={item.id}
               item={item}
               dormantDays={dormantDays}
+              hidePurchase={hidePurchase}
               onOpen={() => openProduct(item.id)}
               onSell={() => openMovement({ type: "sortie", productId: item.id, reason: "vente" })}
               onBuy={() => openMovement({ type: "entree", productId: item.id, reason: "achat" })}
@@ -262,6 +262,7 @@ export function ArticlesView() {
 
 function ArticleCard({
   dormantDays,
+  hidePurchase,
   item,
   onOpen,
   onSell,
@@ -271,6 +272,7 @@ function ArticleCard({
 }: {
   item: ProductRow;
   dormantDays: number;
+  hidePurchase: boolean;
   onOpen: () => void;
   onSell: () => void;
   onBuy: () => void;
@@ -282,7 +284,7 @@ function ArticleCard({
     <article className={`article-card ${item.isOut ? "is-out" : item.isAlert ? "is-alert" : ""}`}>
       <button
         type="button"
-        className="article-visual"
+        className={`article-visual${photo ? "" : " no-photo"}`}
         onClick={onOpen}
         aria-label={`Ouvrir la fiche de ${item.name}`}
       >
@@ -290,7 +292,12 @@ function ArticleCard({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={photo} alt="" loading="lazy" />
         ) : (
-          <span className="article-fallback">{item.category}</span>
+          <span className="article-fallback">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M4 10V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3M3 10h18v6H3zM5 16v3M19 16v3" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+            </svg>
+            {item.category}
+          </span>
         )}
       </button>
       <div className="article-body">
@@ -302,20 +309,22 @@ function ArticleCard({
           {item.name}
         </button>
         {item.description ? <p className="article-desc">{item.description}</p> : null}
-        {item.inStockSince ? (
+        {item.inStockSince && (daysSince(item.inStockSince) ?? 0) >= 30 ? (
           <p className={`age-badge ${(daysSince(item.inStockSince) ?? 0) >= dormantDays ? "dormant" : ""}`}>
             En stock depuis {formatAge(daysSince(item.inStockSince))}
           </p>
         ) : null}
         <div className="article-facts">
           <div>
-            <span>Vendable</span>
+            <span>Disponible</span>
             <strong className={item.isAlert || item.isOut ? "alert-text" : ""}>{qty(item.sellable ?? item.available)}</strong>
           </div>
-          <div>
-            <span>Achat</span>
-            <strong>{money(item.purchasePrice)}</strong>
-          </div>
+          {hidePurchase ? null : (
+            <div>
+              <span>Achat</span>
+              <strong>{money(item.purchasePrice)}</strong>
+            </div>
+          )}
           <div>
             <span>Vente</span>
             <strong>{money(item.salePrice)}</strong>
@@ -325,18 +334,54 @@ function ArticleCard({
           <Button type="button" variant="exit" disabled={(item.sellable ?? item.available) <= 0} onClick={onSell}>
             Vendre
           </Button>
-          <Button type="button" variant="secondary" disabled={(item.sellable ?? item.available) <= 0} onClick={onReserve}>
-            Réserver
-          </Button>
-          <Button type="button" variant="entry" onClick={onBuy}>
-            Achat
-          </Button>
           <Button type="button" variant="secondary" onClick={onOpen}>
             Fiche
           </Button>
-          <button type="button" className="text-btn" onClick={onLabel}>Étiquette</button>
+          <MoreActions
+            actions={[
+              { label: "Imprimer l'étiquette", onClick: onLabel },
+              { label: "Réserver pour un client", onClick: onReserve, disabled: (item.sellable ?? item.available) <= 0 },
+              { label: "Noter un achat (entrée en stock)", onClick: onBuy },
+            ]}
+          />
         </div>
       </div>
     </article>
+  );
+}
+
+/**
+ * Secondary card actions behind one button, so each card shows only the two
+ * actions used every day (Vendre, Fiche). Closes after a choice or a click elsewhere.
+ */
+function MoreActions({ actions }: { actions: { label: string; onClick: () => void; disabled?: boolean }[] }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (event: MouseEvent) => {
+      if (ref.current?.open && !ref.current.contains(event.target as Node)) ref.current.open = false;
+    };
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, []);
+  return (
+    <details className="more-actions" ref={ref}>
+      <summary className="btn btn-ghost" title="Imprimer l'étiquette, réserver, noter un achat">Plus</summary>
+      <div className="more-actions-menu" role="menu">
+        {actions.map((action) => (
+          <button
+            key={action.label}
+            type="button"
+            role="menuitem"
+            disabled={action.disabled}
+            onClick={() => {
+              if (ref.current) ref.current.open = false;
+              action.onClick();
+            }}
+          >
+            {action.label}
+          </button>
+        ))}
+      </div>
+    </details>
   );
 }

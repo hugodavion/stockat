@@ -90,7 +90,7 @@ export function RegistreView() {
     setMessage("Registre exporté.");
   }
 
-  if (!ready) return <div className="page-loading">Chargement du registre...</div>;
+  if (!ready) return <div className="page-loading">Chargement…</div>;
 
   return (
     <div className="page">
