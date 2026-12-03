@@ -7,7 +7,7 @@ Le but : un livre des recettes tenu tout seul, des journées passées qui ne bou
 
 ## Objectifs
 - Livre des recettes automatique, consultable, imprimable et exportable.
-- Clôture automatique de chaque journée passée : totaux figés (nombre de ventes, total, détail par mode de paiement, total cumulé depuis le début).
+- Clôture automatique de chaque journée **vieille de plus de 7 jours** : totaux figés (nombre de ventes, total, détail par mode de paiement, total cumulé depuis le début).
 - Une journée clôturée ne change plus. Une annulation ou une correction apparaît comme une ligne négative à la date où elle est faite.
 - Archive CSV avec empreintes chaînées sur disque, jamais supprimée par Stockat, comme le registre des achats.
 
@@ -48,12 +48,14 @@ Une ligne par encaissement ou annulation, dans l'ordre chronologique :
 ### Clôtures (`closures`, base v7)
 - Enregistrement par journée passée ayant eu au moins une ligne : `{ id: "AAAA-MM-JJ", day, count, totalCents, byPayment: {especes: …, carte: …}, cumulativeCents, firstLine, lastLine, hash, previousHash, createdAt }`.
 - `hash` = SHA-256 de (hash précédent + contenu de la clôture) : modifier une clôture se voit.
-- **Quand** : au démarrage de Stockat et après chaque sauvegarde automatique, Stockat clôture toutes les journées passées (avant aujourd'hui) qui ne le sont pas encore, dans l'ordre. Aucune action de l'utilisatrice.
+- **Quand** : au démarrage de Stockat et après chaque sauvegarde automatique, Stockat clôture, dans l'ordre, toutes les journées qui ont **plus de 7 jours** et ne le sont pas encore. Aucune action de l'utilisatrice.
+- **Pourquoi 7 jours** (décidé avec l'utilisateur) : une commerçante qui note ses ventes sur papier (salon, samedi chargé) doit pouvoir les saisir quelques jours plus tard à la bonne date. Aucune règle n'impose une clôture le soir même à une micro-entreprise.
 - La v7 crée la table. La première clôture rattrape tout l'historique existant, jour par jour. Aucune vente existante n'est modifiée.
 
 ### Ce qui devient impossible
-- Enregistrer une vente (ou un acompte) **datée d'une journée déjà clôturée**. Le message dit : « Cette journée est clôturée. La vente est enregistrée à la date d'aujourd'hui. » Le formulaire propose alors aujourd'hui, sans blocage au comptoir.
-- Annuler reste possible à tout moment, mais l'annulation compte **aujourd'hui** (ligne négative), jamais dans la journée clôturée.
+- Enregistrer une vente (ou un acompte) **datée d'une journée déjà clôturée** (plus de 7 jours). Le message dit : « Cette journée est clôturée (plus de 7 jours). La vente est enregistrée à la date d'aujourd'hui. » Aucun blocage au comptoir. Une vente datée des 7 derniers jours s'enregistre normalement à sa date.
+- Annuler reste possible à tout moment. L'annulation compte **le jour où elle est faite** (ligne négative), jamais dans la journée de la vente. Cette règle vaut pour toutes les annulations, pas seulement celles de journées clôturées : le livre suit l'ordre réel des encaissements.
+- La page Chiffre d'affaires existante ne change pas (elle continue de raisonner en ventes). Seul le livre des recettes raisonne en encaissements.
 
 ### Page « Livre des recettes »
 - Onglet dans la page **Chiffre d'affaires** (pas de nouvelle entrée dans le menu) : liste filtrée par mois, totaux, boutons « Imprimer » et « Exporter Excel » (même mécanique que le registre).
