@@ -167,7 +167,7 @@ export function ReceiptPrint() {
             </tbody>
           </table>
           <dl className="receipt-totals">
-            {receipt.vatExempt ? null : (
+            {receipt.hideVat ? null : (
               <>
                 <div>
                   <dt>Total HT</dt>
@@ -180,7 +180,7 @@ export function ReceiptPrint() {
               </>
             )}
             <div className="total">
-              <dt>{receipt.vatExempt ? "Total" : "Total TTC"}</dt>
+              <dt>{receipt.hideVat ? "Total" : "Total TTC"}</dt>
               <dd>{money(amounts.ttc)}</dd>
             </div>
             {settlement.depositCents > 0 ? (

@@ -249,6 +249,8 @@ export type Settings = {
   hidePurchasePrices?: boolean;
   /** Interface text size. */
   textSize?: TextSize;
+  /** Margin scheme for second-hand goods (art. 297 A CGI): no VAT shown on the sale slip. */
+  vatMarginScheme?: boolean;
   /** Colours of "Ma palette" (theme "perso"); kept even when another theme is chosen. */
   customColors?: { primary: string; second: string; paper: string };
 };
