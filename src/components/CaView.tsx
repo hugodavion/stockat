@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { ReceiptsBookView } from "@/components/ReceiptsBookView";
 import { Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
@@ -18,6 +19,8 @@ export function CaView() {
   const marginMode = marginModeOf(settings);
   const { openProduct, openReceipt } = useInventoryContext();
   const [period, setPeriod] = useState<Period>("mois");
+  // The receipts book is a tab of this page rather than a new menu entry.
+  const [tab, setTab] = useState<"ca" | "livre">("ca");
   const byId = useMemo(() => new Map(products.map((item) => [item.id, item])), [products]);
 
   const sales = useMemo(() => {
@@ -112,6 +115,32 @@ export function CaView() {
 
   if (!ready) return <div className="page-loading">Chargement du chiffre d'affaires...</div>;
 
+  const tabs = (
+    <div className="segmented no-print" role="group" aria-label="Vue">
+      <button type="button" className={tab === "ca" ? "on" : ""} onClick={() => setTab("ca")}>
+        Chiffre d&apos;affaires
+      </button>
+      <button type="button" className={tab === "livre" ? "on" : ""} onClick={() => setTab("livre")}>
+        Livre des recettes
+      </button>
+    </div>
+  );
+
+  if (tab === "livre") {
+    return (
+      <div className="page">
+        <header className="page-head no-print">
+          <div>
+            <p className="eyebrow">Ventes</p>
+            <h1>Livre des recettes</h1>
+          </div>
+          {tabs}
+        </header>
+        <ReceiptsBookView />
+      </div>
+    );
+  }
+
   return (
     <div className="page">
       <header className="page-head">
@@ -119,6 +148,7 @@ export function CaView() {
           <p className="eyebrow">Ventes</p>
           <h1>Chiffre d'affaires</h1>
         </div>
+        {tabs}
         <div className="segmented" role="group" aria-label="Période">
           {(
             [

@@ -838,6 +838,12 @@ button:disabled {
   font-weight: 650;
 }
 
+/* Receipts book: total of each day, under its lines. */
+.ledger tr.is-subtotal td {
+  font-weight: 650;
+  background: var(--inset);
+}
+
 .ledger.dense td,
 .ledger.dense th {
   padding: 9px 12px;
