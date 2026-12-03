@@ -190,3 +190,29 @@ describe("depot-vente dans les sauvegardes", () => {
     expect((await db.products.get(product.id))?.consignment?.commissionPercent).toBe(30);
   });
 });
+
+describe("achats sans taux de TVA", () => {
+  it("restaure un achat enregistre depuis la fiche article (sans taux de TVA)", async () => {
+    const now = new Date().toISOString();
+    // Shape written by ProductForm's "record the purchase" before 1.5.0.
+    await db.movements.add({
+      id: "m-fiche",
+      productId: product.id,
+      type: "entree",
+      reason: "achat",
+      quantity: 1,
+      unitPrice: 80,
+      unitPriceCents: 8000,
+      unitCost: 80,
+      unitCostCents: 8000,
+      registerNumber: 1,
+      date: now,
+      party: "",
+      note: "",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await importBackup(await exportBackup());
+    expect((await db.movements.get("m-fiche"))?.unitPriceCents).toBe(8000);
+  });
+});
