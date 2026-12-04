@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildWorkbookXml } from "@/lib/excel";
 import { buildRows, buildStats } from "@/lib/stock";
 import { paymentsText } from "@/lib/payments";
-import type { Product, Sale, Settings } from "@/lib/types";
+import type { Movement, Product, Sale, Settings } from "@/lib/types";
 
 const base: Product = {
   id: "p1",
@@ -99,5 +99,29 @@ describe("ventes payées avec plusieurs moyens dans le classeur", () => {
     const ventes = sheet.slice(0, sheet.indexOf("</Worksheet>"));
     expect(ventes).toContain(">Carte bancaire<");
     expect(ventes).not.toContain(">carte<");
+  });
+});
+
+describe("reste à encaisser dans la feuille Ventes", () => {
+  it("compte en TTC une vente saisie HT", () => {
+    const rows = buildRows([base], []);
+    const sale = {
+      id: "s3", receiptNumber: "INV-2026-000003", date: "2026-03-05T12:00:00.000Z", customerName: "", customerAddress: "",
+      customerPhone: "", customerEmail: "", paymentMethod: "carte", paymentReference: "", deliveryStatus: "a_planifier",
+      deliveryAddress: "", deliveryFeeCents: 1_000, deliveryVatRate: 20, deliveryNote: "", depositCents: 2_000,
+      businessName: "", businessOwnerName: "", businessAddress: "", businessPhone: "", businessSiret: "", note: "",
+      status: "active", createdAt: "2026-03-05T12:00:00.000Z", updatedAt: "2026-03-05T12:00:00.000Z",
+    } as Sale;
+    // 100 HT at 20 % = 120 TTC, delivery 10 HT = 12 TTC, deposit 20: 112 left to pay.
+    const line = {
+      id: "m3", saleId: "s3", productId: base.id, type: "sortie", reason: "vente", quantity: 1, unitPrice: 100,
+      unitPriceCents: 10_000, vatRate: 20, pricesAreTtc: 0, date: sale.date, party: "", note: "",
+    } as Movement;
+    const xml = buildWorkbookXml(rows, [line], buildStats([base], rows, [line]), undefined, { sales: [sale] });
+    const sheet = xml.slice(xml.indexOf('ss:Name="Ventes"'));
+    const ventes = sheet.slice(0, sheet.indexOf("</Worksheet>"));
+    const numbers = [...ventes.matchAll(/ss:Type="Number">([^<]*)</g)].map((match) => Number(match[1]));
+    // Frais livraison, Montant articles, Acompte, Reste à encaisser.
+    expect(numbers).toEqual([12, 120, 20, 112]);
   });
 });
