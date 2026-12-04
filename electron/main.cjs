@@ -523,6 +523,8 @@ ipcMain.handle("external:snooze", async (event, until) => {
   writeStore(store);
 });
 
+// Called once when the copy window opens ("Réessayer" keeps the same starting point,
+// so a disk plugged in meanwhile is still seen as just plugged in).
 ipcMain.handle("external:begin", async (event) => {
   assertTrustedIpc(event);
   externalInitial = external.presentLetters();
@@ -537,9 +539,18 @@ ipcMain.handle("external:scan", async (event) => {
   // PowerShell takes about a second: ask it again only when a drive came or went.
   const key = letters.join("");
   if (key !== externalScanKey) {
-    externalScanKey = key;
-    const disks = (await external.queryDisks()).filter((disk) => letters.includes(disk.letter));
-    externalFound = external.externalCandidates(disks, externalInitial);
+    const disks = await external.queryDisks();
+    if (disks) {
+      externalScanKey = key;
+      externalFound = external.externalCandidates(
+        disks.filter((disk) => letters.includes(disk.letter)),
+        externalInitial,
+      );
+    } else {
+      // PowerShell failed (policy, timeout): offer the letters that appeared, and ask
+      // PowerShell again at the next scan instead of keeping an empty answer.
+      externalFound = external.fallbackCandidates(letters, externalInitial);
+    }
   }
   return externalFound;
 });
@@ -552,14 +563,23 @@ ipcMain.handle("external:copy", async (event, letter, json) => {
     throw new Error("Le lecteur n'est plus branché. Rebranchez-le puis réessayez.");
   }
   validateBackupJson(json);
-  const store = readStore();
-  const sourceDir = backupDirFrom(store);
+  const sourceDir = backupDirFrom(readStore());
   const root = `${letter}:\\`;
-  const needed = external.neededBytes(json, sourceDir, path.join(root, external.EXTERNAL_FOLDER));
-  if (disk.free && disk.free < needed + 5 * 1024 * 1024) {
-    throw new Error("Il n'y a pas assez de place sur ce lecteur. Libérez de la place ou prenez une autre clé.");
+  let dir;
+  try {
+    // Free space asked again now: another key may have taken the same letter since the scan.
+    const now = (await external.queryDisks())?.find((item) => item.letter === letter);
+    const free = now ? now.free : disk.free;
+    const needed = await external.neededBytes(json, sourceDir, path.join(root, external.EXTERNAL_FOLDER));
+    if (free && free < needed + 5 * 1024 * 1024) {
+      throw new Error("Il n'y a pas assez de place sur cette clé. Libérez de la place ou prenez une autre clé.");
+    }
+    dir = await external.copyToExternal(root, json, sourceDir, writeBackupFiles);
+  } catch (error) {
+    throw new Error(external.copyErrorMessage(error));
   }
-  const dir = external.copyToExternal(root, json, sourceDir, writeBackupFiles);
+  // Read again: the automatic backups may have written the store during the copy.
+  const store = readStore();
   store.externalLastAt = new Date().toISOString();
   delete store.externalSnoozedUntil;
   writeStore(store);
@@ -750,10 +770,19 @@ ipcMain.handle("backup:savePhoto", async (event, id, dataUrl) => {
   return true;
 });
 
-ipcMain.handle("backup:readPhoto", async (event, id) => {
-  assertTrustedIpc(event);
-  // Also the copies on the drives plugged in: restoring on a new computer from a USB key finds its photos.
-  for (const dir of [...photoDirs(), ...external.externalPhotoDirs(external.presentLetters())]) {
+// Photo folders of the copies on the drives plugged in, looked up once a minute at most:
+// checking every drive letter for each photo of a restore would be slow.
+let externalPhotoCache = { at: 0, dirs: [] };
+function externalPhotoDirsCached() {
+  if (Date.now() - externalPhotoCache.at > 60_000) {
+    externalPhotoCache = { at: Date.now(), dirs: external.externalPhotoDirs(external.presentLetters()) };
+  }
+  return externalPhotoCache.dirs;
+}
+
+/** A photo from the first folder holding it, or null. */
+function readPhotoFrom(dirs, id) {
+  for (const dir of dirs) {
     try {
       const bytes = fs.readFileSync(photoFile(dir, id));
       if (bytes.length > MAX_PHOTO_BYTES) continue;
@@ -763,6 +792,12 @@ ipcMain.handle("backup:readPhoto", async (event, id) => {
     }
   }
   return null;
+}
+
+ipcMain.handle("backup:readPhoto", async (event, id) => {
+  assertTrustedIpc(event);
+  // Then the copies on a USB key: restoring on a new computer from the key finds its photos.
+  return readPhotoFrom(photoDirs(), id) ?? readPhotoFrom(externalPhotoDirsCached(), id);
 });
 
 // Electron n'a pas l'apercu d'impression de Chrome : window.print() ouvre
