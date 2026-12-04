@@ -88,26 +88,6 @@ export function VatForm({ settings, onSaved }: { settings: Settings; onSaved: (m
           </small>
         </span>
       </label>
-      <label className="check-row">
-        <input
-          type="checkbox"
-          checked={Boolean(settings.consignment)}
-          disabled={busy}
-          onChange={(e) =>
-            void save(
-              { consignment: e.target.checked },
-              e.target.checked ? "Le dépôt-vente est activé." : "Le dépôt-vente est masqué.",
-            )
-          }
-        />
-        <span>
-          <strong>Dépôt-vente</strong>
-          <small>
-            Ajoute l’onglet « Dépôt-vente » : vendre des meubles confiés par des particuliers, garder une commission et
-            suivre ce qui leur est dû. Seule la commission compte dans le chiffre d’affaires.
-          </small>
-        </span>
-      </label>
       <div className="two-col">
         <Field label="Taux de TVA (%)" hint="Utilisé pour le CA HT / TTC et le bon de vente.">
           <input inputMode="decimal" value={vatRate} disabled={vatExempt || busy} onChange={(e) => setVatRate(e.target.value)} onBlur={saveRate} />

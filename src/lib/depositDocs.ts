@@ -30,10 +30,10 @@ export function depositSlip(depositId: string, products: Product[], depositor: P
   const rules: string[] = [];
   if (kinds.has("percent")) rules.push("La commission porte sur le prix réellement payé par l’acheteur.");
   if (kinds.has("shared")) {
-    rules.push("Avec un net promis : si le meuble est vendu moins cher que ce net, le déposant reçoit le prix payé.");
+    rules.push("Avec un net promis : si la pièce est vendue moins cher que ce net, le déposant reçoit le prix payé.");
   }
   if (kinds.has("guaranteed")) {
-    rules.push("Avec un net garanti : le déposant reçoit ce net même si le meuble est vendu moins cher.");
+    rules.push("Avec un net garanti : le déposant reçoit ce net même si la pièce est vendue moins cher.");
   }
   return {
     title: "Bon de dépôt-vente",

@@ -1,17 +1,18 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import { DepositForm } from "@/components/DepositForm";
 import { DepositPrint, type DepositDoc } from "@/components/DepositPrint";
 import { Button, Empty, Field, Modal } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
-import { CONSIGNMENT_STATE_LABEL, consignmentState, saleOwedCents, termsText, type ConsignmentState } from "@/lib/consignment";
+import { CONSIGNMENT_STATE_LABEL, termsText } from "@/lib/consignment";
+import { depositorGroups, groupsForRayon, type DepositPiece } from "@/lib/depositorGroups";
 import { cancelPayout, recordPayout, returnToDepositor } from "@/lib/deposits";
-import { formatDate, money, parseAmount } from "@/lib/format";
-import type { PaymentMethod, Product } from "@/lib/types";
+import { formatDate, money, parseAmount, qty } from "@/lib/format";
+import { rayonList } from "@/lib/rayons";
+import type { PaymentMethod } from "@/lib/types";
 
-type Piece = { product: Product; state: ConsignmentState; owedCents: number };
+type Piece = DepositPiece;
 
 /**
  * "Dépôt-vente" tab: pieces left by depositors, grouped by depositor, with
@@ -25,34 +26,11 @@ export function ConsignmentView() {
   const [message, setMessage] = useState("");
   const [printDoc, setPrintDoc] = useState<DepositDoc | null>(null);
 
-  const groups = useMemo(() => {
-    const now = new Date();
-    const byParty = new Map<string, Piece[]>();
-    for (const product of products) {
-      const state = consignmentState(product, movements, now);
-      if (!state) continue;
-      const piece = { product, state, owedCents: saleOwedCents(product, movements) };
-      const list = byParty.get(product.consignment!.partyId) ?? [];
-      list.push(piece);
-      byParty.set(product.consignment!.partyId, list);
-    }
-    return [...byParty.entries()]
-      .map(([partyId, pieces]) => ({
-        partyId,
-        name: parties.find((item) => item.id === partyId)?.name ?? "Déposant inconnu",
-        pieces: pieces.sort((a, b) => a.product.reference.localeCompare(b.product.reference)),
-        dueCents: pieces.filter((piece) => piece.state === "a_reverser").reduce((sum, piece) => sum + piece.owedCents, 0),
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name, "fr"));
-  }, [products, movements, parties]);
-
-  // "En cours" hides what is settled: paid out or handed back.
-  const visible = groups
-    .map((group) => ({
-      ...group,
-      pieces: showAll ? group.pieces : group.pieces.filter((piece) => piece.state !== "reverse" && piece.state !== "rendu"),
-    }))
-    .filter((group) => group.pieces.length);
+  const [rayon, setRayon] = useState("tous");
+  const rayons = rayonList(settings);
+  const groups = useMemo(() => depositorGroups(products, movements, parties, new Date()), [products, movements, parties]);
+  // Tabs only filter the listed pieces; amounts owed stay per depositor (all rayons).
+  const visible = groupsForRayon(groups, rayons.length > 1 ? rayon : "tous", settings, showAll);
 
   async function run(action: () => Promise<void>, done: string) {
     setMessage("");
@@ -70,30 +48,39 @@ export function ConsignmentView() {
     <div className="page">
       <header className="page-head no-print">
         <div>
-          <p className="eyebrow">Meubles confiés</p>
+          <p className="eyebrow">Pièces confiées</p>
           <h1>Dépôt-vente</h1>
           <p className="page-hint">
-            Les meubles laissés par des particuliers pour que vous les vendiez. Ils se vendent avec la fenêtre Vendre
+            Les meubles et vêtements laissés par des particuliers pour que vous les vendiez. Ils se vendent avec la fenêtre Vendre
             habituelle ; seule votre commission compte dans le chiffre d&apos;affaires. Le reste est à reverser au
             déposant.
           </p>
         </div>
         <div className="page-actions">
-          <Button onClick={() => setCreating(true)} disabled={!settings?.consignment}>
+          <Button onClick={() => setCreating(true)}>
             Nouveau dépôt
           </Button>
         </div>
       </header>
 
-      {!settings?.consignment ? (
-        <p className="form-error" role="status">
-          Le dépôt-vente est désactivé. <Link href="/parametres">Activez-le dans Réglages</Link> pour enregistrer un
-          dépôt.
-        </p>
+      {rayons.length > 1 ? (
+        <div className="segmented rayon-tabs no-print" role="group" aria-label="Rayon">
+          {["tous", ...rayons].map((item) => (
+            <button
+              key={item}
+              type="button"
+              className={rayon === item ? "on" : ""}
+              aria-pressed={rayon === item}
+              onClick={() => setRayon(item)}
+            >
+              {item === "tous" ? "Tout" : item}
+            </button>
+          ))}
+        </div>
       ) : null}
 
       <div className="toolbar no-print">
-        <select aria-label="Meubles affichés" value={showAll ? "tout" : "cours"} onChange={(e) => setShowAll(e.target.value === "tout")}>
+        <select aria-label="Pièces affichées" value={showAll ? "tout" : "cours"} onChange={(e) => setShowAll(e.target.value === "tout")}>
           <option value="cours">En cours</option>
           <option value="tout">Tout, reversés et rendus compris</option>
         </select>
@@ -101,7 +88,7 @@ export function ConsignmentView() {
       {message ? <p className="toast no-print">{message}</p> : null}
 
       {visible.length === 0 ? (
-        <Empty title="Aucun meuble en dépôt" text="Enregistrez un dépôt avec le bouton « Nouveau dépôt »." />
+        <Empty title="Aucune pièce en dépôt" text="Enregistrez un dépôt avec le bouton « Nouveau dépôt »." />
       ) : (
         visible.map((group) => (
           <section className="deposit-group" key={group.partyId}>
@@ -112,12 +99,17 @@ export function ConsignmentView() {
                 Relevé
               </button>
             </h2>
+            {group.otherPieces ? (
+              <p className="muted">
+                + {qty(group.otherPieces)} {group.otherPieces > 1 ? "pièces" : "pièce"} dans {group.otherRayons.join(", ")}
+              </p>
+            ) : null}
             <div className="table-wrap">
               <table className="ledger">
                 <thead>
                   <tr>
                     <th>Réf.</th>
-                    <th>Meuble</th>
+                    <th>Pièce</th>
                     <th>Prix</th>
                     <th>Conditions</th>
                     <th>Fin du contrat</th>
@@ -173,7 +165,7 @@ export function ConsignmentView() {
                               className="text-btn"
                               onClick={() => {
                                 if (window.confirm(`Rendre « ${product.name} » au déposant ? Il sortira du stock.`)) {
-                                  void run(() => returnToDepositor(product.id), "Meuble rendu au déposant.");
+                                  void run(() => returnToDepositor(product.id), "Pièce rendue au déposant.");
                                 }
                               }}
                             >
