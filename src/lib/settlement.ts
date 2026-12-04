@@ -9,7 +9,7 @@ export function settlementOf(dueCents: number, depositCents = 0) {
 }
 
 export function deliveryOf(
-  sale: Pick<Sale, "deliveryFeeCents" | "status">,
+  sale: Pick<Sale, "deliveryFeeCents" | "status" | "deliveryVatRate">,
   sample?: Pick<Movement, "vatRate" | "pricesAreTtc">,
 ) {
   if (sale.status === "voided" || !sale.deliveryFeeCents) {
@@ -18,7 +18,12 @@ export function deliveryOf(
   const parts = splitMoney(
     sale.deliveryFeeCents / 100,
     withSettings({
-      vatRate: Number.isFinite(sample?.vatRate) ? sample?.vatRate ?? 20 : 20,
+      // The rate frozen on the sale; older sales used their first line's rate.
+      vatRate: Number.isFinite(sale.deliveryVatRate)
+        ? sale.deliveryVatRate!
+        : Number.isFinite(sample?.vatRate)
+          ? sample?.vatRate ?? 20
+          : 20,
       pricesAreTtc: sample?.pricesAreTtc === 0 ? 0 : 1,
     }),
   );

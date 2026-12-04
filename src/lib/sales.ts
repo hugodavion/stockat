@@ -4,6 +4,7 @@ import { bumpInventory, db } from "@/lib/db";
 import { newId, nowIso } from "@/lib/format";
 import { nextReceiptNumber } from "@/lib/receipts";
 import { stockOf } from "@/lib/stock";
+import { saleVat, vatRateOf } from "@/lib/vat";
 import type { DeliveryStatus, Movement, Party, PaymentMethod, Sale } from "@/lib/types";
 
 export type SaleLineInput = {
@@ -130,6 +131,8 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
         deliveryFeeCents: Math.max(0, Math.round((input.deliveryFee ?? 0) * 100)),
         deliveryNote: input.deliveryNote?.trim() ?? "",
         depositCents: converted?.depositCents ?? 0,
+        // Delivery is a service: always the shop's rate, frozen like the lines.
+        deliveryVatRate: vatRateOf(settings),
         businessName: settings?.businessName ?? "",
         businessOwnerName: settings?.ownerName ?? "",
         businessAddress: settings?.address ?? "",
@@ -165,8 +168,8 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
           restorationUnitCostCents: terms ? 0 : restorationCents,
           unitCostCents: terms ? 0 : purchaseCents + restorationCents,
           unitCost: terms ? 0 : (purchaseCents + restorationCents) / 100,
-
-          vatRate: settings?.vatRate ?? 20,
+          // Rate and scheme of the article at sale time (a consigned piece keeps the shop's).
+          ...saleVat(product, settings),
           pricesAreTtc: settings?.pricesAreTtc === 0 ? 0 : 1,
           receiptNumber,
           productReference: product.reference,
