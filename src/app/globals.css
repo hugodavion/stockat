@@ -3168,3 +3168,15 @@ tr.is-late td {
   opacity: 0.58;
   text-decoration: line-through;
 }
+
+/* Sale paid with several methods (fenêtre Vendre). */
+.split-payment {
+  display: grid;
+  gap: 8px;
+}
+
+.split-payment-remove {
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 10px;
+}

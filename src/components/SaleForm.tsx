@@ -12,6 +12,7 @@ import { saveSale, type SaleLineInput } from "@/lib/sales";
 import { withSettings } from "@/lib/settings";
 import { settlementOf } from "@/lib/settlement";
 import type { DeliveryStatus, PaymentMethod, ProductRow, Settings } from "@/lib/types";
+import { initialSplitRows, SplitPaymentFields, typedCents, type SplitRow } from "@/components/sale/SplitPaymentFields";
 import { productPriceSettings, saleVat, splitMoney, vatRateOf } from "@/lib/vat";
 
 type DraftLine = SaleLineInput & { key: string };
@@ -90,6 +91,8 @@ function SaleFormInner({
   const closedNotice = useClosedDayNotice(date);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("non_renseigne");
   const [paymentReference, setPaymentReference] = useState("");
+  // Several payment methods: null = the usual single method.
+  const [splitRows, setSplitRows] = useState<SplitRow[] | null>(null);
   const [deliveryStatus, setDeliveryStatus] = useState<DeliveryStatus>("non_requise");
   const [deliveryPlannedAt, setDeliveryPlannedAt] = useState("");
   const [deliveryAddress, setDeliveryAddress] = useState("");
@@ -177,6 +180,14 @@ function SaleFormInner({
         reservationId: reservationId || undefined,
         paymentMethod,
         paymentReference,
+        // The last row's amount is left out: the sale computes the rest itself.
+        payments: splitRows
+          ? splitRows.map((row, index) => ({
+              method: row.method,
+              amountCents: index < splitRows.length - 1 ? typedCents(splitRows)[index] : undefined,
+              reference: row.reference,
+            }))
+          : undefined,
         deliveryStatus,
         deliveryPlannedAt: deliveryPlannedAt || undefined,
         deliveryAddress,
@@ -331,6 +342,7 @@ function SaleFormInner({
         </div>
         <div className="three-col">
           <Field label="Date" hint={closedNotice}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          {splitRows ? null : (
           <Field label="Paiement">
             <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
               <option value="non_renseigne">Non renseigné</option><option value="especes">Espèces</option>
@@ -338,12 +350,26 @@ function SaleFormInner({
               <option value="cheque">Chèque</option><option value="autre">Autre</option>
             </select>
           </Field>
-          {paymentMethod === "cheque" || paymentMethod === "virement" ? (
+          )}
+          {!splitRows && (paymentMethod === "cheque" || paymentMethod === "virement") ? (
             <Field label={paymentMethod === "cheque" ? "N° du chèque" : "Référence du virement"}>
               <input value={paymentReference} onChange={(e) => setPaymentReference(e.target.value)} />
             </Field>
           ) : null}
         </div>
+        {/* Optional: nothing changes until the shop asks for several methods. */}
+        {splitRows ? (
+          <SplitPaymentFields
+            rows={splitRows}
+            setRows={setSplitRows}
+            dueCents={settlement.balanceCents}
+            onSingle={() => setSplitRows(null)}
+          />
+        ) : settlement.balanceCents > 0 ? (
+          <button type="button" className="text-btn" onClick={() => setSplitRows(initialSplitRows())}>
+            Payer avec plusieurs moyens
+          </button>
+        ) : null}
         <div className="three-col">
           <Field label="Livraison">
             <select
