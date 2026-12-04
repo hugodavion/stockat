@@ -1,5 +1,6 @@
 "use client";
 
+import { legalIdLine } from "@/lib/legalId";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Button, Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
@@ -168,7 +169,7 @@ export function RegistreView() {
             <div className="print-sheet">
               <h2 className="register-title">
                 Registre des achats · {settings?.businessName || "Stockat"}
-                {settings?.siret ? ` · SIRET ${settings.siret}` : ""}
+                {settings?.siret ? ` · ${legalIdLine(settings.siret)}` : ""}
                 {year !== "tout" ? ` · ${year}` : ""}
               </h2>
               <table className="ledger register-table">

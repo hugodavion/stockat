@@ -1,5 +1,6 @@
 "use client";
 
+import { legalIdWarning } from "@/lib/legalId";
 import { useState } from "react";
 import { Button, Field } from "@/components/ui";
 import { compressLogo } from "@/lib/image";
@@ -61,7 +62,7 @@ export function IdentityForm({ settings, onSaved }: { settings: Settings; onSave
             onBlur={() => saveText("phone", phone)}
           />
         </Field>
-        <Field label="SIRET">
+        <Field label="SIRET ou SIREN" hint={legalIdWarning(siret) || "14 chiffres (SIRET) ou 9 chiffres (SIREN). Le SIREN est imprimé sur les bons."}>
           <input value={siret} onChange={(e) => setSiret(e.target.value)} onBlur={() => saveText("siret", siret)} />
         </Field>
       </div>
