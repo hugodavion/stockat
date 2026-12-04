@@ -93,7 +93,8 @@ describe("lecteurs externes", () => {
   });
 });
 
-describe("copie sur le lecteur externe", () => {
+// Each file is flushed to disk (fsync): slow on the CI runners, hence the longer timeout.
+describe("copie sur le lecteur externe", { timeout: 30_000 }, () => {
   it("écrit les données, ajoute les photos manquantes ou abîmées et recopie registre et recettes", async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "stockat-ext-"));
     const source = path.join(root, "sauvegardes");
