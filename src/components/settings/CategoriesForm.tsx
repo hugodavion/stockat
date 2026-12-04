@@ -8,7 +8,7 @@ import { categoryList, cleanCategory, MAX_CATEGORY_LENGTH } from "@/lib/categori
 import { MAX_RAYONS } from "@/lib/settings";
 import { nowIso } from "@/lib/format";
 import {
-  CLOTHING_RAYON,
+  hasClothingRayon,
   moveCategory,
   rayonList,
   rayonOf,
@@ -346,7 +346,7 @@ export function CategoriesForm({
           <Button type="button" variant="secondary" disabled={busy || Boolean(editingRayon)} onClick={addRayon}>
             Ajouter le rayon
           </Button>
-          {!rayons.includes(CLOTHING_RAYON) ? (
+          {!hasClothingRayon(settings) ? (
             <Button
               type="button"
               disabled={busy}
