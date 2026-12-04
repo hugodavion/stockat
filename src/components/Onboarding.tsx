@@ -1,17 +1,23 @@
 "use client";
 
+import { VAT_ANSWERS, vatAnswerSettings, type VatAnswer } from "@/lib/vatQuestion";
 import { useState } from "react";
 import { Button, Field } from "@/components/ui";
 import { saveSettings } from "@/lib/db";
 
 export function Onboarding({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState("");
+  const [vat, setVat] = useState<VatAnswer | "">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function start() {
     if (!name.trim()) {
       setError("Indiquez le nom de la boutique avant de continuer.");
+      return;
+    }
+    if (!vat) {
+      setError("Dites si votre boutique facture la TVA avant de continuer.");
       return;
     }
     setBusy(true);
@@ -21,6 +27,8 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         businessName: name.trim(),
         exampleLoaded: 0,
         onboarded: 1,
+        // Asked once here; it can be changed in Réglages › TVA.
+        ...vatAnswerSettings(vat),
       });
       onDone();
     } catch {
@@ -57,6 +65,16 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             required
           />
         </Field>
+        <fieldset className="field">
+          <legend className="field-label">Votre boutique facture-t-elle la TVA ?</legend>
+          {VAT_ANSWERS.map((item) => (
+            <label key={item.id} className="check-row">
+              <input type="radio" name="vat" value={item.id} checked={vat === item.id} onChange={() => setVat(item.id)} />
+              <span>{item.label}</span>
+            </label>
+          ))}
+          <span className="field-hint">Elle règle vos bons de vente. Vous pourrez la changer dans les réglages.</span>
+        </fieldset>
         <p className="muted">
           Le stock d’ouverture correspond à ce que vous possédez avant la première entrée ou vente.
           Toute correction ultérieure sera enregistrée dans le journal.

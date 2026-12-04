@@ -1,9 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { Button, Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
+import { VatQuestion } from "@/components/VatQuestion";
+import { needsVatQuestion } from "@/lib/vatQuestion";
 import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { formatDate, formatDateLong, isSameMonth, isSameYear, money, qty, nowIso } from "@/lib/format";
 import { deliveryOf } from "@/lib/settlement";
@@ -17,6 +20,8 @@ import { MARGIN_MODES, marginLabel, marginModeOf, pickMargin, revenueParts } fro
 export function DashboardView() {
   const { stats, alerts, recent, rows, products, movements, sales: saleDocs, settings, parties, reservations, ready } = useInventory();
   const dormantDays = settings?.dormantDays ?? DEFAULT_DORMANT_DAYS;
+  // "Je verrai plus tard" hides the VAT question until the next start.
+  const [vatLater, setVatLater] = useState(false);
   const dormant = rows
     .filter((row) => (daysSince(row.inStockSince) ?? 0) >= dormantDays)
     .sort((a, b) => (a.inStockSince ?? "").localeCompare(b.inStockSince ?? ""));
@@ -103,6 +108,9 @@ export function DashboardView() {
         />
       ) : (
         <>
+      {needsVatQuestion(settings) && !vatLater ? (
+        <VatQuestion onAnswered={() => undefined} onLater={() => setVatLater(true)} />
+      ) : null}
       <section className="panel today-panel">
         <div className="panel-head">
           <h2>Aujourd&apos;hui</h2>
