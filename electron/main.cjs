@@ -8,6 +8,7 @@ const updater = require("./updater.cjs");
 const { backupsToDelete } = require("./backupRetention.cjs");
 const { commonPhotoIds } = require("./photoIndex.cjs");
 const { REGISTER_REASONS, writeReceiptsArchive, writeRegisterArchive } = require("./registerArchiveFiles.cjs");
+const external = require("./externalDrives.cjs");
 
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 const MAX_EXPORT_BYTES = 100 * 1024 * 1024;
@@ -502,6 +503,69 @@ ipcMain.handle("backup:open", async (event) => {
   return dir;
 });
 
+// Guided copy on a USB key or an external disk (see externalDrives.cjs).
+// Letters mounted when the window opened: a disk appearing after is the one just plugged in.
+let externalInitial = null;
+let externalScanKey = "";
+let externalFound = [];
+
+ipcMain.handle("external:state", async (event) => {
+  assertTrustedIpc(event);
+  const store = readStore();
+  return { lastAt: store.externalLastAt || null, snoozedUntil: store.externalSnoozedUntil || null };
+});
+
+ipcMain.handle("external:snooze", async (event, until) => {
+  assertTrustedIpc(event);
+  if (typeof until !== "string" || !Number.isFinite(Date.parse(until))) throw new TypeError("Date invalide.");
+  const store = readStore();
+  store.externalSnoozedUntil = new Date(until).toISOString();
+  writeStore(store);
+});
+
+ipcMain.handle("external:begin", async (event) => {
+  assertTrustedIpc(event);
+  externalInitial = external.presentLetters();
+  externalScanKey = "";
+  externalFound = [];
+});
+
+ipcMain.handle("external:scan", async (event) => {
+  assertTrustedIpc(event);
+  const letters = external.presentLetters();
+  if (!externalInitial) externalInitial = letters;
+  // PowerShell takes about a second: ask it again only when a drive came or went.
+  const key = letters.join("");
+  if (key !== externalScanKey) {
+    externalScanKey = key;
+    const disks = (await external.queryDisks()).filter((disk) => letters.includes(disk.letter));
+    externalFound = external.externalCandidates(disks, externalInitial);
+  }
+  return externalFound;
+});
+
+ipcMain.handle("external:copy", async (event, letter, json) => {
+  assertTrustedIpc(event);
+  // Only a drive this window found: the renderer never picks an arbitrary path.
+  const disk = externalFound.find((item) => item.letter === letter);
+  if (!disk || !external.presentLetters().includes(letter)) {
+    throw new Error("Le lecteur n'est plus branché. Rebranchez-le puis réessayez.");
+  }
+  validateBackupJson(json);
+  const store = readStore();
+  const sourceDir = backupDirFrom(store);
+  const root = `${letter}:\\`;
+  const needed = external.neededBytes(json, sourceDir, path.join(root, external.EXTERNAL_FOLDER));
+  if (disk.free && disk.free < needed + 5 * 1024 * 1024) {
+    throw new Error("Il n'y a pas assez de place sur ce lecteur. Libérez de la place ou prenez une autre clé.");
+  }
+  const dir = external.copyToExternal(root, json, sourceDir, writeBackupFiles);
+  store.externalLastAt = new Date().toISOString();
+  delete store.externalSnoozedUntil;
+  writeStore(store);
+  return { at: store.externalLastAt, dir };
+});
+
 ipcMain.handle("backup:latest", async (event) => {
   assertTrustedIpc(event);
   const file = path.join(backupDirFrom(readStore()), "stockat-dernier.json");
@@ -688,7 +752,8 @@ ipcMain.handle("backup:savePhoto", async (event, id, dataUrl) => {
 
 ipcMain.handle("backup:readPhoto", async (event, id) => {
   assertTrustedIpc(event);
-  for (const dir of photoDirs()) {
+  // Also the copies on the drives plugged in: restoring on a new computer from a USB key finds its photos.
+  for (const dir of [...photoDirs(), ...external.externalPhotoDirs(external.presentLetters())]) {
     try {
       const bytes = fs.readFileSync(photoFile(dir, id));
       if (bytes.length > MAX_PHOTO_BYTES) continue;

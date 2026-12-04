@@ -3,12 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui";
 import { confirmAction } from "@/components/ConfirmHost";
+import { ExternalCopyDialog } from "@/components/ExternalCopy";
 import { useInventory } from "@/hooks/useInventory";
 import { exportBackup, importBackup, resetAll } from "@/lib/backup";
 import { buildWorkbookXml, saveExcelFile, saveTextFile } from "@/lib/excel";
 import { formatDate } from "@/lib/format";
 import { importArticles, parseArticleFile } from "@/lib/importExcel";
 import type { BackupInfo } from "@/lib/desktop";
+import { lastExternalCopyText } from "@/lib/externalCopy";
 import { archiveReceipts } from "@/lib/receiptsArchiveStore";
 import { archiveRegister } from "@/lib/registerArchiveStore";
 
@@ -25,10 +27,16 @@ export function BackupsPanel({ desktop, onMessage }: { desktop: boolean; onMessa
   const jsonRef = useRef<HTMLInputElement>(null);
   const excelRef = useRef<HTMLInputElement>(null);
   const [backupInfo, setBackupInfo] = useState<BackupInfo | null>(null);
+  const [externalLastAt, setExternalLastAt] = useState<string | null>(null);
+  const [copyingExternal, setCopyingExternal] = useState(false);
 
   useEffect(() => {
     if (!window.stockat?.getBackupInfo) return;
     void window.stockat.getBackupInfo().then(setBackupInfo).catch(() => setMessage("Impossible de lire l’état des sauvegardes."));
+    void window.stockat
+      .getExternalCopyState?.()
+      .then((state) => setExternalLastAt(state.lastAt))
+      .catch(() => undefined);
   }, [setMessage]);
 
   async function excel() {
@@ -244,6 +252,28 @@ export function BackupsPanel({ desktop, onMessage }: { desktop: boolean; onMessa
               />
             </div>
           </article>
+          {desktop ? (
+            <article>
+              <h3>Copie sur clé USB</h3>
+              <p>
+                Une fois par semaine, Stockat propose de copier vos données sur une clé USB ou un disque dur externe : il
+                suffit de le brancher, la copie se fait toute seule.
+              </p>
+              <p className="muted">{lastExternalCopyText(externalLastAt)}</p>
+              <p className="muted">
+                Pour retrouver vos données depuis la clé : bouton « Restaurer » ci-dessus, puis le fichier
+                stockat-dernier.json du dossier Stockat-sauvegarde de la clé (gardez la clé branchée pour les photos).
+              </p>
+              <div className="page-actions">
+                <Button variant="secondary" onClick={() => setCopyingExternal(true)}>
+                  Copier sur une clé USB maintenant
+                </Button>
+              </div>
+              {copyingExternal ? (
+                <ExternalCopyDialog close={() => setCopyingExternal(false)} onDone={(at) => setExternalLastAt(at)} />
+              ) : null}
+            </article>
+          ) : null}
           {desktop ? (
             <article>
               <h3>Copie hors de l'ordinateur</h3>

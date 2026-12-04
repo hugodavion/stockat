@@ -3232,3 +3232,14 @@ tr.is-late td {
   align-items: center;
   white-space: nowrap;
 }
+
+/* Guided copy on a USB key: large, plain text for people not at ease with computers. */
+.external-copy-lead {
+  font-size: 1.15em;
+  font-weight: 600;
+}
+
+.external-copy-drives {
+  display: grid;
+  gap: 8px;
+}

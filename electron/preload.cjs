@@ -31,6 +31,12 @@ const api = Object.freeze({
   getBackupInfo: () => ipcRenderer.invoke("backup:info"),
   openBackupFolder: () => ipcRenderer.invoke("backup:open"),
   readLatestBackup: () => ipcRenderer.invoke("backup:latest"),
+  getExternalCopyState: () => ipcRenderer.invoke("external:state"),
+  snoozeExternalCopy: (until) => ipcRenderer.invoke("external:snooze", String(until)),
+  beginExternalCopy: () => ipcRenderer.invoke("external:begin"),
+  scanExternalDrives: () => ipcRenderer.invoke("external:scan"),
+  copyToExternalDrive: (letter, json) =>
+    ipcRenderer.invoke("external:copy", String(letter), checkedText(json, "La sauvegarde")),
   reportCloseBackupFailure: (message) =>
     ipcRenderer.invoke("backup:close-failed", typeof message === "string" ? message : ""),
   saveFile: (filename, content) =>
