@@ -7,7 +7,8 @@ const { createPhotoLan } = require("./photoLan.cjs");
 const updater = require("./updater.cjs");
 const { backupsToDelete } = require("./backupRetention.cjs");
 const { commonPhotoIds } = require("./photoIndex.cjs");
-const { REGISTER_REASONS, writeRegisterArchive } = require("./registerArchiveFiles.cjs");
+const { REGISTER_REASONS, writeReceiptsArchive, writeRegisterArchive } = require("./registerArchiveFiles.cjs");
+const external = require("./externalDrives.cjs");
 
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 const MAX_EXPORT_BYTES = 100 * 1024 * 1024;
@@ -141,7 +142,7 @@ function validateBackupJson(json) {
   }
   if (
     !data ||
-    (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5) ||
+    (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5 && data.version !== 6) ||
     !Array.isArray(data.products) ||
     !Array.isArray(data.movements)
   ) {
@@ -415,6 +416,27 @@ ipcMain.handle("register:archive", async (event, csv, reason) => {
   return true;
 });
 
+// Archive of the receipts book and its day closures, same rules as the register.
+ipcMain.handle("receipts:archive", async (event, bookCsv, closuresCsv, reason) => {
+  assertTrustedIpc(event);
+  for (const csv of [bookCsv, closuresCsv]) {
+    if (typeof csv !== "string" || Buffer.byteLength(csv, "utf8") > MAX_REGISTER_BYTES) {
+      throw new TypeError("Livre des recettes invalide.");
+    }
+  }
+  if (!REGISTER_REASONS.has(reason)) throw new TypeError("Motif d'archivage invalide.");
+  const store = readStore();
+  writeReceiptsArchive(backupDirFrom(store), bookCsv, closuresCsv, reason);
+  if (store.extraDir) {
+    try {
+      writeReceiptsArchive(store.extraDir, bookCsv, closuresCsv, reason);
+    } catch {
+      // External copy unavailable (USB key removed): the main archive is written.
+    }
+  }
+  return true;
+});
+
 ipcMain.handle("backup:save", async (event, json) => {
   assertTrustedIpc(event);
   validateBackupJson(json);
@@ -479,6 +501,89 @@ ipcMain.handle("backup:open", async (event) => {
   const error = await shell.openPath(dir);
   if (error) throw new Error(`Impossible d'ouvrir le dossier : ${error}`);
   return dir;
+});
+
+// Guided copy on a USB key or an external disk (see externalDrives.cjs).
+// Letters mounted when the window opened: a disk appearing after is the one just plugged in.
+let externalInitial = null;
+let externalScanKey = "";
+let externalFound = [];
+
+ipcMain.handle("external:state", async (event) => {
+  assertTrustedIpc(event);
+  const store = readStore();
+  return { lastAt: store.externalLastAt || null, snoozedUntil: store.externalSnoozedUntil || null };
+});
+
+ipcMain.handle("external:snooze", async (event, until) => {
+  assertTrustedIpc(event);
+  if (typeof until !== "string" || !Number.isFinite(Date.parse(until))) throw new TypeError("Date invalide.");
+  const store = readStore();
+  store.externalSnoozedUntil = new Date(until).toISOString();
+  writeStore(store);
+});
+
+// Called once when the copy window opens ("Réessayer" keeps the same starting point,
+// so a disk plugged in meanwhile is still seen as just plugged in).
+ipcMain.handle("external:begin", async (event) => {
+  assertTrustedIpc(event);
+  externalInitial = external.presentLetters();
+  externalScanKey = "";
+  externalFound = [];
+});
+
+ipcMain.handle("external:scan", async (event) => {
+  assertTrustedIpc(event);
+  const letters = external.presentLetters();
+  if (!externalInitial) externalInitial = letters;
+  // PowerShell takes about a second: ask it again only when a drive came or went.
+  const key = letters.join("");
+  if (key !== externalScanKey) {
+    const disks = await external.queryDisks();
+    if (disks) {
+      externalScanKey = key;
+      externalFound = external.externalCandidates(
+        disks.filter((disk) => letters.includes(disk.letter)),
+        externalInitial,
+      );
+    } else {
+      // PowerShell failed (policy, timeout): offer the letters that appeared, and ask
+      // PowerShell again at the next scan instead of keeping an empty answer.
+      externalFound = external.fallbackCandidates(letters, externalInitial);
+    }
+  }
+  return externalFound;
+});
+
+ipcMain.handle("external:copy", async (event, letter, json) => {
+  assertTrustedIpc(event);
+  // Only a drive this window found: the renderer never picks an arbitrary path.
+  const disk = externalFound.find((item) => item.letter === letter);
+  if (!disk || !external.presentLetters().includes(letter)) {
+    throw new Error("Le lecteur n'est plus branché. Rebranchez-le puis réessayez.");
+  }
+  validateBackupJson(json);
+  const sourceDir = backupDirFrom(readStore());
+  const root = `${letter}:\\`;
+  let dir;
+  try {
+    // Free space asked again now: another key may have taken the same letter since the scan.
+    const now = (await external.queryDisks())?.find((item) => item.letter === letter);
+    const free = now ? now.free : disk.free;
+    const needed = await external.neededBytes(json, sourceDir, path.join(root, external.EXTERNAL_FOLDER));
+    if (free && free < needed + 5 * 1024 * 1024) {
+      throw new Error("Il n'y a pas assez de place sur cette clé. Libérez de la place ou prenez une autre clé.");
+    }
+    dir = await external.copyToExternal(root, json, sourceDir, writeBackupFiles);
+  } catch (error) {
+    throw new Error(external.copyErrorMessage(error));
+  }
+  // Read again: the automatic backups may have written the store during the copy.
+  const store = readStore();
+  store.externalLastAt = new Date().toISOString();
+  delete store.externalSnoozedUntil;
+  writeStore(store);
+  return { at: store.externalLastAt, dir };
 });
 
 ipcMain.handle("backup:latest", async (event) => {
@@ -665,9 +770,19 @@ ipcMain.handle("backup:savePhoto", async (event, id, dataUrl) => {
   return true;
 });
 
-ipcMain.handle("backup:readPhoto", async (event, id) => {
-  assertTrustedIpc(event);
-  for (const dir of photoDirs()) {
+// Photo folders of the copies on the drives plugged in, looked up once a minute at most:
+// checking every drive letter for each photo of a restore would be slow.
+let externalPhotoCache = { at: 0, dirs: [] };
+function externalPhotoDirsCached() {
+  if (Date.now() - externalPhotoCache.at > 60_000) {
+    externalPhotoCache = { at: Date.now(), dirs: external.externalPhotoDirs(external.presentLetters()) };
+  }
+  return externalPhotoCache.dirs;
+}
+
+/** A photo from the first folder holding it, or null. */
+function readPhotoFrom(dirs, id) {
+  for (const dir of dirs) {
     try {
       const bytes = fs.readFileSync(photoFile(dir, id));
       if (bytes.length > MAX_PHOTO_BYTES) continue;
@@ -677,6 +792,12 @@ ipcMain.handle("backup:readPhoto", async (event, id) => {
     }
   }
   return null;
+}
+
+ipcMain.handle("backup:readPhoto", async (event, id) => {
+  assertTrustedIpc(event);
+  // Then the copies on a USB key: restoring on a new computer from the key finds its photos.
+  return readPhotoFrom(photoDirs(), id) ?? readPhotoFrom(externalPhotoDirsCached(), id);
 });
 
 // Electron n'a pas l'apercu d'impression de Chrome : window.print() ouvre

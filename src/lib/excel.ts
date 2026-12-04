@@ -1,6 +1,11 @@
-import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
+import { PAYMENT_LABEL, REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { STATUS_LABEL } from "@/lib/status";
 import { formatDate } from "@/lib/format";
+import { paidTtcCents } from "@/lib/consignment";
+import { paymentsText } from "@/lib/payments";
+import { deliveryOf, saleDueCents } from "@/lib/settlement";
+import { rayonList, rayonOf } from "@/lib/rayons";
+import { vatChoiceLabel } from "@/lib/vat";
 import type {
   InventoryCount,
   InventorySession,
@@ -38,6 +43,17 @@ function sheet(name: string, rows: string[]): string {
   return `<Worksheet ss:Name="${xmlEscape(name)}"><Table>${rows.join("")}</Table></Worksheet>`;
 }
 
+/** Payment column: the method as before, or the detail of a sale paid with several methods. */
+function salePaymentCell(sale: Sale | undefined): string {
+  if (!sale) return "";
+  return sale.payments?.length ? paymentsText(sale.payments, " + ") : paymentCell(sale.paymentMethod);
+}
+
+/** A payment method in words, like the statuses ("Carte bancaire"); empty when not given. */
+function paymentCell(method: string | undefined): string {
+  return method ? (PAYMENT_LABEL[method] ?? method) : "";
+}
+
 export function buildWorkbookXml(
   rows: ProductRow[],
   movements: Movement[],
@@ -54,6 +70,8 @@ export function buildWorkbookXml(
 ): string {
   const customFields = settings?.customFields ?? [];
   const byId = new Map(rows.map((item) => [item.id, item]));
+  // The rayon column only exists for a shop with several rayons, so other exports stay the same.
+  const withRayons = rayonList(settings).length > 1;
 
   const articles = [
     row([
@@ -83,6 +101,8 @@ export function buildWorkbookXml(
       cell("Provenance"),
       cell("Facture fournisseur"),
       ...customFields.map((field) => cell(field.label)),
+      cell("TVA"),
+      ...(withRayons ? [cell("Rayon")] : []),
     ]),
     ...rows.map((item) =>
       row([
@@ -118,6 +138,9 @@ export function buildWorkbookXml(
         cell(item.provenance ?? ""),
         cell(item.supplierInvoiceNumber ?? ""),
         ...customFields.map((field) => cell(item.extra?.[field.id] ?? "")),
+        // Last column, so the columns people already use keep their place.
+        cell(vatChoiceLabel(item)),
+        ...(withRayons ? [cell(rayonOf(item.category, settings))] : []),
       ]),
     ),
   ];
@@ -157,7 +180,7 @@ export function buildWorkbookXml(
           cell(move.voidedAt ? "Oui" : "Non"),
           cell(move.voidedAt ? formatDate(move.voidedAt) : ""),
           cell(move.receiptNumber ?? ""),
-          cell(extra.sales?.find((sale) => sale.id === move.saleId)?.paymentMethod ?? ""),
+          cell(salePaymentCell(extra.sales?.find((sale) => sale.id === move.saleId))),
         ]);
       }),
   ];
@@ -214,15 +237,16 @@ export function buildWorkbookXml(
   const sales = [
     row([cell("N° bon"), cell("Date"), cell("Client"), cell("Paiement"), cell("Référence paiement"), cell("Livraison"), cell("Frais livraison"), cell("Montant articles"), cell("Acompte déjà versé"), cell("Reste à encaisser"), cell("Annulé")]),
     ...(extra.sales ?? []).map((sale) => {
-      const amount = movements
-        .filter((move) => move.saleId === sale.id && !move.voidedAt)
-        .reduce((sum, move) => sum + move.unitPrice * move.quantity, 0);
+      // Amounts TTC, as the customer pays them, even when prices are typed HT.
+      const lines = movements.filter((move) => move.saleId === sale.id && !move.voidedAt);
+      const amount = lines.reduce((sum, move) => sum + paidTtcCents(move), 0) / 100;
+      const deliveryTtc = deliveryOf({ ...sale, status: "active" }, lines[0]).ttc;
       const deposit = (sale.depositCents ?? 0) / 100;
-      const balance = sale.status === "voided" ? 0 : amount + sale.deliveryFeeCents / 100 - deposit;
+      const balance = sale.status === "voided" ? 0 : saleDueCents(sale, lines) / 100;
       return row([
         cell(sale.receiptNumber), cell(formatDate(sale.date)), cell(sale.customerName),
-        cell(sale.paymentMethod), cell(sale.paymentReference), cell(sale.deliveryStatus),
-        cell(sale.deliveryFeeCents / 100, "Number"), cell(amount, "Number"),
+        cell(salePaymentCell(sale)), cell(sale.paymentReference), cell(sale.deliveryStatus),
+        cell(deliveryTtc, "Number"), cell(amount, "Number"),
         cell(deposit, "Number"), cell(balance, "Number"),
         cell(sale.status === "voided" ? "Oui" : "Non"),
       ]);
@@ -236,7 +260,7 @@ export function buildWorkbookXml(
       cell(extra.parties?.find((party) => party.id === reservation.partyId)?.name ?? reservation.partyId),
       cell(reservation.quantity, "Number"), cell(formatDate(reservation.createdAt)),
       cell(formatDate(reservation.expiresAt)), cell(reservation.depositCents / 100, "Number"),
-      cell(reservation.depositPaymentMethod), cell(reservation.status),
+      cell(paymentCell(reservation.depositPaymentMethod)), cell(reservation.status),
     ])),
   ];
 

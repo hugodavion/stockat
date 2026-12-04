@@ -838,6 +838,12 @@ button:disabled {
   font-weight: 650;
 }
 
+/* Receipts book: total of each day, under its lines. */
+.ledger tr.is-subtotal td {
+  font-weight: 650;
+  background: var(--inset);
+}
+
 .ledger.dense td,
 .ledger.dense th {
   padding: 9px 12px;
@@ -1558,6 +1564,11 @@ button:disabled {
   border-radius: 12px;
 }
 
+/* Warning under a consigned piece sold below its promised net: full width. */
+.sale-line-note {
+  grid-column: 1 / -1;
+}
+
 .sale-line div,
 .inventory-count span,
 .check-line span {
@@ -1567,6 +1578,84 @@ button:disabled {
 
 .inventory-count {
   grid-template-columns: 1fr 100px;
+}
+
+/* Achat en lot: one row per object. */
+.lot-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lot-line {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) 160px 120px 64px 120px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Deposit window: the terms column is wider (select), the amount holds a "garanti" box. */
+.deposit-line {
+  grid-template-columns: minmax(140px, 1fr) 150px 110px 190px 150px auto;
+}
+
+.deposit-amount {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.deposit-amount input[inputmode="decimal"] {
+  min-width: 0;
+  flex: 1;
+}
+
+.inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+/* Signature boxes at the bottom of the deposit slip. */
+.deposit-signatures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 32px;
+}
+
+.deposit-signatures p {
+  min-height: 80px;
+  border-top: 1px solid currentColor;
+  padding-top: 6px;
+}
+
+.deposit-doc-heading {
+  margin: 18px 0 6px;
+  font-size: 1em;
+}
+
+.deposit-group {
+  margin-bottom: 24px;
+}
+
+.deposit-group h2 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: baseline;
+  font-size: 1.15em;
+}
+
+tr.is-late td {
+  background: color-mix(in srgb, var(--danger, #b3261e) 8%, transparent);
+}
+
+.lot-line-head span {
+  color: var(--muted);
+  font-size: 0.85em;
 }
 
 .inventory-count small,
@@ -2026,8 +2115,13 @@ button:disabled {
   .page-head,
   .two-col,
   .three-col,
-  .sale-line {
+  .sale-line,
+  .lot-line {
     display: block;
+  }
+
+  .lot-line-head {
+    display: none;
   }
 
   .page-head h1 {
@@ -3073,4 +3167,99 @@ button:disabled {
 .is-voided {
   opacity: 0.58;
   text-decoration: line-through;
+}
+
+/* Sale paid with several methods (fenêtre Vendre). */
+.split-payment {
+  display: grid;
+  gap: 8px;
+}
+
+/* Method, amount, reference, then "Retirer" in its own narrow column. */
+.split-payment-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+}
+
+.split-payment-remove {
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 10px;
+}
+
+/* Rayon tabs (Articles, Dépôt-vente) above the other filters. */
+.rayon-tabs {
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.rayon-list {
+  display: grid;
+  gap: 8px;
+}
+
+/* Articles as a table: one line per article, scrolls sideways on narrow windows. */
+.view-switch {
+  margin-bottom: 12px;
+}
+
+.articles-table table {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.articles-table th,
+.articles-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.articles-table th.num,
+.articles-table td.num {
+  text-align: right;
+}
+
+.articles-table tr.is-out td {
+  color: var(--muted);
+}
+
+.articles-table .row-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
+
+/* Guided copy on a USB key: large, plain text for people not at ease with computers. */
+.external-copy-lead {
+  font-size: 1.15em;
+  font-weight: 600;
+}
+
+.external-copy-drives {
+  display: grid;
+  gap: 8px;
+}
+
+/* Dashboard VAT question: a panel has no padding of its own. */
+.vat-question {
+  padding: 16px 18px;
+}
+
+.vat-question h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+/* Panel title and its link on one line, the link readable as a link. */
+.panel-head {
+  align-items: center;
+}
+
+.panel-head a {
+  font-weight: 600;
+  text-decoration: underline;
 }

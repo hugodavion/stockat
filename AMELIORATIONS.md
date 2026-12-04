@@ -9,8 +9,15 @@ Liste des chantiers repérés mais pas encore faits, du plus important au moins 
 - **Qui est concerné** : les boutiques qui facturent la TVA (régime normal ou TVA sur la marge). Les micro-entreprises en franchise de TVA (« TVA non applicable, art. 293 B ») ne le sont pas.
 - **À faire** :
   1. Recenser le régime de TVA de chaque cliente et faire confirmer les règles par un comptable.
-  2. Si besoin, mettre les ventes aux normes : ventes inaltérables (pas d'effacement, seulement des annulations tracées), clôtures journalières, mensuelles et annuelles avec totaux cumulés, archivage signé, journal des événements.
+  2. Si besoin, mettre les ventes aux normes. Déjà fait en 1.5.0 : livre des recettes, clôtures journalières facultatives avec totaux cumulés et empreintes, archives avec empreintes. Reste : ventes inaltérables (pas d'effacement, seulement des annulations tracées), clôtures mensuelles et annuelles, journal des événements.
   3. Puis passer une certification par un organisme accrédité (coût et délai à chiffrer), ou orienter ces clientes vers une caisse certifiée et garder Stockat pour le stock.
+
+## Fonctions pour les boutiques d'occasion
+
+### Paiement en plusieurs moyens
+- **Le besoin** : régler une vente en partie en espèces et en partie par carte, ou en plusieurs fois.
+- **À faire** : une vente peut avoir plusieurs règlements (moyen, montant, date). Le bon de vente les détaille, la page Chiffre d'affaires fait les totaux par moyen de paiement (utile pour le comptage de la caisse) et affiche le reste à payer.
+- **Attention** : les ventes déjà enregistrées n'ont qu'un seul moyen de paiement. Il faudra une nouvelle version de la base qui les transforme en un seul règlement, sans rien perdre.
 
 ## Distribution et mises à jour
 
@@ -32,3 +39,7 @@ Liste des chantiers repérés mais pas encore faits, du plus important au moins 
 - **Changement d'ordinateur** : un assistant « Transférer Stockat vers un nouveau PC » (sauvegarde complète avec photos, puis restauration guidée).
 - **TVA par article** : sous le régime de la marge, permettre qu'un article acheté neuf à un professionnel soit vendu avec la TVA normale.
 - **Code** : découper `SettingsView.tsx` et `ProductForm.tsx`, sortir le calcul des totaux du bon de vente dans `src/lib/`, tester l'import et l'export Excel.
+
+## Écarté
+
+- **Vente en ligne (Leboncoin, Facebook, site marchand)** : Stockat est un logiciel indépendant, prévu pour beaucoup de boutiques différentes et pour fonctionner sans service extérieur. On ne le relie donc pas à une plateforme de vente.

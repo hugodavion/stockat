@@ -1,7 +1,12 @@
+import { dateForSale } from "@/lib/closures";
+import { commissionCents, paidTtcCents } from "@/lib/consignment";
 import { bumpInventory, db } from "@/lib/db";
 import { newId, nowIso } from "@/lib/format";
+import { mainMethod, resolvePayments, type PaymentPartInput } from "@/lib/payments";
 import { nextReceiptNumber } from "@/lib/receipts";
+import { saleDueCents } from "@/lib/settlement";
 import { stockOf } from "@/lib/stock";
+import { saleVat, vatRateOf } from "@/lib/vat";
 import type { DeliveryStatus, Movement, Party, PaymentMethod, Sale } from "@/lib/types";
 
 export type SaleLineInput = {
@@ -19,6 +24,8 @@ export type SaveSaleInput = {
   customerName?: string;
   paymentMethod: PaymentMethod;
   paymentReference?: string;
+  /** Several methods the same day; absent or empty = the single paymentMethod above. */
+  payments?: PaymentPartInput[];
   deliveryStatus: DeliveryStatus;
   deliveryPlannedAt?: string;
   deliveryAddress?: string;
@@ -73,9 +80,11 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
   let saleId = "";
   await db.transaction(
     "rw",
-    [db.products, db.movements, db.parties, db.settings, db.sales, db.reservations, db.restorationCosts],
+    [db.products, db.movements, db.parties, db.settings, db.sales, db.reservations, db.restorationCosts, db.closures],
     async () => {
       const allMovements = await db.movements.toArray();
+      const closingOn = (await db.settings.get("main"))?.closeDays === true;
+      const saleDate = dateForSale(date.toISOString(), closingOn, closingOn ? await db.closures.toArray() : [], new Date());
       const products = await db.products.bulkGet([...merged.keys()]);
       const reservations = await db.reservations.where("status").equals("active").toArray();
       const converted = input.reservationId
@@ -108,11 +117,11 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
         : await findOrCreateClient(input.customerName);
       const stamp = nowIso();
       saleId = newId();
-      const receiptNumber = nextReceiptNumber(allMovements, date.toISOString());
+      const receiptNumber = nextReceiptNumber(allMovements, saleDate);
       const sale: Sale = {
         id: saleId,
         receiptNumber,
-        date: date.toISOString(),
+        date: saleDate,
         partyId: party?.id,
         customerName: party?.name ?? "",
         customerAddress: party?.address ?? "",
@@ -126,6 +135,8 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
         deliveryFeeCents: Math.max(0, Math.round((input.deliveryFee ?? 0) * 100)),
         deliveryNote: input.deliveryNote?.trim() ?? "",
         depositCents: converted?.depositCents ?? 0,
+        // Delivery is a service: always the shop's rate, frozen like the lines.
+        deliveryVatRate: vatRateOf(settings),
         businessName: settings?.businessName ?? "",
         businessOwnerName: settings?.ownerName ?? "",
         businessAddress: settings?.address ?? "",
@@ -137,6 +148,8 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
         updatedAt: stamp,
       };
       await db.sales.add(sale);
+      // Lines of this sale, for the amount collected when it is split between methods.
+      const saleLines: Movement[] = [];
       for (const line of merged.values()) {
         const product = products.find((item) => item?.id === line.productId)!;
         const restorationTotalCents = (await db.restorationCosts.where("productId").equals(product.id).toArray())
@@ -145,7 +158,9 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
         const stock = stockOf(product, allMovements);
         const acquiredUnits = Math.max(1, product.initialStock + stock.entries);
         const restorationCents = Math.round(restorationTotalCents / acquiredUnits);
-        const purchaseCents = Math.round(product.purchasePrice * 100);
+        // A consigned piece is not the shop's: no cost, and its commission is frozen on the line.
+        const terms = product.consignment;
+        const purchaseCents = terms ? 0 : Math.round(product.purchasePrice * 100);
         const movement: Movement = {
           id: newId(),
           saleId,
@@ -156,10 +171,11 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
           unitPrice: Math.round(line.unitPrice * 100) / 100,
           unitPriceCents: Math.round(line.unitPrice * 100),
           purchaseUnitCostCents: purchaseCents,
-          restorationUnitCostCents: restorationCents,
-          unitCostCents: purchaseCents + restorationCents,
-          unitCost: (purchaseCents + restorationCents) / 100,
-          vatRate: settings?.vatRate ?? 20,
+          restorationUnitCostCents: terms ? 0 : restorationCents,
+          unitCostCents: terms ? 0 : purchaseCents + restorationCents,
+          unitCost: terms ? 0 : (purchaseCents + restorationCents) / 100,
+          // Rate and scheme of the article at sale time (a consigned piece keeps the shop's).
+          ...saleVat(product, settings),
           pricesAreTtc: settings?.pricesAreTtc === 0 ? 0 : 1,
           receiptNumber,
           productReference: product.reference,
@@ -180,7 +196,10 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
           updatedAt: stamp,
           migrationQuality: "exact",
         };
+        // Commission on what the customer pays, TTC (a line may be typed HT).
+        if (terms) movement.consignmentCommissionCents = commissionCents(terms, paidTtcCents(movement));
         await db.movements.add(movement);
+        saleLines.push(movement);
         const after = stockOf(product, [...allMovements, movement]).available;
         const stillReserved = reservations.some(
           (item) => item.productId === product.id && item.id !== converted?.id && item.expiresAt > stamp,
@@ -189,6 +208,12 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
           status: after <= 0 ? "vendu" : stillReserved ? "reserve" : product.status === "restauration" ? "restauration" : "en_stock",
           updatedAt: stamp,
         });
+      }
+      if (input.payments?.length) {
+        // Split between several methods: the parts cover what is collected at the
+        // counter. Throwing here rolls the whole sale back.
+        const payments = resolvePayments(input.payments, saleDueCents(sale, saleLines));
+        await db.sales.update(saleId, { payments, paymentMethod: mainMethod(payments), paymentReference: "" });
       }
       if (converted) {
         await db.reservations.update(converted.id, {
@@ -209,6 +234,12 @@ export async function voidSale(id: string) {
     if (!sale || sale.status === "voided") return;
     const stamp = nowIso();
     const lines = await db.movements.where("saleId").equals(id).toArray();
+    // The depositor's payout depends on this sale: it must be undone first.
+    for (const product of await db.products.bulkGet([...new Set(lines.map((line) => line.productId))])) {
+      if (product?.consignment?.paidAt) {
+        throw new Error("Le déposant a déjà été payé pour ce meuble : annulez d'abord le reversement.");
+      }
+    }
     await db.sales.update(id, { status: "voided", voidedAt: stamp, updatedAt: stamp });
     for (const line of lines) await db.movements.update(line.id, { voidedAt: stamp, updatedAt: stamp });
     for (const productId of new Set(lines.map((line) => line.productId))) {

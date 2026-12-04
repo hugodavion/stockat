@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { db, ensureSettings } from "@/lib/db";
+import { db, ensureSettings, saveSettings } from "@/lib/db";
 import { saveMovement, voidMovement } from "@/lib/movements";
 import { stockOf } from "@/lib/stock";
 import type { Product } from "@/lib/types";
@@ -116,3 +116,86 @@ describe("service des mouvements", () => {
   });
 });
 
+const closedAgo = (n: number) => {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, 12).toISOString();
+};
+const sameLocalDay = (iso: string, ref: Date) => new Date(iso).toDateString() === ref.toDateString();
+
+describe("journees cloturees", () => {
+  const move = (date: string, type: "entree" | "sortie", reason: "achat" | "vente") =>
+    saveMovement({ productId: product.id, type, reason, quantity: 1, unitPrice: 250, date, party: "Mme Martin", note: "" });
+
+  it("enregistre aujourd'hui une vente simple datee d'une journee cloturee", async () => {
+    await saveSettings({ closeDays: true });
+    const id = await move(closedAgo(20), "sortie", "vente");
+    expect(sameLocalDay((await db.movements.get(id))!.date, new Date())).toBe(true);
+  });
+
+  it("garde la date d'une vente simple des 7 derniers jours", async () => {
+    await saveSettings({ closeDays: true });
+    const date = closedAgo(3);
+    expect((await db.movements.get(await move(date, "sortie", "vente")))?.date).toBe(date);
+  });
+
+  it("garde la date d'un achat, meme ancien", async () => {
+    await saveSettings({ closeDays: true });
+    const date = closedAgo(20);
+    expect((await db.movements.get(await move(date, "entree", "achat")))?.date).toBe(date);
+  });
+
+  it("fige la TVA de l'article sur une vente, pas sur un achat", async () => {
+    await saveSettings({ vatRate: 20, vatMarginScheme: true });
+    await db.products.update(product.id, { vatScheme: "normale", vatRate: 10 });
+    const saleId = await saveMovement({
+      productId: product.id,
+      type: "sortie",
+      reason: "vente",
+      quantity: 1,
+      unitPrice: 110,
+      date: "2026-09-17T12:00:00.000Z",
+      party: "",
+      note: "",
+    });
+    expect(await db.movements.get(saleId)).toMatchObject({ vatRate: 10, vatScheme: "normale" });
+    const buyId = await saveMovement({
+      productId: product.id,
+      type: "entree",
+      reason: "achat",
+      quantity: 1,
+      unitPrice: 50,
+      date: "2026-09-17T12:00:00.000Z",
+      party: "",
+      note: "",
+    });
+    const buy = await db.movements.get(buyId);
+    expect(buy?.vatRate).toBe(20);
+    expect(buy?.vatScheme).toBeUndefined();
+  });
+
+  it("garde la TVA figée quand on corrige une vente", async () => {
+    const id = await saveMovement({
+      productId: product.id,
+      type: "sortie",
+      reason: "vente",
+      quantity: 1,
+      unitPrice: 120,
+      date: "2026-09-17T12:00:00.000Z",
+      party: "",
+      note: "",
+    });
+    await db.products.update(product.id, { vatScheme: "normale", vatRate: 10 });
+    const fixedId = await saveMovement({
+      editingId: id,
+      productId: product.id,
+      type: "sortie",
+      reason: "vente",
+      quantity: 1,
+      unitPrice: 130,
+      date: "2026-09-17T12:00:00.000Z",
+      party: "",
+      note: "",
+    });
+    expect(await db.movements.get(fixedId)).toMatchObject({ vatRate: 20, vatScheme: "normale", unitPrice: 130 });
+  });
+});

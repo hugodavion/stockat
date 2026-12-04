@@ -1,6 +1,7 @@
 import { bumpInventory, db } from "@/lib/db";
 import { newId, nowIso, parseAmount, parseQty } from "@/lib/format";
 import type { Product, ProductStatus } from "@/lib/types";
+import { parseVatChoice } from "@/lib/vat";
 
 export type ImportedArticle = {
   reference: string;
@@ -12,6 +13,8 @@ export type ImportedArticle = {
   salePrice: number;
   status?: ProductStatus;
   description?: string;
+  /** Own VAT read from a "TVA" column; undefined = column absent, empty or unreadable (left as is). */
+  vat?: Pick<Product, "vatRate" | "vatScheme">;
 };
 
 function headerKey(raw: string): string {
@@ -34,6 +37,7 @@ function mapHeader(header: string): keyof ImportedArticle | null {
   if (key === "prix d achat" || key === "achat") return "purchasePrice";
   if (key === "prix de vente" || key === "vente") return "salePrice";
   if (key === "statut" || key === "status") return "status";
+  if (key === "tva" || key === "tva a la vente") return "vat";
   return null;
 }
 
@@ -129,6 +133,7 @@ function rowsToArticles(table: string[][]): ImportedArticle[] {
       purchasePrice: parseAmount(raw.purchasePrice ?? "0"),
       salePrice: parseAmount(raw.salePrice ?? "0"),
       status: parseStatusCell(raw.status ?? ""),
+      vat: raw.vat?.trim() ? parseVatChoice(raw.vat) : undefined,
     });
   }
   return articles;
@@ -196,6 +201,12 @@ export async function importArticles(articles: ImportedArticle[]) {
           status: item.status ?? current.status,
           updatedAt: stamp,
         };
+        if (item.vat) {
+          // A readable TVA cell replaces the article's own VAT ("Boutique" clears it).
+          delete next.vatRate;
+          delete next.vatScheme;
+          Object.assign(next, item.vat);
+        }
         await db.products.put(next);
         updated += 1;
       } else {
@@ -213,6 +224,7 @@ export async function importArticles(articles: ImportedArticle[]) {
           photo: null,
           notes: "",
           status: item.status ?? "en_stock",
+          ...item.vat,
           archived: 0,
           createdAt: stamp,
           updatedAt: stamp,

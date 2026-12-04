@@ -1,4 +1,5 @@
-import { splitMovementMoney } from "@/lib/vat";
+import { shopSale } from "@/lib/consignment";
+import { collectedVat, lineScheme, splitMovementMoney, type SchemeSettings } from "@/lib/vat";
 import type { MarginMode, Movement, Settings } from "@/lib/types";
 
 /**
@@ -25,7 +26,7 @@ export const MARGIN_MODES: { id: MarginMode; label: string; short: string; hint:
   {
     id: "tva-marge",
     label: "Marge nette (TVA sur marge)",
-    short: "TVA sur marge",
+    short: "nette",
     hint: "Marge TTC moins la TVA due sur cette marge. Régime courant pour l'occasion achetée à des particuliers.",
   },
 ];
@@ -44,13 +45,36 @@ export const EMPTY_MARGINS: MarginSet = { entered: 0, ttc: 0, ht: 0, vatOnMargin
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
-/** Les trois marges d'une vente, a partir de son prix et de son cout d'achat. */
-export function saleMargins(move: Movement, cost: number): MarginSet {
+/**
+ * Les trois marges d'une vente, a partir de son prix et de son cout d'achat.
+ * Une ligne marquee `purchaseVatRecoverable` (TVA normale dans une boutique au
+ * regime de la marge, article achete neuf a un pro) a un prix d'achat saisi TTC
+ * dont la TVA est recuperable : sa marge se lit en HT. La marque est figee a la
+ * vente, donc changer de regime plus tard ne change pas les marges passees.
+ */
+export function saleMargins(sold: Movement, cost: number, settings?: SchemeSettings): MarginSet {
+  // A consigned piece: the margin is the commission (its cost is 0 at sale time).
+  const move = shopSale(sold);
   const parts = splitMovementMoney(move);
   const entered = Number.isSafeInteger(move.unitPriceCents)
     ? ((move.unitPriceCents ?? 0) * move.quantity) / 100
     : move.unitPrice * move.quantity;
   const grossTtc = parts.ttc - cost;
+  if (move.purchaseVatRecoverable === true) {
+    // Only the purchase part carries recoverable VAT; restoration stays as entered.
+    const purchase = Number.isSafeInteger(move.purchaseUnitCostCents)
+      ? ((move.purchaseUnitCostCents ?? 0) * move.quantity) / 100
+      : cost;
+    const costHt = (purchase * 100) / (100 + parts.rate) + (cost - purchase);
+    const ht = round(parts.ht - costHt);
+    return { entered: entered - cost, ttc: grossTtc, ht, vatOnMargin: ht, vatDueOnMargin: 0 };
+  }
+  // A line sold with normal VAT before the shop joined the margin scheme: its
+  // purchase price was typed HT, nothing to take off, and no VAT due on its margin.
+  if (settings?.vatMarginScheme && !settings.vatExempt && lineScheme(move, settings) === "normale") {
+    const ht = round(parts.ht - cost);
+    return { entered: entered - cost, ttc: grossTtc, ht, vatOnMargin: ht, vatDueOnMargin: 0 };
+  }
   const vatDueOnMargin = grossTtc > 0 ? round((grossTtc * parts.rate) / (100 + parts.rate)) : 0;
   return {
     entered: entered - cost,
@@ -59,6 +83,24 @@ export function saleMargins(move: Movement, cost: number): MarginSet {
     vatOnMargin: grossTtc - vatDueOnMargin,
     vatDueOnMargin,
   };
+}
+
+/**
+ * Revenue of a sale line, split so that HT + collected VAT + VAT due on the
+ * margin always gives back the TTC price. A margin-scheme line collects no VAT
+ * on its price: its HT is the price minus the VAT due on its margin (how the
+ * scheme counts turnover). A consigned piece counts for its commission only.
+ */
+export function revenueParts(
+  sold: Movement,
+  cost: number,
+  settings?: SchemeSettings,
+): { ttc: number; ht: number; vat: number; vatDueOnMargin: number } {
+  const move = shopSale(sold);
+  const ttc = splitMovementMoney(move).ttc;
+  const vatDueOnMargin = lineScheme(move, settings) === "marge" ? saleMargins(sold, cost, settings).vatDueOnMargin : 0;
+  const vat = collectedVat(move, settings).vat;
+  return { ttc, ht: round(ttc - vat - vatDueOnMargin), vat, vatDueOnMargin };
 }
 
 export function addMargins(a: MarginSet, b: MarginSet): MarginSet {

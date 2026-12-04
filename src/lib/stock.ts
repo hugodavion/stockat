@@ -1,3 +1,4 @@
+import { shopSale } from "@/lib/consignment";
 import type {
   InventoryStats,
   MarginMode,
@@ -12,6 +13,7 @@ import type {
 import { formatMonth, isSameMonth, isSameYear, monthKey } from "@/lib/format";
 import { addMargins, EMPTY_MARGINS, pickMargin, saleMargins, type MarginSet } from "@/lib/margin";
 import { deliveryOf } from "@/lib/settlement";
+import type { SchemeSettings } from "@/lib/vat";
 
 export function stockOf(product: Product, movements: Movement[]) {
   let entries = 0;
@@ -133,8 +135,10 @@ export function saleCost(move: Movement, products: Product[] | Map<string, Produ
   return (product?.purchasePrice ?? 0) * move.quantity;
 }
 
-export function saleRevenue(move: Movement): number {
-  if (move.voidedAt || move.type !== "sortie" || move.reason !== "vente") return 0;
+export function saleRevenue(sold: Movement): number {
+  if (sold.voidedAt || sold.type !== "sortie" || sold.reason !== "vente") return 0;
+  // A consigned piece brings the shop only its commission.
+  const move = shopSale(sold);
   return Number.isSafeInteger(move.unitPriceCents)
     ? ((move.unitPriceCents ?? 0) * move.quantity) / 100
     : move.unitPrice * move.quantity;
@@ -156,6 +160,19 @@ export function deliveryMargins(delivery: ReturnType<typeof deliveryOf>): Margin
   };
 }
 
+/**
+ * The "Livraison" row of a sale in the turnover detail: the fee as typed, its
+ * TTC, and the margin in the chosen reading, the same one the totals count.
+ */
+export function deliveryLine(
+  sale: Parameters<typeof deliveryOf>[0],
+  sample: Parameters<typeof deliveryOf>[1],
+  mode: MarginMode | undefined,
+): { entered: number; ttc: number; margin: number } {
+  const part = deliveryOf(sale, sample);
+  return { entered: part.entered, ttc: part.ttc, margin: pickMargin(deliveryMargins(part), mode) };
+}
+
 export function buildStats(
   products: Product[],
   rows: ProductRow[],
@@ -163,6 +180,8 @@ export function buildStats(
   sales: Sale[] = [],
   /** Marge mise en avant. Absent = calcul historique (prix tel que saisi). */
   marginMode?: MarginMode,
+  /** Regime de TVA de la boutique, pour lire la marge des lignes a TVA normale. */
+  vatSettings?: SchemeSettings,
 ): InventoryStats {
   const months: MonthPoint[] = [];
   const now = new Date();
@@ -217,7 +236,7 @@ export function buildStats(
     if (!revenue) continue;
     if (move.saleId && !firstLineOfSale.has(move.saleId)) firstLineOfSale.set(move.saleId, move);
     const cost = saleCost(move, productsById);
-    add(move.date, revenue, cost, saleMargins(move, cost), true);
+    add(move.date, revenue, cost, saleMargins(move, cost, vatSettings), true);
   }
 
   for (const sale of sales) {

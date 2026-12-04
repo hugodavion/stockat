@@ -6,12 +6,14 @@ import { useInventoryContext, type MovementPreset } from "@/components/Inventory
 import { ENTRY_REASONS, EXIT_REASONS, REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { fromDateInput, money, nowIso, parseAmount, parseQty, qty, toDateInput } from "@/lib/format";
 import { useInventory } from "@/hooks/useInventory";
+import { SellerIdFields } from "@/components/SellerIdFields";
+import { useClosedDayNotice } from "@/hooks/useClosedDayNotice";
 import { saveMovement } from "@/lib/movements";
 import type { Movement, MovementReason, MovementType, PaymentMethod, Product, SellerIdentity } from "@/lib/types";
 import type { ProductRow } from "@/lib/types";
 
 export function MovementForm() {
-  const { movementPreset, closeMovement, openReceipt, openProduct } = useInventoryContext();
+  const { movementPreset, closeMovement, openReceipt, openProduct, openLotPurchase } = useInventoryContext();
   const { products, movements, rows, parties } = useInventory();
   if (!movementPreset) return null;
   const editing = movementPreset.movementId
@@ -25,6 +27,7 @@ export function MovementForm() {
       closeMovement={closeMovement}
       openReceipt={openReceipt}
       openProduct={openProduct}
+      openLotPurchase={openLotPurchase}
       products={products}
       rows={rows}
       parties={parties}
@@ -38,6 +41,7 @@ function MovementFormInner({
   closeMovement,
   openReceipt,
   openProduct,
+  openLotPurchase,
   products,
   rows,
   parties,
@@ -47,6 +51,7 @@ function MovementFormInner({
   closeMovement: () => void;
   openReceipt: (id: string) => void;
   openProduct: (id?: string) => void;
+  openLotPurchase: () => void;
   products: Product[];
   rows: ProductRow[];
   parties: ReturnType<typeof useInventory>["parties"];
@@ -68,6 +73,7 @@ function MovementFormInner({
         : "",
   );
   const [date, setDate] = useState(toDateInput(editing?.date ?? nowIso()));
+  const closedNotice = useClosedDayNotice(date, type === "sortie" && reason === "vente");
   const [party, setParty] = useState(editing?.party ?? "");
   const [note, setNote] = useState(editing?.note ?? "");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">(editing?.paymentMethod ?? "");
@@ -171,8 +177,8 @@ function MovementFormInner({
       >
         <p>
           {type === "entree"
-            ? "Achat note une entrée de stock sur un meuble déjà au catalogue. Créez d'abord la fiche."
-            : "Vendre sort un meuble déjà au catalogue. Créez d'abord la fiche."}
+            ? "Achat note une entrée de stock sur un article déjà au catalogue. Créez d'abord la fiche."
+            : "Vendre sort un article déjà au catalogue. Créez d'abord la fiche."}
         </p>
         <div className="modal-actions">
           <Button
@@ -199,7 +205,7 @@ function MovementFormInner({
       subtitle={
         editing
           ? "La correction met le stock et le chiffre d'affaires a jour."
-          : "Sur un meuble déjà au catalogue. Pour un meuble qui n'existe pas encore, créez d'abord la fiche."
+          : "Sur un article déjà au catalogue. Pour un article qui n'existe pas encore, créez d'abord la fiche."
       }
     >
       <form
@@ -296,7 +302,7 @@ function MovementFormInner({
               onChange={(e) => setUnitPrice(e.target.value)}
             />
           </Field>
-          <Field label="Date">
+          <Field label="Date" hint={closedNotice}>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
         </div>
@@ -323,6 +329,14 @@ function MovementFormInner({
               ))}
           </datalist>
         </Field>
+        {isPurchase && !editing ? (
+          <p className="muted">
+            Plusieurs objets pour un seul prix ?{" "}
+            <button type="button" className="text-btn" onClick={openLotPurchase}>
+              Achat en lot
+            </button>
+          </p>
+        ) : null}
         {isPurchase ? (
           <>
             <Field label="Mode de paiement" hint="Noté dans le registre des achats.">
@@ -335,46 +349,11 @@ function MovementFormInner({
                 <option value="autre">Autre</option>
               </select>
             </Field>
-            <details className="seller-id" open={Boolean(sellerId.documentNumber)}>
-              <summary onClick={() => party.trim() && !sellerId.documentNumber && rememberedIdentity(party)}>
-                Acheté à un particulier ? Sa pièce d&apos;identité (registre des achats)
-              </summary>
-              <div className="two-col">
-                <Field label="Nature de la pièce">
-                  <select value={sellerId.documentType} onChange={(e) => setSellerId({ ...sellerId, documentType: e.target.value })}>
-                    <option value="">Choisir</option>
-                    <option>Carte d&apos;identité</option>
-                    <option>Passeport</option>
-                    <option>Permis de conduire</option>
-                    <option>Titre de séjour</option>
-                    <option>Autre</option>
-                  </select>
-                </Field>
-                <Field label="Numéro">
-                  <input value={sellerId.documentNumber} onChange={(e) => setSellerId({ ...sellerId, documentNumber: e.target.value })} />
-                </Field>
-                <Field label="Délivrée le">
-                  <input type="date" value={sellerId.documentDate} onChange={(e) => setSellerId({ ...sellerId, documentDate: e.target.value })} />
-                </Field>
-                <Field label="Par (autorité)">
-                  <input
-                    value={sellerId.documentAuthority}
-                    placeholder="Préfecture de..."
-                    onChange={(e) => setSellerId({ ...sellerId, documentAuthority: e.target.value })}
-                  />
-                </Field>
-              </div>
-              <Field label="Date et lieu de naissance du vendeur">
-                <input
-                  value={sellerId.birth ?? ""}
-                  placeholder="12/03/1958 à Lyon"
-                  onChange={(e) => setSellerId({ ...sellerId, birth: e.target.value })}
-                />
-              </Field>
-              <p className="muted">
-                Reprise automatiquement au prochain achat au même vendeur. L&apos;adresse vient de sa fiche.
-              </p>
-            </details>
+            <SellerIdFields
+              sellerId={sellerId}
+              onChange={setSellerId}
+              onOpen={() => party.trim() && !sellerId.documentNumber && rememberedIdentity(party)}
+            />
           </>
         ) : null}
         <Field label="Note">

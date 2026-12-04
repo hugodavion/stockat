@@ -9,6 +9,8 @@ import { AdjustForm } from "@/components/AdjustForm";
 import { InventoryProvider, useInventoryContext } from "@/components/InventoryProvider";
 import { ConfirmHost } from "@/components/ConfirmHost";
 import { DesktopBackup } from "@/components/DesktopBackup";
+import { ExternalCopyReminder } from "@/components/ExternalCopy";
+import { LotPurchaseForm } from "@/components/LotPurchaseForm";
 import { MovementForm } from "@/components/MovementForm";
 import { Onboarding } from "@/components/Onboarding";
 import { ProductForm } from "@/components/ProductForm";
@@ -32,6 +34,7 @@ const LINKS = [
   { href: "/clients", label: "Clients et fournisseurs" },
   { href: "/registre", label: "Registre des achats" },
   { href: "/ca", label: "Chiffre d'affaires" },
+  { href: "/depot-vente", label: "Dépôt-vente" },
   { href: "/parametres", label: "Réglages" },
 ];
 
@@ -119,6 +122,8 @@ function ShellInner({ children }: { children: ReactNode }) {
         Aller au contenu principal
       </a>
       <DesktopBackup settings={settings} ready={ready} />
+      {/* Weekly copy on a USB key (the first-launch screen returned above). */}
+      <ExternalCopyReminder ready={ready} hasData={rows.length > 0} />
       <aside className="sider">
         <div className="brand">
           <span className="mark" aria-hidden="true" />
@@ -167,6 +172,7 @@ function ShellInner({ children }: { children: ReactNode }) {
       </main>
       <ProductForm />
       <MovementForm />
+      <LotPurchaseForm />
       <SaleForm />
       <ReservationForm />
       <RestorationForm />

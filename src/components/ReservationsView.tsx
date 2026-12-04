@@ -20,7 +20,7 @@ export function ReservationsView() {
   async function cancel(id: string) {
     const accepted = await confirmAction({
       title: "Annuler la réservation",
-      text: "Le meuble redevient disponible à la vente. L’acompte reste inscrit dans l’historique.",
+      text: "L’article redevient disponible à la vente. L’acompte reste inscrit dans l’historique.",
       confirmLabel: "Annuler la réservation",
       danger: true,
     });

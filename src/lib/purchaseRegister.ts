@@ -1,5 +1,6 @@
 import { extraEntries } from "@/lib/customFields";
 import { PAYMENT_LABEL } from "@/lib/categories";
+import { formatDate, money } from "@/lib/format";
 import type { CustomField, Movement, Party, Product } from "@/lib/types";
 
 /**
@@ -38,7 +39,19 @@ function describe(move: Movement, product: Product | undefined, fields: CustomFi
 
 /** Purchases that belong to the register (voided ones included: a register is never erased). */
 function isPurchase(move: Pick<Movement, "type" | "reason">): boolean {
-  return move.type === "entree" && move.reason === "achat";
+  // Pieces received on consignment belong to the register too, in the same numbering.
+  return move.type === "entree" && (move.reason === "achat" || move.reason === "depot");
+}
+
+/** Consignment terms of a deposit line (" · Dépôt-vente : commission 30 %"). */
+function depositNote(move: Movement, product: Product | undefined): string {
+  if (move.reason !== "depot") return "";
+  const terms = product?.consignment;
+  if (typeof terms?.commissionPercent === "number") return ` · Dépôt-vente : commission ${terms.commissionPercent} %`;
+  if (typeof terms?.netCents === "number") {
+    return ` · Dépôt-vente : net promis ${money(terms.netCents / 100)}${terms.netGuaranteed ? " garanti" : ""}`;
+  }
+  return " · Dépôt-vente";
 }
 
 /** Next free register number: one more than the highest number already given. */
@@ -76,6 +89,20 @@ export function buildRegister(
 ): RegisterEntry[] {
   const productById = new Map(products.map((item) => [item.id, item]));
   const partyById = new Map(parties.map((item) => [item.id, item]));
+  // Lots (achat en lot): objects and amount of each lot, voided purchases left out.
+  const lots = new Map<string, { count: number; cents: number }>();
+  for (const move of movements) {
+    if (!isPurchase(move) || !move.lotId || move.voidedAt) continue;
+    const lot = lots.get(move.lotId) ?? { count: 0, cents: 0 };
+    lot.count += move.quantity;
+    lot.cents += (move.unitPriceCents ?? Math.round(move.unitPrice * 100)) * move.quantity;
+    lots.set(move.lotId, lot);
+  }
+  const lotNote = (move: Movement) => {
+    const lot = move.lotId ? lots.get(move.lotId) : undefined;
+    if (!lot) return "";
+    return ` · Lot du ${formatDate(move.date)} : ${lot.count} objet${lot.count > 1 ? "s" : ""}, ${money(lot.cents / 100)} au total`;
+  };
   // Numbered purchases in register order; any still unnumbered (should not
   // happen after the v6 migration) come after them, chronologically.
   const unnumbered = Number.MAX_SAFE_INTEGER;
@@ -107,7 +134,7 @@ export function buildRegister(
         movementId: move.id,
         date: move.date,
         reference: move.productReference || product?.reference || "",
-        description: describe(move, product, fields),
+        description: describe(move, product, fields) + lotNote(move) + depositNote(move, product),
         quantity: move.quantity,
         unitPrice: move.unitPrice,
         total,

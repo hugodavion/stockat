@@ -5,6 +5,9 @@ export type BackupInfo = {
   lastAt: string | null;
 };
 
+/** A USB key or external disk found by the desktop app. `fresh`: plugged in after the copy window opened. */
+export type ExternalDrive = { letter: string; label: string; type: number; free: number; fresh: boolean };
+
 export type UpdateState = {
   status: "idle" | "unsupported" | "checking" | "up-to-date" | "downloading" | "ready" | "error";
   version: string | null;
@@ -20,6 +23,11 @@ type StockatDesktop = {
   getBackupInfo: () => Promise<BackupInfo>;
   openBackupFolder: () => Promise<string | null>;
   readLatestBackup: () => Promise<string>;
+  getExternalCopyState?: () => Promise<{ lastAt: string | null; snoozedUntil: string | null }>;
+  snoozeExternalCopy?: (until: string) => Promise<void>;
+  beginExternalCopy?: () => Promise<void>;
+  scanExternalDrives?: () => Promise<ExternalDrive[]>;
+  copyToExternalDrive?: (letter: string, json: string) => Promise<{ at: string; dir: string }>;
   reportCloseBackupFailure: (message: string) => Promise<void>;
   saveFile: (filename: string, content: string) => Promise<string | null>;
   previewPrint?: () => Promise<string>;
@@ -28,6 +36,11 @@ type StockatDesktop = {
   backupPhoto?: (id: string, dataUrl: string) => Promise<boolean>;
   readBackupPhoto?: (id: string) => Promise<string | null>;
   archiveRegister?: (csv: string, reason: "courant" | "avant-effacement" | "avant-restauration") => Promise<boolean>;
+  archiveReceipts?: (
+    bookCsv: string,
+    closuresCsv: string,
+    reason: "courant" | "avant-effacement" | "avant-restauration",
+  ) => Promise<boolean>;
   setZoom?: (factor: number) => Promise<number>;
   getUpdateState?: () => Promise<UpdateState>;
   checkForUpdate?: () => Promise<UpdateState>;

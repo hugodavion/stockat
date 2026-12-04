@@ -1,7 +1,11 @@
+import { validStoredPayments } from "@/lib/payments";
+import { forgetClosingCheck } from "@/lib/closuresStore";
+import { RECEIPTS_CHAIN_START } from "@/lib/closures";
 import { bumpInventory, db } from "@/lib/db";
 import { formatReceiptNumber } from "@/lib/receipts";
 import { numberUnnumberedPurchases } from "@/lib/purchaseRegister";
 import { withSettings } from "@/lib/settings";
+import { saleDueCents } from "@/lib/settlement";
 import { newId } from "@/lib/format";
 import { asStatus } from "@/lib/status";
 import type {
@@ -15,10 +19,14 @@ import type {
   RestorationCost,
   Sale,
   Settings,
+  DayClosure,
 } from "@/lib/types";
 
+/** VAT schemes a product or a sale line may carry (per-article VAT, 1.5.0). */
+const VAT_SCHEMES = new Set<unknown>(["marge", "normale"]);
+
 export type BackupFile = {
-  version: 1 | 2 | 3 | 4 | 5;
+  version: 1 | 2 | 3 | 4 | 5 | 6;
   exportedAt: string;
   settings: Settings | undefined;
   products: Product[];
@@ -35,6 +43,8 @@ export type BackupFile = {
    * fois pour toutes, en fichiers, dans le sous-dossier "photos" de la sauvegarde.
    */
   photos?: Photo[];
+  /** v6: day closures of the receipts book (optional setting). Absent before 1.5.0. */
+  closures?: DayClosure[];
 };
 
 const PHOTO_DATA_URL = /^data:image\/(jpeg|png|webp);base64,/i;
@@ -100,17 +110,25 @@ function normalizeMovement(
   };
 }
 
+/** Settings without what belongs to this computer only (the articles layout). */
+function withoutLocalPreferences(settings: Settings): Settings {
+  const copy = { ...settings };
+  delete copy.articlesView;
+  return copy;
+}
+
 export async function exportBackup(options: { photos?: boolean } = {}): Promise<BackupFile> {
   const withPhotos = options.photos !== false;
   return db.transaction("r", [
     db.settings, db.products, db.movements, db.parties, db.sales, db.reservations,
-    db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos,
+    db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos, db.closures,
   ], async () => {
     const settings = await db.settings.get("main");
     const file: BackupFile = {
-      version: 5 as const,
+      version: 6 as const,
       exportedAt: new Date().toISOString(),
-      settings: settings ?? undefined,
+      // The articles layout is this computer's preference: not carried to another one.
+      settings: settings ? withoutLocalPreferences(settings) : undefined,
       products: await db.products.toArray(),
       movements: await db.movements.toArray(),
       parties: await db.parties.toArray(),
@@ -119,6 +137,7 @@ export async function exportBackup(options: { photos?: boolean } = {}): Promise<
       restorationCosts: await db.restorationCosts.toArray(),
       inventorySessions: await db.inventorySessions.toArray(),
       inventoryCounts: await db.inventoryCounts.toArray(),
+      closures: await db.closures.toArray(),
     };
     if (withPhotos) file.photos = await db.photos.toArray();
     return file;
@@ -150,7 +169,7 @@ function validNumber(value: unknown, options: { integer?: boolean; min?: number 
 function assertBackup(data: unknown): asserts data is BackupFile {
   if (
     !isObject(data) ||
-    (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5) ||
+    (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5 && data.version !== 6) ||
     !validText(data.exportedAt, 100) ||
     !Array.isArray(data.products) ||
     !Array.isArray(data.movements) ||
@@ -162,6 +181,7 @@ function assertBackup(data: unknown): asserts data is BackupFile {
     (data.restorationCosts != null && !Array.isArray(data.restorationCosts)) ||
     (data.inventorySessions != null && !Array.isArray(data.inventorySessions)) ||
     (data.inventoryCounts != null && !Array.isArray(data.inventoryCounts)) ||
+    (data.closures != null && !Array.isArray(data.closures)) ||
     (data.photos != null && (!Array.isArray(data.photos) || data.photos.length > 200_000))
   ) {
     throw new Error("Fichier de sauvegarde invalide");
@@ -170,7 +190,13 @@ function assertBackup(data: unknown): asserts data is BackupFile {
     data.settings != null &&
     (!isObject(data.settings) ||
       !validText(data.settings.businessName, 500) ||
-      !validNumber(data.settings.vatRate, { min: 0 }))
+      !validNumber(data.settings.vatRate, { min: 0 }) ||
+      // Rayons (1.5.0): a list of names and a category -> rayon map.
+      (data.settings.rayons !== undefined &&
+        (!Array.isArray(data.settings.rayons) || data.settings.rayons.some((name: unknown) => typeof name !== "string"))) ||
+      (data.settings.categoryRayons !== undefined &&
+        (!isObject(data.settings.categoryRayons) || Array.isArray(data.settings.categoryRayons) ||
+          Object.values(data.settings.categoryRayons).some((name) => typeof name !== "string"))))
   ) {
     throw new Error("Les réglages de la sauvegarde sont invalides.");
   }
@@ -194,7 +220,10 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       (value.photoIds != null &&
         (!Array.isArray(value.photoIds) ||
           value.photoIds.length > 50 ||
-          !value.photoIds.every((id) => validText(id, 200))))
+          !value.photoIds.every((id) => validText(id, 200)))) ||
+      // Per-article VAT (1.5.0): optional own rate and scheme.
+      (value.vatRate !== undefined && !validNumber(value.vatRate, { min: 0 })) ||
+      (value.vatScheme !== undefined && !VAT_SCHEMES.has(value.vatScheme))
     ) {
       throw new Error("Une fiche article de la sauvegarde est invalide.");
     }
@@ -226,8 +255,9 @@ function assertBackup(data: unknown): asserts data is BackupFile {
   }
   const movementIds = new Set<string>();
   const reasons = {
-    entree: new Set(["achat", "livraison", "retour", "inventaire", "autre"]),
-    sortie: new Set(["vente", "perte", "inventaire", "autre"]),
+    // depot / restitution: consignment (dépôt-vente), since 1.5.0.
+    entree: new Set(["achat", "livraison", "retour", "inventaire", "autre", "depot"]),
+    sortie: new Set(["vente", "perte", "inventaire", "autre", "restitution"]),
   };
   for (const value of data.movements) {
     if (
@@ -241,7 +271,9 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       !validNumber(value.quantity, { integer: true, min: 1 }) ||
       !validNumber(value.unitPrice, { min: 0 }) ||
       !validText(value.date, 100) ||
-      Number.isNaN(new Date(value.date).getTime())
+      Number.isNaN(new Date(value.date).getTime()) ||
+      (value.vatScheme !== undefined && !VAT_SCHEMES.has(value.vatScheme)) ||
+      (value.purchaseVatRecoverable !== undefined && typeof value.purchaseVatRecoverable !== "boolean")
     ) {
       throw new Error("Un mouvement de la sauvegarde est invalide.");
     }
@@ -252,7 +284,12 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       data.version >= 3 &&
       (!validNumber(value.unitPriceCents, { integer: true, min: 0 }) ||
         !validNumber(value.unitCostCents, { integer: true, min: 0 }) ||
-        !validNumber(value.vatRate, { min: 0 }))
+        // Purchases recorded from the article form had no VAT rate until 1.5.0:
+        // a missing rate on an entree is filled from the settings by normalizeMovement.
+        // Sales always had one: a sale without it stays refused.
+        ((value.vatRate !== undefined || value.type !== "entree") && !validNumber(value.vatRate, { min: 0 })) ||
+        // Commission of a consigned sale (negative only for a guaranteed net).
+        (value.consignmentCommissionCents !== undefined && !validNumber(value.consignmentCommissionCents, { integer: true })))
     ) {
       throw new Error("Un mouvement récent ne contient pas ses données financières historiques.");
     }
@@ -266,7 +303,10 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       !isObject(value) || !validText(value.id, 200) || !validText(value.receiptNumber, 200) ||
       !validText(value.date, 100) || Number.isNaN(new Date(value.date).getTime()) ||
       (value.partyId != null && (!validText(value.partyId, 200) || !partyIds.has(value.partyId))) ||
-      (value.status !== "active" && value.status !== "voided")
+      (value.status !== "active" && value.status !== "voided") ||
+      (value.deliveryVatRate !== undefined && !validNumber(value.deliveryVatRate, { min: 0 })) ||
+      // Several payment methods (1.5.0): optional, 2 to 10 valid parts.
+      !validStoredPayments(value.payments)
     ) {
       throw new Error("Une vente de la sauvegarde est invalide.");
     }
@@ -278,6 +318,16 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       if (isObject(value) && value.saleId != null && (!validText(value.saleId, 200) || !saleIds.has(value.saleId))) {
         throw new Error("Un mouvement référence une vente absente.");
       }
+    }
+  }
+  // A sale split between methods: the parts must add up to what was collected,
+  // or the receipt would print amounts that do not match the sale.
+  for (const value of sales) {
+    if (!Array.isArray(value.payments)) continue;
+    const lines = data.movements.filter((move) => isObject(move) && move.saleId === value.id) as Movement[];
+    const partsCents = value.payments.reduce((sum: number, part: { amountCents: number }) => sum + part.amountCents, 0);
+    if (!lines.length || partsCents !== saleDueCents(value, lines)) {
+      throw new Error("Une vente de la sauvegarde est invalide.");
     }
   }
   const reservationIds = new Set<string>();
@@ -326,9 +376,30 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       throw new Error("Un comptage d’inventaire de la sauvegarde est invalide.");
     }
   }
+  const closureDays = new Set<string>();
+  const hash = (text: unknown) => typeof text === "string" && /^[0-9a-f]{64}$/.test(text);
+  for (const value of Array.isArray(data.closures) ? data.closures : []) {
+    if (
+      !isObject(value) || typeof value.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.day) ||
+      value.id !== value.day || closureDays.has(value.day) ||
+      !validNumber(value.count, { integer: true, min: 0 }) ||
+      !validNumber(value.totalCents, { integer: true }) ||
+      !validNumber(value.cumulativeCents, { integer: true }) ||
+      !isObject(value.byPayment) || !Object.values(value.byPayment).every((cents) => validNumber(cents, { integer: true })) ||
+      !validText(value.firstLine, 300) || !validText(value.lastLine, 300) || !validText(value.createdAt, 100) ||
+      !hash(value.hash) ||
+      // The first closure of the chain starts from a fixed text, not a fingerprint.
+      !(hash(value.previousHash) || value.previousHash === RECEIPTS_CHAIN_START)
+    ) {
+      throw new Error("Une clôture de la sauvegarde est invalide.");
+    }
+    closureDays.add(value.day);
+  }
 }
 
 export async function importBackup(value: unknown) {
+  // The data is replaced: the next closing check must read the whole book.
+  forgetClosingCheck();
   assertBackup(value);
   const data = value;
   const parties = (Array.isArray(data.parties) ? data.parties : []).map((party) => ({
@@ -340,6 +411,8 @@ export async function importBackup(value: unknown) {
   const productsById = new Map(products.map((product) => [product.id, product]));
   const partiesById = new Map(parties.map((party) => [party.id, party]));
   const settings = data.settings ? withSettings({}, data.settings) : undefined;
+  // Read before the tables are cleared (see the 1.5 options below).
+  const current = await db.settings.get("main");
   const movements = data.movements.map((move) =>
     normalizeMovement(
       move,
@@ -400,6 +473,8 @@ export async function importBackup(value: unknown) {
   const restorationCosts = Array.isArray(data.restorationCosts) ? data.restorationCosts : [];
   const inventorySessions = Array.isArray(data.inventorySessions) ? data.inventorySessions : [];
   const inventoryCounts = Array.isArray(data.inventoryCounts) ? data.inventoryCounts : [];
+  // A backup made before 1.5.0 has no closures: they are rebuilt at next startup if the setting is on.
+  const closures = Array.isArray(data.closures) ? data.closures : [];
   const sequenceByYear = new Map<number, number>();
   for (const movement of [...movements].sort((a, b) => a.date.localeCompare(b.date))) {
     if (movement.type !== "sortie" || movement.reason !== "vente") continue;
@@ -413,7 +488,7 @@ export async function importBackup(value: unknown) {
   numberUnnumberedPurchases(movements);
   await db.transaction("rw", [
     db.products, db.movements, db.settings, db.parties, db.sales, db.reservations,
-    db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos,
+    db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos, db.closures,
   ], async () => {
     await db.photos.clear();
     if (photos.length) await db.photos.bulkAdd(photos);
@@ -426,15 +501,29 @@ export async function importBackup(value: unknown) {
     await db.restorationCosts.clear();
     await db.inventorySessions.clear();
     await db.inventoryCounts.clear();
+    await db.closures.clear();
     if (products.length) await db.products.bulkAdd(products);
     if (movements.length) await db.movements.bulkAdd(movements);
     if (parties.length) await db.parties.bulkAdd(parties);
-    if (settings) await db.settings.put(settings);
+    if (settings) {
+      // Backups made before 1.5 (format < 6) know nothing of the 1.5 options:
+      // keep the shop's current choice instead of turning them off.
+      if (data.version < 6) {
+        if (current?.closeDays) settings.closeDays = true;
+        if (current?.consignment) settings.consignment = true;
+      }
+      // The VAT question stays answered, and the articles layout stays this computer's.
+      if (current?.vatAsked) settings.vatAsked = 1;
+      if (current?.articlesView) settings.articlesView = current.articlesView;
+      else delete settings.articlesView;
+      await db.settings.put(settings);
+    }
     if (sales.length) await db.sales.bulkAdd(sales);
     if (reservations.length) await db.reservations.bulkAdd(reservations);
     if (restorationCosts.length) await db.restorationCosts.bulkAdd(restorationCosts);
     if (inventorySessions.length) await db.inventorySessions.bulkAdd(inventorySessions);
     if (inventoryCounts.length) await db.inventoryCounts.bulkAdd(inventoryCounts);
+    if (closures.length) await db.closures.bulkAdd(closures);
   });
   bumpInventory();
 }
@@ -475,9 +564,11 @@ async function collectPhotos(products: Product[], embedded: Photo[]): Promise<Ph
 }
 
 export async function resetAll() {
+  // The data is replaced: the next closing check must read the whole book.
+  forgetClosingCheck();
   await db.transaction("rw", [
     db.products, db.movements, db.settings, db.parties, db.sales, db.reservations,
-    db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos,
+    db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos, db.closures,
   ], async () => {
     await db.photos.clear();
     await db.products.clear();
@@ -489,6 +580,7 @@ export async function resetAll() {
     await db.restorationCosts.clear();
     await db.inventorySessions.clear();
     await db.inventoryCounts.clear();
+    await db.closures.clear();
   });
   bumpInventory();
 }

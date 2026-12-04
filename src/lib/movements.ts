@@ -1,9 +1,11 @@
+import { dateForSale } from "@/lib/closures";
 import { bumpInventory, db } from "@/lib/db";
 import { newId, nowIso } from "@/lib/format";
 import { nextRegisterNumber } from "@/lib/purchaseRegister";
 import { nextReceiptNumber } from "@/lib/receipts";
 import { asStatus, nextStatus } from "@/lib/status";
 import { stockOf } from "@/lib/stock";
+import { saleVat } from "@/lib/vat";
 import type {
   Movement,
   MovementReason,
@@ -12,6 +14,7 @@ import type {
   PartyKind,
   PaymentMethod,
   SellerIdentity,
+  Settings,
 } from "@/lib/types";
 
 const REASONS: Record<MovementType, MovementReason[]> = {
@@ -36,11 +39,38 @@ export type SaveMovementInput = {
 
 const PAYMENT_METHODS = new Set<PaymentMethod>(["especes", "cheque", "carte", "virement", "autre"]);
 
-function validPayment(value: unknown): PaymentMethod | undefined {
+/**
+ * VAT and shop details frozen on a movement, as every recorded movement has
+ * them (a backup refuses a recent movement without its VAT rate).
+ */
+export function settingsSnapshot(settings: Settings | undefined) {
+  return {
+    vatRate: Number.isFinite(settings?.vatRate) ? settings!.vatRate : 20,
+    pricesAreTtc: (settings?.pricesAreTtc === 0 ? 0 : 1) as 0 | 1,
+    businessName: settings?.businessName ?? "",
+    businessOwnerName: settings?.ownerName ?? "",
+    businessAddress: settings?.address ?? "",
+    businessPhone: settings?.phone ?? "",
+    businessSiret: settings?.siret ?? "",
+  };
+}
+
+/**
+ * Deposit and return lines belong to the consignment tab: correcting or
+ * voiding them from the journal would break the piece's register line,
+ * stock or payout state.
+ */
+export const CONSIGNMENT_MOVE_ERROR = "Ce mouvement se gère depuis l'onglet Dépôt-vente.";
+
+export function isConsignmentMove(move: Pick<Movement, "reason">): boolean {
+  return move.reason === "depot" || move.reason === "restitution";
+}
+
+export function validPayment(value: unknown): PaymentMethod | undefined {
   return PAYMENT_METHODS.has(value as PaymentMethod) ? (value as PaymentMethod) : undefined;
 }
 
-function cleanSellerId(value: SellerIdentity | undefined): SellerIdentity | undefined {
+export function cleanSellerId(value: SellerIdentity | undefined): SellerIdentity | undefined {
   if (!value) return undefined;
   const clean = (text: unknown) => (typeof text === "string" ? text.trim().slice(0, 200) : "");
   const out: SellerIdentity = {
@@ -60,7 +90,7 @@ function requiredText(value: unknown, label: string) {
   return value.trim();
 }
 
-function validDate(value: string) {
+export function validDate(value: string) {
   const date = new Date(value);
   if (!value || Number.isNaN(date.getTime())) throw new Error("La date est invalide.");
   return date.toISOString();
@@ -84,7 +114,7 @@ function normalizeName(value: string) {
   return value.trim().replace(/\s+/g, " ").toLocaleLowerCase("fr");
 }
 
-async function partySnapshot(
+export async function partySnapshot(
   kind: PartyKind,
   rawName: string,
   identity?: SellerIdentity,
@@ -135,7 +165,7 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
   const productId = requiredText(input.productId, "L’article");
   const quantity = validQuantity(input.quantity);
   const unitPrice = validMoney(input.unitPrice);
-  const date = validDate(input.date);
+  const enteredDate = validDate(input.date);
   if (!REASONS[input.type].includes(input.reason)) {
     throw new Error("Le motif ne correspond pas au type de mouvement.");
   }
@@ -146,7 +176,7 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
   let savedId = "";
   await db.transaction(
     "rw",
-    [db.products, db.movements, db.parties, db.settings, db.reservations, db.restorationCosts],
+    [db.products, db.movements, db.parties, db.settings, db.reservations, db.restorationCosts, db.closures],
     async () => {
       const product = await db.products.get(productId);
       if (!product) throw new Error("Article introuvable.");
@@ -154,6 +184,7 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
 
       const editing = input.editingId ? await db.movements.get(input.editingId) : undefined;
       if (input.editingId && !editing) throw new Error("Le mouvement à corriger est introuvable.");
+      if (editing && isConsignmentMove(editing)) throw new Error(CONSIGNMENT_MOVE_ERROR);
 
       const allMovements = await db.movements.toArray();
       const activeMovements = allMovements.filter(
@@ -175,6 +206,9 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
       }
 
       const settings = await db.settings.get("main");
+      // Only sales go to the receipts book: a purchase keeps its date.
+      const closingOn = isSale && settings?.closeDays === true;
+      const date = dateForSale(enteredDate, closingOn, closingOn ? await db.closures.toArray() : [], new Date());
       const kind: PartyKind = input.type === "entree" ? "fournisseur" : "client";
       const isPurchase = input.type === "entree" && input.reason === "achat";
       const sellerId = isPurchase ? cleanSellerId(input.sellerId) : undefined;
@@ -205,17 +239,18 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
         restorationUnitCostCents: isSale ? restorationCents : undefined,
         unitCost: isSale ? (purchaseCents + restorationCents) / 100 : 0,
         unitCostCents: isSale ? purchaseCents + restorationCents : 0,
-        vatRate: Number.isFinite(settings?.vatRate) ? settings!.vatRate : 20,
-        pricesAreTtc: settings?.pricesAreTtc === 0 ? 0 : 1,
+        ...settingsSnapshot(settings),
+        // A sale freezes the article's own rate and scheme; other movements keep the shop snapshot.
+        // Correcting a sale of the same article keeps the VAT it was sold with.
+        ...(isSale
+          ? editing && editing.reason === "vente" && editing.productId === productId
+            ? { vatRate: editing.vatRate, vatScheme: editing.vatScheme, purchaseVatRecoverable: editing.purchaseVatRecoverable }
+            : saleVat(product, settings)
+          : {}),
         receiptNumber: isSale ? nextReceiptNumber(allMovements, date) : undefined,
         registerNumber: isPurchase ? nextRegisterNumber(allMovements) : undefined,
         productReference: product.reference,
         productName: product.name,
-        businessName: settings?.businessName ?? "",
-        businessOwnerName: settings?.ownerName ?? "",
-        businessAddress: settings?.address ?? "",
-        businessPhone: settings?.phone ?? "",
-        businessSiret: settings?.siret ?? "",
         date,
         party: party?.name ?? "",
         partyId: party?.id,
@@ -226,6 +261,8 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
         createdAt: now,
         updatedAt: now,
         reversalOfId: editing?.id,
+        // A corrected object stays in its lot, so the register mention keeps counting it.
+        lotId: editing?.lotId,
         paymentMethod: isPurchase ? validPayment(input.paymentMethod) : undefined,
         sellerId,
         migrationQuality: "exact",
@@ -243,6 +280,7 @@ export async function voidMovement(id: string) {
   await db.transaction("rw", db.products, db.movements, async () => {
     const movement = await db.movements.get(id);
     if (!movement) throw new Error("Mouvement introuvable.");
+    if (isConsignmentMove(movement)) throw new Error(CONSIGNMENT_MOVE_ERROR);
     if (movement.voidedAt) return;
     const now = nowIso();
     await db.movements.update(id, { voidedAt: now, updatedAt: now });
