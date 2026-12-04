@@ -1,7 +1,9 @@
 import { PAYMENT_LABEL, REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { STATUS_LABEL } from "@/lib/status";
 import { formatDate } from "@/lib/format";
+import { paidTtcCents } from "@/lib/consignment";
 import { paymentsText } from "@/lib/payments";
+import { deliveryOf, saleDueCents } from "@/lib/settlement";
 import { vatChoiceLabel } from "@/lib/vat";
 import type {
   InventoryCount,
@@ -230,15 +232,16 @@ export function buildWorkbookXml(
   const sales = [
     row([cell("N° bon"), cell("Date"), cell("Client"), cell("Paiement"), cell("Référence paiement"), cell("Livraison"), cell("Frais livraison"), cell("Montant articles"), cell("Acompte déjà versé"), cell("Reste à encaisser"), cell("Annulé")]),
     ...(extra.sales ?? []).map((sale) => {
-      const amount = movements
-        .filter((move) => move.saleId === sale.id && !move.voidedAt)
-        .reduce((sum, move) => sum + move.unitPrice * move.quantity, 0);
+      // Amounts TTC, as the customer pays them, even when prices are typed HT.
+      const lines = movements.filter((move) => move.saleId === sale.id && !move.voidedAt);
+      const amount = lines.reduce((sum, move) => sum + paidTtcCents(move), 0) / 100;
+      const deliveryTtc = deliveryOf({ ...sale, status: "active" }, lines[0]).ttc;
       const deposit = (sale.depositCents ?? 0) / 100;
-      const balance = sale.status === "voided" ? 0 : amount + sale.deliveryFeeCents / 100 - deposit;
+      const balance = sale.status === "voided" ? 0 : saleDueCents(sale, lines) / 100;
       return row([
         cell(sale.receiptNumber), cell(formatDate(sale.date)), cell(sale.customerName),
         cell(salePaymentCell(sale)), cell(sale.paymentReference), cell(sale.deliveryStatus),
-        cell(sale.deliveryFeeCents / 100, "Number"), cell(amount, "Number"),
+        cell(deliveryTtc, "Number"), cell(amount, "Number"),
         cell(deposit, "Number"), cell(balance, "Number"),
         cell(sale.status === "voided" ? "Oui" : "Non"),
       ]);

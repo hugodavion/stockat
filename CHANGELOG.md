@@ -33,6 +33,9 @@ Paiement avec plusieurs moyens
 
 Corrections
 - Une sauvegarde contenant un achat enregistré depuis la fiche article (case « Enregistrer l'achat ») pouvait être refusée à la restauration. Elle se restaure maintenant normalement.
+- Export Excel, feuille Ventes : pour une boutique qui saisit ses prix HT, le montant des articles, les frais de livraison et le reste à encaisser sont maintenant en TTC, comme sur le bon (ils étaient en HT).
+- Page Chiffre d'affaires : la ligne « Livraison » du détail des ventes montre la même marge que celle comptée dans le total.
+- L'import Excel reconnaît aussi les libellés de la fiche article dans la colonne « TVA » (« TVA normale 10 % », « Comme la boutique », « Régime de la marge »).
 
 ## 1.4.0
 
