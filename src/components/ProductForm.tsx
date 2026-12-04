@@ -9,10 +9,10 @@ import { CategorySelect } from "@/components/CategorySelect";
 import { confirmAction } from "@/components/ConfirmHost";
 import { bumpInventory, db } from "@/lib/db";
 import { compressImage } from "@/lib/image";
-import { fromDateInput, newId, nowIso, parseAmount, parseQty } from "@/lib/format";
-import { normalizeReference } from "@/lib/reference";
+import { formatDate, fromDateInput, newId, nowIso, parseAmount, parseQty } from "@/lib/format";
+import { lastReference, nextReference, normalizeReference, referenceOwner } from "@/lib/reference";
+import { rayonOf } from "@/lib/rayons";
 import { nextRegisterNumber } from "@/lib/purchaseRegister";
-import { suggestReference } from "@/lib/reference";
 import { useInventory } from "@/hooks/useInventory";
 import { buildRows, movementsOf } from "@/lib/stock";
 import { nextStatus } from "@/lib/status";
@@ -86,11 +86,13 @@ function ProductFormInner({
   const [form, setForm] = useState(() => formFrom(existing));
   // New article: the reference is suggested from the category until the shop types one.
   const [referenceTouched, setReferenceTouched] = useState(Boolean(existing));
-  const suggestedReference = suggestReference(
-    form.category,
-    products.map((item) => item.reference),
-  );
+  // The suggestion follows the shop's own numbering in the article's rayon ("M245" -> "M246").
+  const rayon = rayonOf(form.category, settings);
+  const suggestedReference = nextReference(products, rayon, form.category, settings);
   const referenceValue = referenceTouched ? form.reference : suggestedReference;
+  const lastInRayon = existing ? null : lastReference(products, rayon, settings);
+  // Said while typing; the save still refuses a duplicate.
+  const referenceTakenBy = referenceOwner(products, referenceValue, existing?.id);
   const [photos, setPhotos] = useState<FormPhoto[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -335,7 +337,13 @@ function ProductFormInner({
             </Field>
             <Field
               label="Référence"
-              hint={existing ? "Deux articles ne peuvent pas partager la même." : "Proposée automatiquement, vous pouvez la changer."}
+              hint={
+                existing
+                  ? "Deux articles ne peuvent pas partager la même."
+                  : lastInRayon
+                    ? `Dernière référence : ${lastInRayon.reference} (${lastInRayon.name}), le ${formatDate(lastInRayon.createdAt)}.`
+                    : "Proposée automatiquement, vous pouvez la changer."
+              }
             >
               <input
                 value={referenceValue}
@@ -348,7 +356,13 @@ function ProductFormInner({
                 placeholder="ex. TBL-012"
                 required
                 autoComplete="off"
+                aria-invalid={referenceTakenBy ? true : undefined}
               />
+              {referenceTakenBy ? (
+                <span className="form-error" role="alert">
+                  Déjà utilisée par « {referenceTakenBy.name} ».
+                </span>
+              ) : null}
             </Field>
           </div>
           <div className="two-col">

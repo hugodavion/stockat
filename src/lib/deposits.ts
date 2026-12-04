@@ -3,7 +3,8 @@ import { bumpInventory, db } from "@/lib/db";
 import { newId, nowIso } from "@/lib/format";
 import { cleanSellerId, partySnapshot, settingsSnapshot, validDate, validPayment } from "@/lib/movements";
 import { nextRegisterNumber } from "@/lib/purchaseRegister";
-import { suggestReference } from "@/lib/reference";
+import { rayonOf } from "@/lib/rayons";
+import { nextReference } from "@/lib/reference";
 import type { Consignment, Movement, PaymentMethod, Product, SellerIdentity } from "@/lib/types";
 
 /**
@@ -69,14 +70,18 @@ export async function saveDeposit(input: SaveDepositInput): Promise<string> {
   await db.transaction("rw", [db.products, db.movements, db.parties, db.settings], async () => {
     // Read inside the transaction so that numbers and references stay unique.
     const allMovements = await db.movements.toArray();
-    const references = (await db.products.toArray()).map((item) => item.reference);
+    const existing = await db.products.toArray();
+    const shopSettings = await db.settings.get("main");
+    // References handed out in this entry, so that two lines never get the same one.
+    const taken: string[] = [];
     let registerNumber = nextRegisterNumber(allMovements);
     const party = await partySnapshot("deposant", input.party, sellerId);
-    const snapshot = settingsSnapshot(await db.settings.get("main"));
+    const snapshot = settingsSnapshot(shopSettings);
     const stamp = nowIso();
     for (const [index, line] of input.lines.entries()) {
-      const reference = suggestReference(line.category, references);
-      references.push(reference);
+      // Follows the shop's own numbering in the line's rayon.
+      const reference = nextReference(existing, rayonOf(line.category, shopSettings), line.category, shopSettings, taken);
+      taken.push(reference);
       const product: Product = {
         id: newId(),
         reference,
