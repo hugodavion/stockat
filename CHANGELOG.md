@@ -11,10 +11,30 @@ Achats et ventes en lot
 - Nouveau : « Achat en lot » (registre des achats, ou lien dans la fenêtre Achat). Un seul prix pour plusieurs objets (débarras, succession) : vous saisissez une fois le vendeur et sa pièce d'identité, puis la liste des objets. Chaque objet reçoit sa fiche et sa propre ligne au registre, avec la mention du lot. Le prix est réparti selon les prix de vente prévus, et chaque part peut être ajustée.
 - Nouveau : dans la fenêtre Vendre, « Prix global pour ces articles » vend plusieurs articles pour un seul prix, réparti entre eux. La marge de chaque article reste juste.
 
-Dépôt-vente (facultatif)
-- Nouveau réglage « Dépôt-vente » (Réglages › Boutique et bon de vente, désactivé par défaut). Activé, il ajoute l'onglet « Dépôt-vente » : vous y enregistrez les meubles confiés par un particulier, avec sa pièce d'identité, le prix de vente et votre commission (en pourcentage, ou un net promis au déposant, garanti ou non). Chaque meuble reçoit sa fiche, un badge « Dépôt » et sa ligne au registre des achats.
-- Un meuble en dépôt se vend avec la fenêtre Vendre habituelle. Seule votre commission compte dans le chiffre d'affaires, la marge et le livre des recettes. Le bon de vente indique que l'article est vendu pour le compte de son déposant.
-- L'onglet montre, pour chaque déposant, ce qui est en boutique, vendu, à reverser ou déjà reversé, et signale les contrats échus. Boutons « Reverser », « Rendre » (meuble repris par le déposant), « Bon de dépôt » à faire signer et « Relevé » pour le déposant.
+Dépôt-vente
+- Nouveau : l'onglet « Dépôt-vente », toujours présent dans le menu. Vous y enregistrez les pièces (meubles, vêtements…) confiées par un particulier, avec sa pièce d'identité, le prix de vente et votre commission (en pourcentage, ou un net promis au déposant, garanti ou non). Chaque pièce reçoit sa fiche, un badge « Dépôt » et sa ligne au registre des achats.
+- Une pièce en dépôt se vend avec la fenêtre Vendre habituelle. Seule votre commission compte dans le chiffre d'affaires, la marge et le livre des recettes. Le bon de vente indique que l'article est vendu pour le compte de son déposant.
+- L'onglet montre, pour chaque déposant, ce qui est en boutique, vendu, à reverser ou déjà reversé, et signale les contrats échus. Boutons « Reverser », « Rendre » (pièce reprise par le déposant), « Bon de dépôt » à faire signer et « Relevé » pour le déposant.
+
+- Avec les rayons Meubles et Vêtements, l'onglet se trie en « Tout · Meubles · Vêtements ». Ce qui est à reverser à un déposant reste le total de toutes ses pièces, et une ligne indique les pièces qu'il a dans l'autre rayon.
+
+Rayons (Meubles, Vêtements…)
+- Nouveau : Réglages › Catégories › « Rayons ». Un bouton ajoute le rayon « Vêtements » avec ses catégories (Haut, Pantalon, Jupe, Robe, Veste / Manteau, Chaussures, Sac, Accessoire). Vous pouvez aussi créer, renommer ou retirer vos propres rayons, et ranger chaque catégorie dans un rayon.
+- Vos catégories existantes vont toutes dans le rayon « Meubles » : rien n'est perdu ni modifié. Tant qu'il n'y a qu'un rayon, rien ne change à l'écran.
+- Avec plusieurs rayons : onglets « Tous les rayons · Meubles · Vêtements » dans Articles, choix du rayon sur la fiche article, et colonne « Rayon » dans l'export Excel.
+
+Références
+- La fiche d'un nouvel article propose la référence suivante en suivant votre habitude (par exemple M246 après M245), rayon par rayon.
+- Sous le champ, « Dernière référence : … » rappelle la dernière référence saisie dans le rayon, avec l'article et la date.
+- Une référence déjà utilisée est signalée dès la saisie, avec le nom de l'article qui la porte.
+
+Articles en tableau
+- Nouveau : en haut de la page Articles, « Cartes / Tableau ». Le tableau montre un article par ligne (référence, nom, catégorie, état, quantité, prix) pour lire le stock plus vite, avec les mêmes filtres et les mêmes actions. Le choix est retenu sur cet ordinateur.
+
+TVA et SIREN
+- Au premier lancement, Stockat demande une seule fois si la boutique facture la TVA (non, franchise ; oui, TVA normale ; oui, régime de la marge). Les boutiques déjà installées voient la question une fois sur le tableau de bord. La réponse se change ensuite dans Réglages › TVA.
+- En franchise, les bons de vente portent la mention « TVA non applicable, article 293 B du Code général des impôts ».
+- Le champ « SIRET ou SIREN » accepte les deux. Les bons de vente, bons de dépôt, le livre des recettes et le registre des achats affichent le SIREN, déduit du SIRET.
 
 TVA par article
 - Nouveau : sur la fiche article, « TVA à la vente » : « Comme la boutique » (par défaut, rien ne change), « Régime de la marge », ou une TVA normale à 20 %, 10 %, 5,5 %, 2,1 % ou 0 %. Utile au régime de la marge pour un meuble acheté neuf à un professionnel, qui se vend avec la TVA normale.
