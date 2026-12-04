@@ -7,8 +7,8 @@ import { formatDate } from "@/lib/format";
 import { money } from "@/lib/format";
 import { qty } from "@/lib/format";
 import { deliveryOf, settlementOf } from "@/lib/settlement";
-import { splitMovementMoney } from "@/lib/vat";
-import { DELIVERY_LABEL, paymentLabel, receiptNotes } from "@/lib/receipt";
+import { lineScheme, splitMovementMoney } from "@/lib/vat";
+import { DELIVERY_LABEL, paymentLabel, receiptNotes, receiptTotals } from "@/lib/receipt";
 
 export function ReceiptPrint() {
   const { receiptId, closeReceipt, movements, products, parties, settings, sales } = useInventoryContext();
@@ -54,18 +54,16 @@ export function ReceiptPrint() {
 
   if (!receiptId || !move) return null;
   const party = parties.find((item) => item.id === (sale?.partyId ?? move.partyId));
-  const amounts = lines.reduce(
-    (sum, line) => {
-      const part = splitMovementMoney(line);
-      return { ht: sum.ht + part.ht, vat: sum.vat + part.vat, ttc: sum.ttc + part.ttc, rate: part.rate };
-    },
-    { ht: 0, vat: 0, ttc: 0, rate: move.vatRate ?? 20 },
-  );
   const delivery = sale ? deliveryOf(sale, move) : { ht: 0, vat: 0, ttc: 0, entered: 0 };
-  amounts.ht += delivery.ht;
-  amounts.ttc += delivery.ttc;
-  amounts.vat = Math.round((amounts.ttc - amounts.ht) * 100) / 100;
-  const settlement = settlementOf(Math.round(amounts.ttc * 100), sale?.depositCents ?? 0);
+  const deliveryRate = sale?.deliveryVatRate ?? move.vatRate ?? 20;
+  const totals = receiptTotals(settings, lines, { ...delivery, rate: deliveryRate });
+  const vatRows = totals.byRate.map((item) => (
+    <div key={item.rate}>
+      <dt>{totals.mixed ? `dont TVA ${item.rate}%` : `TVA ${item.rate}%`}</dt>
+      <dd>{money(item.vat)}</dd>
+    </div>
+  ));
+  const settlement = settlementOf(Math.round(totals.ttc * 100), sale?.depositCents ?? 0);
   const receipt = receiptNotes(settings, lines);
   const shop = sale?.businessName || move.businessName || settings?.businessName || "Stockat";
 
@@ -157,6 +155,8 @@ export function ReceiptPrint() {
                     <td>
                       {line.productName || product?.name || "Article"}
                       {typeof line.consignmentCommissionCents === "number" ? <small>dépôt-vente</small> : null}
+                      {/* On a mixed slip, say which lines carry VAT. */}
+                      {totals.mixed && lineScheme(line, settings) === "normale" ? <small>TVA {line.vatRate ?? 20} %</small> : null}
                       {line.note ? <small>{line.note}</small> : null}
                     </td>
                     <td className="num">{qty(line.quantity)}</td>
@@ -171,22 +171,19 @@ export function ReceiptPrint() {
             </tbody>
           </table>
           <dl className="receipt-totals">
-            {receipt.hideVat ? null : (
-              <>
-                <div>
-                  <dt>Total HT</dt>
-                  <dd>{money(amounts.ht)}</dd>
-                </div>
-                <div>
-                  <dt>TVA {amounts.rate}%</dt>
-                  <dd>{money(amounts.vat)}</dd>
-                </div>
-              </>
-            )}
+            {totals.ht !== null ? (
+              <div>
+                <dt>Total HT</dt>
+                <dd>{money(totals.ht)}</dd>
+              </div>
+            ) : null}
+            {totals.mixed ? null : vatRows}
             <div className="total">
               <dt>{receipt.hideVat ? "Total" : "Total TTC"}</dt>
-              <dd>{money(amounts.ttc)}</dd>
+              <dd>{money(totals.ttc)}</dd>
             </div>
+            {/* Mixed slip: "of which VAT" under the total, margin lines carry none. */}
+            {totals.mixed ? vatRows : null}
             {settlement.depositCents > 0 ? (
               <>
                 <div>
