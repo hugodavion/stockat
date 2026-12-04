@@ -50,7 +50,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         <p className="eyebrow">Stockat</p>
         <h1>On commence ici, une seule fois.</h1>
         <p className="lead">
-          Stockat sert à noter vos meubles, vos achats et vos ventes. Tout reste sur cet
+          Stockat sert à noter vos articles (meubles, vêtements…), vos achats et vos ventes. Tout reste sur cet
           ordinateur. Cet écran disparaît ensuite.
         </p>
         <Field

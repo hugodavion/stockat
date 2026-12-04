@@ -253,7 +253,7 @@ function PartyForm({
         }}
       >
         <div className="two-col">
-          <Field label="Type" hint={lockedDepositor ? "Ce déposant a des meubles en dépôt." : undefined}>
+          <Field label="Type" hint={lockedDepositor ? "Ce déposant a des pièces en dépôt." : undefined}>
             <select
               disabled={lockedDepositor}
               value={form.kind}

@@ -207,7 +207,7 @@ function SaleFormInner({
   }
 
   return (
-    <Modal open onClose={close} wide title="Nouvelle vente" subtitle="Plusieurs meubles, un seul bon de vente.">
+    <Modal open onClose={close} wide title="Nouvelle vente" subtitle="Plusieurs articles, un seul bon de vente.">
       <form className="form-stack" onSubmit={(event) => { event.preventDefault(); void submit(false); }}>
         <div className="sale-add-line">
           <Field label="Ajouter un article">

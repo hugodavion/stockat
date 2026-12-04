@@ -7,6 +7,12 @@ describe("SIREN et SIRET sur les documents", () => {
     expect(legalIdLine("123 456 789 00012")).toBe("SIREN 123 456 789 · SIRET 123 456 789 00012");
   });
 
+  it("accepte les points et les tirets", () => {
+    expect(legalIdLine("123.456.789")).toBe("SIREN 123 456 789");
+    expect(legalIdLine("123-456-789-00012")).toBe("SIREN 123 456 789 · SIRET 123 456 789 00012");
+    expect(legalIdWarning("123.456.789")).toBe("");
+  });
+
   it("imprime un SIREN seul", () => {
     expect(legalIdLine("123456789")).toBe("SIREN 123 456 789");
   });

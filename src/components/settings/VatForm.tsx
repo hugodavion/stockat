@@ -20,7 +20,7 @@ export function VatForm({ settings, onSaved }: { settings: Settings; onSaved: (m
       setError("Le taux de TVA doit être compris entre 0 et 100.");
       return;
     }
-    if (n !== settings.vatRate) void save({ vatRate: n }, "Taux de TVA enregistré.");
+    if (n !== settings.vatRate) void save({ vatRate: n, vatAsked: 1 }, "Taux de TVA enregistré.");
   }
 
   return (
@@ -35,7 +35,10 @@ export function VatForm({ settings, onSaved }: { settings: Settings; onSaved: (m
             if (e.target.checked) setVatRate("0");
             void save(
               // The two schemes exclude each other: the franchise wins.
-              e.target.checked ? { vatExempt: true, vatRate: 0, vatMarginScheme: false } : { vatExempt: false },
+              // Choosing here also answers the "Does the shop charge VAT?" question (vatAsked).
+              e.target.checked
+                ? { vatExempt: true, vatRate: 0, vatMarginScheme: false, vatAsked: 1 }
+                : { vatExempt: false, vatAsked: 1 },
               e.target.checked ? "Franchise de TVA enregistrée." : "TVA réactivée : indiquez votre taux.",
             );
           }}
@@ -53,7 +56,9 @@ export function VatForm({ settings, onSaved }: { settings: Settings; onSaved: (m
           onChange={(e) =>
             void save(
               // This scheme also sets how margins are read (net of the VAT due on the margin).
-              e.target.checked ? { vatMarginScheme: true, marginMode: "tva-marge" } : { vatMarginScheme: false },
+              e.target.checked
+                ? { vatMarginScheme: true, marginMode: "tva-marge", vatAsked: 1 }
+                : { vatMarginScheme: false, vatAsked: 1 },
               e.target.checked ? "Régime de la TVA sur la marge enregistré." : "Régime de la TVA sur la marge retiré.",
             )
           }

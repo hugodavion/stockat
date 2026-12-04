@@ -8,7 +8,7 @@ import { openPhotoPhone } from "@/components/PhotoPhone";
 import { Button, Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
-import { filterByRayon, rayonList, rayonOf, shownRayon } from "@/lib/rayons";
+import { categoriesOf, filterByRayon, rayonList, rayonOf, shownRayon } from "@/lib/rayons";
 import { categoryList } from "@/lib/categories";
 import { saveSettings } from "@/lib/db";
 import { isDesktop } from "@/lib/desktop";
@@ -106,7 +106,11 @@ export function ArticlesView() {
       ),
     [filtered],
   );
-  const categories = useMemo(() => categoryList(settings, products), [settings, products]);
+  // The category filter lists the shown rayon's categories only, so the two filters never contradict.
+  const categories = useMemo(
+    () => (rayon === "tous" ? categoryList(settings, products) : categoriesOf(rayon, settings, products)),
+    [rayon, settings, products],
+  );
 
   if (!ready) {
     return (
@@ -123,7 +127,7 @@ export function ArticlesView() {
           <p className="eyebrow">Le catalogue</p>
           <h1>Articles</h1>
           <p className="page-hint">
-            Nouvel article : créer la fiche d'un meuble. Achat : noter l'arrivée d'un meuble déjà dans le catalogue.
+            Nouvel article : créer la fiche d'un article. Achat : noter l'arrivée d'un article déjà dans le catalogue.
           </p>
         </div>
         <div className="page-actions">
@@ -160,7 +164,10 @@ export function ArticlesView() {
               type="button"
               className={rayon === item ? "on" : ""}
               aria-pressed={rayon === item}
-              onClick={() => setRayon(item)}
+              onClick={() => {
+                setRayon(item);
+                setCategory("tous");
+              }}
             >
               {item === "tous" ? "Tous les rayons" : item} · {qty(filterByRayon(rows, item, settings).length)}
             </button>
@@ -220,7 +227,7 @@ export function ArticlesView() {
           className="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Rechercher un meuble, une référence..."
+          placeholder="Rechercher un article, une référence..."
         />
         <label className="sr-only" htmlFor="articles-categorie">
           Filtrer par catégorie
@@ -236,7 +243,7 @@ export function ArticlesView() {
           ))}
         </select>
         <span className="toolbar-count" role="status" aria-live="polite">
-          {filtered.length} meuble{filtered.length > 1 ? "s" : ""}
+          {filtered.length} article{filtered.length > 1 ? "s" : ""}
         </span>
         {filtered.length > 0 ? (
           <Button type="button" variant="secondary" onClick={() => openLabels(filtered.map((item) => item.id))}>
@@ -270,7 +277,7 @@ export function ArticlesView() {
           title={rows.length === 0 ? "Aucun article pour l'instant" : "Aucun résultat"}
           text={
             rows.length === 0
-              ? "Nouvel article : créer la fiche d'un meuble (nom, prix, photo). Achat : noter l'arrivée d'un meuble déjà dans le catalogue."
+              ? "Nouvel article : créer la fiche d'un article (nom, prix, photo). Achat : noter l'arrivée d'un article déjà dans le catalogue."
               : "Essayez un autre mot ou un autre filtre."
           }
           action={
@@ -354,7 +361,7 @@ function ArticleCard({
       <div className="article-body">
         <div className="article-top">
           <span className={`pill status-${item.status}`}>{STATUS_LABEL[item.status]}</span>
-          {item.consignment ? <span className="pill" title="Meuble en dépôt-vente">Dépôt</span> : null}
+          {item.consignment ? <span className="pill" title="Article en dépôt-vente">Dépôt</span> : null}
           <small>{item.reference}</small>
         </div>
         <button type="button" className="article-title" onClick={onOpen}>

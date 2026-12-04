@@ -42,6 +42,11 @@ describe("référence suivante selon l'habitude de la boutique", () => {
     expect(nextReference(products, "Meubles", "Chaise", clothes)).toBe("CHS-001");
   });
 
+  it("ne suit pas un code-barres : le nombre serait arrondi", () => {
+    const products = [item("BUF-001"), item("3760123456789012")];
+    expect(nextReference(products, "Meubles", "Buffet", clothes)).toBe("BUF-002");
+  });
+
   it("suit la numérotation de la boutique", () => {
     const products = [item("TBL-001", "Table"), item("M244"), item("M245")];
     expect(nextReference(products, "Meubles", "Table", clothes)).toBe("M246");

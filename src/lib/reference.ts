@@ -79,7 +79,8 @@ export function nextReference(
   const reference = newest?.reference.trim() ?? "";
   const categoryScheme = newest && new RegExp(`^${referencePrefix(newest.category)}-\\d+$`, "i").test(reference);
   const match = /^(.*?)(\d+)$/.exec(reference);
-  if (!newest || categoryScheme || !match) return suggestReference(category, all);
+  // Beyond 12 digits it is a barcode, not a running number (and Number() would round it).
+  if (!newest || categoryScheme || !match || match[2].length > 12) return suggestReference(category, all);
   const [, start, digits] = match;
   const pattern = new RegExp(`^${escapeRegExp(start)}(\\d+)$`, "i");
   let max = 0;
