@@ -94,7 +94,12 @@ export function vatChoiceLabel(product: Pick<Product, "vatRate" | "vatScheme">):
   const choice = vatChoiceOf(product);
   if (choice === "boutique") return "Boutique";
   if (choice === "marge") return "Marge";
-  return `${choice.replace(".", ",")} %`;
+  return rateLabel(Number(choice));
+}
+
+/** French rate label, decimal comma: "5,5 %". */
+export function rateLabel(rate: number): string {
+  return `${String(rate).replace(".", ",")} %`;
 }
 
 /** Reads a label back (Excel import); unknown text gives undefined. */

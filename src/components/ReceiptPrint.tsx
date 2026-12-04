@@ -7,7 +7,7 @@ import { formatDate } from "@/lib/format";
 import { money } from "@/lib/format";
 import { qty } from "@/lib/format";
 import { deliveryOf, settlementOf } from "@/lib/settlement";
-import { lineScheme, splitMovementMoney } from "@/lib/vat";
+import { lineScheme, rateLabel, splitMovementMoney } from "@/lib/vat";
 import { DELIVERY_LABEL, paymentLabel, receiptNotes, receiptTotals } from "@/lib/receipt";
 
 export function ReceiptPrint() {
@@ -59,7 +59,7 @@ export function ReceiptPrint() {
   const totals = receiptTotals(settings, lines, { ...delivery, rate: deliveryRate });
   const vatRows = totals.byRate.map((item) => (
     <div key={item.rate}>
-      <dt>{totals.mixed ? `dont TVA ${item.rate}%` : `TVA ${item.rate}%`}</dt>
+      <dt>{totals.mixed ? `dont TVA ${rateLabel(item.rate)}` : `TVA ${rateLabel(item.rate)}`}</dt>
       <dd>{money(item.vat)}</dd>
     </div>
   ));
@@ -155,8 +155,8 @@ export function ReceiptPrint() {
                     <td>
                       {line.productName || product?.name || "Article"}
                       {typeof line.consignmentCommissionCents === "number" ? <small>dépôt-vente</small> : null}
-                      {/* On a mixed slip, say which lines carry VAT. */}
-                      {totals.mixed && lineScheme(line, settings) === "normale" ? <small>TVA {line.vatRate ?? 20} %</small> : null}
+                      {/* Mixed slip or several rates: say which rate each line carries. */}
+                      {totals.lineRates && lineScheme(line, settings) === "normale" ? <small>TVA {rateLabel(line.vatRate ?? 20)}</small> : null}
                       {line.note ? <small>{line.note}</small> : null}
                     </td>
                     <td className="num">{qty(line.quantity)}</td>

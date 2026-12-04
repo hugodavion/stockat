@@ -38,10 +38,15 @@ export function paymentLabel(method: PaymentMethod | undefined): string {
  * - otherwise the usual TTC note with the HT / VAT / TTC totals.
  */
 export function receiptNotes(
-  settings: Pick<Settings, "vatExempt" | "vatMarginScheme" | "receiptFooter"> | undefined,
+  settings: Partial<Pick<Settings, "vatExempt" | "vatMarginScheme" | "receiptFooter" | "vatRate">> | undefined,
   lines: { vatRate?: number; pricesAreTtc?: 0 | 1; consignmentCommissionCents?: number; vatScheme?: VatScheme }[],
 ) {
-  const allZero = lines.length > 0 && lines.every((line) => Number(line.vatRate ?? 20) === 0);
+  // Lines all at 0 % meant a franchise shop before per-article VAT. A line sold
+  // at 0 % by its own choice in a shop that charges VAT is not a franchise.
+  const allZero =
+    lines.length > 0 &&
+    lines.every((line) => Number(line.vatRate ?? 20) === 0) &&
+    (lines.every((line) => !line.vatScheme) || Number(settings?.vatRate) === 0);
   const vatExempt = Boolean(settings?.vatExempt) || allZero;
   const schemes = lines.map((line) => lineScheme(line, settings));
   // No line yet (empty slip): the shop setting decides, as before per-article VAT.
@@ -68,10 +73,18 @@ const cents = (value: number) => Math.round(value * 100) / 100;
  * no HT to show.
  */
 export function receiptTotals(
-  settings: Pick<Settings, "vatExempt" | "vatMarginScheme"> | undefined,
+  settings: Partial<Pick<Settings, "vatExempt" | "vatMarginScheme" | "vatRate">> | undefined,
   lines: Movement[],
   delivery: { ht: number; vat: number; ttc: number; rate: number },
-): { ttc: number; ht: number | null; byRate: { rate: number; vat: number }[]; mixed: boolean; hideVat: boolean } {
+): {
+  ttc: number;
+  ht: number | null;
+  byRate: { rate: number; vat: number }[];
+  mixed: boolean;
+  hideVat: boolean;
+  /** Print each normal-VAT line's rate under its name (mixed slip, or several rates). */
+  lineRates: boolean;
+} {
   const { hideVat } = receiptNotes(settings, lines);
   let ttc = delivery.ttc;
   let ht = delivery.ht;
@@ -79,6 +92,7 @@ export function receiptTotals(
   if (delivery.ttc) vatByRate.set(delivery.rate, delivery.vat);
   let hasMargin = false;
   let hasNormal = false;
+  const lineRateSet = new Set<number>();
   for (const line of lines) {
     const parts = splitMovementMoney(line);
     ttc += parts.ttc;
@@ -88,6 +102,7 @@ export function receiptTotals(
       continue;
     }
     hasNormal = true;
+    lineRateSet.add(parts.rate);
     vatByRate.set(parts.rate, (vatByRate.get(parts.rate) ?? 0) + parts.vat);
   }
   const mixed = hasMargin && hasNormal;
@@ -98,5 +113,6 @@ export function receiptTotals(
     : [...vatByRate.entries()].sort((a, b) => b[0] - a[0]).map(([rate, vat]) => ({ rate, vat: cents(vat) }));
   // One rate, no margin line: VAT = TTC − HT, exactly as the slip printed it before.
   if (!mixed && byRate.length === 1) byRate[0].vat = cents(ttc - ht);
-  return { ttc, ht: hideVat || mixed ? null : ht, byRate, mixed, hideVat };
+  const lineRates = !hideVat && (mixed || lineRateSet.size > 1);
+  return { ttc, ht: hideVat || mixed ? null : ht, byRate, mixed, hideVat, lineRates };
 }

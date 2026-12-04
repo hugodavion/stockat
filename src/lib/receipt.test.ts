@@ -69,7 +69,7 @@ describe("totaux du bon avec TVA par article", () => {
 
   it("garde le détail habituel au régime normal", () => {
     const totals = receiptTotals(undefined, [line(120)], noDelivery);
-    expect(totals).toEqual({ ttc: 120, ht: 100, byRate: [{ rate: 20, vat: 20 }], mixed: false, hideVat: false });
+    expect(totals).toEqual({ ttc: 120, ht: 100, byRate: [{ rate: 20, vat: 20 }], mixed: false, hideVat: false, lineRates: false });
   });
 
   it("ne montre la TVA que des lignes à TVA normale sur un bon mixte", () => {
@@ -84,6 +84,7 @@ describe("totaux du bon avec TVA par article", () => {
       ],
       mixed: true,
       hideVat: false,
+      lineRates: true,
     });
     const notes = receiptNotes({ vatMarginScheme: true }, lines);
     expect(notes.notes).toContain(MARGIN_SCHEME_MENTION);
@@ -99,5 +100,19 @@ describe("totaux du bon avec TVA par article", () => {
     const lines = [line(110, { vatScheme: "normale", vatRate: 10 })];
     expect(receiptTotals({ vatExempt: true }, lines, noDelivery).hideVat).toBe(true);
     expect(receiptNotes({ vatExempt: true }, lines).notes).toContain(VAT_EXEMPT_MENTION);
+  });
+
+  it("ne déduit pas la franchise d'un article à 0 % dans une boutique assujettie", () => {
+    const lines = [line(100, { vatScheme: "normale", vatRate: 0 })];
+    expect(receiptNotes({ vatRate: 20 }, lines).notes).not.toContain(VAT_EXEMPT_MENTION);
+    // A shop at 0 % without the franchise setting keeps the old reading.
+    expect(receiptNotes({ vatRate: 0 }, lines).notes).toContain(VAT_EXEMPT_MENTION);
+    expect(receiptNotes({ vatRate: 20 }, [line(100, { vatRate: 0 })]).notes).toContain(VAT_EXEMPT_MENTION);
+  });
+
+  it("indique le taux de chaque ligne dès qu'il y a plusieurs taux", () => {
+    const twoRates = [line(110, { vatScheme: "normale", vatRate: 10 }), line(120, { vatScheme: "normale" })];
+    expect(receiptTotals(undefined, twoRates, noDelivery).lineRates).toBe(true);
+    expect(receiptTotals(undefined, [line(120, { vatScheme: "normale" })], noDelivery).lineRates).toBe(false);
   });
 });
