@@ -177,8 +177,8 @@ function MovementFormInner({
       >
         <p>
           {type === "entree"
-            ? "Achat note une entrée de stock sur un meuble déjà au catalogue. Créez d'abord la fiche."
-            : "Vendre sort un meuble déjà au catalogue. Créez d'abord la fiche."}
+            ? "Achat note une entrée de stock sur un article déjà au catalogue. Créez d'abord la fiche."
+            : "Vendre sort un article déjà au catalogue. Créez d'abord la fiche."}
         </p>
         <div className="modal-actions">
           <Button
@@ -205,7 +205,7 @@ function MovementFormInner({
       subtitle={
         editing
           ? "La correction met le stock et le chiffre d'affaires a jour."
-          : "Sur un meuble déjà au catalogue. Pour un meuble qui n'existe pas encore, créez d'abord la fiche."
+          : "Sur un article déjà au catalogue. Pour un article qui n'existe pas encore, créez d'abord la fiche."
       }
     >
       <form

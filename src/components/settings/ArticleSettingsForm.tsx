@@ -49,7 +49,7 @@ export function ArticleSettingsForm({ settings, onMessage }: { settings: Setting
   return (
     <div className="form-stack padded">
       <p className="muted">
-        Ajoutez les informations que vous notez sur chaque meuble (dimensions, matière, époque, état...). Elles
+        Ajoutez les informations que vous notez sur chaque article (dimensions, matière, époque, état...). Elles
         apparaissent dans la fiche article et, si vous le souhaitez, sur les étiquettes.
       </p>
       {fields.length ? (

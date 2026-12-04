@@ -4,7 +4,8 @@
  * printed as typed, so nothing a shop entered is lost.
  */
 
-const digitsOf = (value: string) => value.replace(/\s+/g, "");
+// Spaces, dots and dashes are how people group the digits ("123.456.789").
+const digitsOf = (value: string) => value.replace(/[\s.-]+/g, "");
 const group = (digits: string) => digits.replace(/^(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
 
 /** "SIREN 123 456 789 · SIRET 123 456 789 00012", "SIREN 123 456 789", or "SIRET <as typed>". */

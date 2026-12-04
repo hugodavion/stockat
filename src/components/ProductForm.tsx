@@ -309,7 +309,7 @@ function ProductFormInner({
       subtitle={
         existing
           ? "Le stock disponible se recalcule a partir du journal."
-          : "La fiche décrit le meuble. Le stock viendra ensuite des achats et des ventes."
+          : "La fiche décrit l'article. Le stock viendra ensuite des achats et des ventes."
       }
     >
       <form
@@ -322,7 +322,7 @@ function ProductFormInner({
         <PhotoField photos={photos} setPhotos={setPhotos} onPhotos={onPhotos} makeMain={makeMain} />
 
         <div className="form-fields">
-          <Field label="Nom du meuble" hint="Écrit en grand sur l'étiquette prix.">
+          <Field label="Nom de l'article" hint="Écrit en grand sur l'étiquette prix.">
             <input
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -346,11 +346,15 @@ function ProductFormInner({
                     }));
                   }}
                 >
-                  {rayons.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
+                  {rayons.map((item) => {
+                    // A rayon with no category yet cannot hold the article: its categories are added in Réglages.
+                    const empty = !categoriesOf(item, settings, products).length;
+                    return (
+                      <option key={item} value={item} disabled={empty && item !== rayon}>
+                        {empty ? `${item} (aucune catégorie : à ajouter dans Réglages)` : item}
+                      </option>
+                    );
+                  })}
                 </select>
               </Field>
             ) : null}

@@ -19,7 +19,7 @@ export function DescriptionSection({
   return (
     <details className="form-more" open={Boolean(existing)}>
       <summary>Description et caractéristiques</summary>
-      <Field label="Description" hint="Facultatif : quelques mots sur le meuble (peut aller sur l'étiquette).">
+      <Field label="Description" hint="Facultatif : quelques mots sur l'article (peut aller sur l'étiquette).">
         <textarea
           rows={2}
           value={form.description}

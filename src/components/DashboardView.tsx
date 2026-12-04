@@ -96,7 +96,7 @@ export function DashboardView() {
       {rows.length === 0 ? (
         <Empty
           title="Votre catalogue est vide"
-          text="Nouvel article pour créer la fiche. Achat ensuite, quand le meuble est déjà au catalogue."
+          text="Nouvel article pour créer la fiche. Achat ensuite, quand l'article est déjà au catalogue."
           action={
             <div className="page-actions">
               <Button onClick={() => openProduct()}>Nouvel article</Button>
@@ -132,7 +132,7 @@ export function DashboardView() {
                 {matches.length ? (
                   <li>
                     <a href="#clients-a-prevenir">
-                      Prévenir {matches.length} client{matches.length > 1 ? "s" : ""} : un meuble qu&apos;ils cherchent est arrivé
+                      Prévenir {matches.length} client{matches.length > 1 ? "s" : ""} : un article qu&apos;ils cherchent est arrivé
                     </a>
                   </li>
                 ) : null}
