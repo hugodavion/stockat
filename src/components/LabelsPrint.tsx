@@ -19,7 +19,7 @@ import {
   type LabelOptions,
   type SheetPresetId,
 } from "@/lib/labels";
-import { splitMoney } from "@/lib/vat";
+import { productPriceSettings, splitMoney } from "@/lib/vat";
 import type { ProductRow } from "@/lib/types";
 
 const MAX_LABELS = 2_000;
@@ -129,8 +129,8 @@ function LabelsPrintInner({
     }
   };
 
-  // Prix affiche au client : toujours TTC, meme si les prix sont saisis HT.
-  const priceOf = (row: ProductRow) => splitMoney(row.salePrice, settings).ttc;
+  // Prix affiche au client : toujours TTC, meme si les prix sont saisis HT, au taux de l'article.
+  const priceOf = (row: ProductRow) => splitMoney(row.salePrice, productPriceSettings(row, settings)).ttc;
   const single = rows.length === 1;
 
   return (

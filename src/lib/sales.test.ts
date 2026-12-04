@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { db, ensureSettings } from "@/lib/db";
+import { db, ensureSettings, saveSettings } from "@/lib/db";
 import { saveReservation } from "@/lib/reservations";
+import { buildReceiptsBook } from "@/lib/receiptsBook";
 import { addRestorationCost } from "@/lib/restoration";
 import { saveSale, voidSale } from "@/lib/sales";
 import { stockOf } from "@/lib/stock";
@@ -158,5 +159,264 @@ describe("ventes groupées", () => {
     await voidSale(saleId);
     expect((await db.reservations.get(reservationId))?.status).toBe("active");
     expect((await db.products.get(product.id))?.status).toBe("reserve");
+  });
+});
+
+const closedAgo = (n: number) => {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, 12).toISOString();
+};
+const sameLocalDay = (iso: string, ref: Date) => new Date(iso).toDateString() === ref.toDateString();
+
+describe("journees cloturees", () => {
+  const sell = (date: string) =>
+    saveSale({
+      lines: [{ productId: chair.id, quantity: 1, unitPrice: 80 }],
+      date,
+      paymentMethod: "especes",
+      deliveryStatus: "non_requise",
+    });
+
+  it("enregistre aujourd'hui une vente datee d'une journee cloturee", async () => {
+    await saveSettings({ closeDays: true });
+    const id = await sell(closedAgo(20));
+    const sale = await db.sales.get(id);
+    expect(sameLocalDay(sale!.date, new Date())).toBe(true);
+    const lines = await db.movements.where("saleId").equals(id).toArray();
+    expect(lines.every((line) => line.date === sale!.date)).toBe(true);
+  });
+
+  it("garde la date d'une vente des 7 derniers jours", async () => {
+    await saveSettings({ closeDays: true });
+    const date = closedAgo(3);
+    expect((await db.sales.get(await sell(date)))?.date).toBe(date);
+  });
+
+  it("garde la date quand la cloture est desactivee", async () => {
+    const date = closedAgo(20);
+    expect((await db.sales.get(await sell(date)))?.date).toBe(date);
+  });
+
+  describe("TVA par article", () => {
+    const sell = (productId: string, reservationId?: string) =>
+      saveSale({
+        lines: [{ productId, quantity: 1, unitPrice: 110 }],
+        date: new Date().toISOString(),
+        partyId: client.id,
+        reservationId,
+        paymentMethod: "carte",
+        deliveryStatus: "non_requise",
+      });
+
+    it("fige le taux et le régime de chaque article", async () => {
+      await saveSettings({ vatRate: 20, vatMarginScheme: true });
+      await db.products.update(product.id, { vatScheme: "normale", vatRate: 10 });
+      const saleId = await saveSale({
+        lines: [
+          { productId: product.id, quantity: 1, unitPrice: 110 },
+          { productId: chair.id, quantity: 1, unitPrice: 80 },
+        ],
+        date: new Date().toISOString(),
+        partyId: client.id,
+        paymentMethod: "carte",
+        deliveryStatus: "a_planifier",
+        deliveryFee: 12,
+      });
+      const lines = await db.movements.where("saleId").equals(saleId).toArray();
+      expect(lines.find((line) => line.productId === product.id)).toMatchObject({
+        vatRate: 10,
+        vatScheme: "normale",
+        purchaseVatRecoverable: true,
+      });
+      expect(lines.find((line) => line.productId === chair.id)).toMatchObject({ vatRate: 20, vatScheme: "marge" });
+      expect(lines.find((line) => line.productId === chair.id)?.purchaseVatRecoverable).toBeUndefined();
+      expect((await db.sales.get(saleId))?.deliveryVatRate).toBe(20);
+      await db.products.update(product.id, { vatRate: 5.5 });
+      expect((await db.movements.where("saleId").equals(saleId).toArray()).find((line) => line.productId === product.id)?.vatRate).toBe(10);
+    });
+
+    it("ignore le taux de l'article pour une pièce en dépôt-vente", async () => {
+      await saveSettings({ vatRate: 20, vatMarginScheme: true });
+      await db.products.update(product.id, {
+        vatScheme: "normale",
+        vatRate: 10,
+        consignment: { partyId: "d1", depositId: "dep1", commissionPercent: 30 },
+      });
+      const saleId = await sell(product.id);
+      const [line] = await db.movements.where("saleId").equals(saleId).toArray();
+      expect(line).toMatchObject({ vatRate: 20, vatScheme: "marge" });
+    });
+
+    it("lit le taux au moment où la réservation devient une vente", async () => {
+      const future = new Date();
+      future.setDate(future.getDate() + 7);
+      const reservationId = await saveReservation({
+        productId: product.id,
+        partyId: client.id,
+        quantity: 1,
+        expiresAt: future.toISOString(),
+        deposit: 0,
+        depositPaymentMethod: "especes",
+      });
+      await db.products.update(product.id, { vatScheme: "normale", vatRate: 10 });
+      const saleId = await sell(product.id, reservationId);
+      const [line] = await db.movements.where("saleId").equals(saleId).toArray();
+      expect(line).toMatchObject({ vatRate: 10, vatScheme: "normale" });
+    });
+  });
+
+  describe("paiement avec plusieurs moyens", () => {
+    const base = {
+      lines: [
+        { productId: product.id, quantity: 1, unitPrice: 300 },
+        { productId: chair.id, quantity: 1, unitPrice: 200 },
+      ],
+      date: new Date().toISOString(),
+      partyId: client.id,
+      paymentMethod: "non_renseigne" as const,
+      deliveryStatus: "a_planifier" as const,
+      deliveryFee: 12,
+    };
+
+    it("enregistre les parts, la dernière prenant le reste", async () => {
+      const saleId = await saveSale({ ...base, payments: [{ method: "especes", amountCents: 20_000 }, { method: "carte" }] });
+      expect(await db.sales.get(saleId)).toMatchObject({
+        payments: [
+          { method: "especes", amountCents: 20_000 },
+          { method: "carte", amountCents: 31_200 },
+        ],
+        paymentMethod: "carte",
+        paymentReference: "",
+      });
+    });
+
+    it("ne répartit que le reste après l'acompte", async () => {
+      const future = new Date();
+      future.setDate(future.getDate() + 7);
+      const reservationId = await saveReservation({
+        productId: product.id,
+        partyId: client.id,
+        quantity: 1,
+        expiresAt: future.toISOString(),
+        deposit: 50,
+        depositPaymentMethod: "especes",
+      });
+      const saleId = await saveSale({
+        ...base,
+        reservationId,
+        payments: [{ method: "especes", amountCents: 20_000 }, { method: "carte" }],
+      });
+      expect((await db.sales.get(saleId))?.payments?.[1].amountCents).toBe(26_200);
+    });
+
+    it("refuse des montants trop élevés sans rien enregistrer", async () => {
+      await expect(saveSale({ ...base, payments: [{ method: "especes", amountCents: 60_000 }, { method: "carte" }] })).rejects.toThrow(
+        "dépassent",
+      );
+      expect(await db.sales.count()).toBe(0);
+      expect(await db.movements.count()).toBe(0);
+    });
+
+    it("compte la livraison TTC dans une boutique aux prix HT", async () => {
+      await saveSettings({ pricesAreTtc: 0, vatRate: 20 });
+      const saleId = await saveSale({
+        ...base,
+        lines: [{ productId: product.id, quantity: 1, unitPrice: 100 }],
+        deliveryFee: 10,
+        payments: [{ method: "especes", amountCents: 2_000 }, { method: "carte" }],
+      });
+      // 100 HT + 10 HT of delivery = 132 TTC.
+      expect((await db.sales.get(saleId))?.payments?.[1].amountCents).toBe(11_200);
+    });
+
+    it("répartit le TTC figé d'un article à son propre taux dans une boutique aux prix HT", async () => {
+      await saveSettings({ pricesAreTtc: 0, vatRate: 20 });
+      await db.products.update(product.id, { vatScheme: "normale", vatRate: 10 });
+      const saleId = await saveSale({
+        ...base,
+        lines: [
+          { productId: product.id, quantity: 1, unitPrice: 100 },
+          { productId: chair.id, quantity: 1, unitPrice: 100 },
+        ],
+        deliveryFee: 10,
+        payments: [{ method: "especes", amountCents: 4_200 }, { method: "carte" }],
+      });
+      // 100 HT at 10 % + 100 HT at 20 % + 10 HT of delivery at the shop's 20 % = 110 + 120 + 12.
+      expect((await db.sales.get(saleId))?.payments?.[1].amountCents).toBe(20_000);
+    });
+
+    describe("pièce en dépôt-vente vendue après un acompte", () => {
+      /** Consigned table reserved with a 50 € deposit, then sold 300 € paid in cash and card. */
+      async function sellConsigned() {
+        await db.products.update(product.id, { consignment: { partyId: "d1", depositId: "dep1", commissionPercent: 30 } });
+        const future = new Date();
+        future.setDate(future.getDate() + 7);
+        const reservationId = await saveReservation({
+          productId: product.id,
+          partyId: client.id,
+          quantity: 1,
+          expiresAt: future.toISOString(),
+          deposit: 50,
+          depositPaymentMethod: "especes",
+        });
+        return saveSale({
+          ...base,
+          lines: [{ productId: product.id, quantity: 1, unitPrice: 300 }],
+          deliveryFee: 0,
+          reservationId,
+          payments: [{ method: "especes", amountCents: 10_000 }, { method: "carte" }],
+        });
+      }
+
+      /** Receipts book built from the database, and the amount the sale books without its split. */
+      async function books(saleId: string) {
+        const data = {
+          sales: await db.sales.toArray(),
+          movements: await db.movements.toArray(),
+          reservations: await db.reservations.toArray(),
+          products: await db.products.toArray(),
+        };
+        const single = buildReceiptsBook({
+          ...data,
+          sales: data.sales.map((sale) => (sale.id === saleId ? { ...sale, payments: undefined } : sale)),
+        });
+        return { book: buildReceiptsBook(data), single };
+      }
+
+      it("partage le reste au comptoir et inscrit la seule part de la boutique", async () => {
+        const saleId = await sellConsigned();
+        expect((await db.sales.get(saleId))?.payments).toEqual([
+          { method: "especes", amountCents: 10_000 },
+          { method: "carte", amountCents: 15_000 },
+        ]);
+        const { book, single } = await books(saleId);
+        const parts = book.filter((line) => line.kind === "vente");
+        const shopPart = single.find((line) => line.id === `vente:${saleId}`)?.amountCents;
+        expect(parts.map((line) => line.payment)).toEqual(["especes", "carte"]);
+        expect(parts.reduce((sum, line) => sum + line.amountCents, 0)).toBe(shopPart);
+        // The deposit stays its own line, booked when it was paid.
+        expect(book.filter((line) => line.kind === "acompte").map((line) => line.amountCents)).toEqual([5_000]);
+      });
+
+      it("annule chaque moyen pour le montant inscrit", async () => {
+        const saleId = await sellConsigned();
+        await voidSale(saleId);
+        const { book, single } = await books(saleId);
+        const voids = book.filter((line) => line.kind === "annulation");
+        const sold = book.filter((line) => line.kind === "vente");
+        expect(voids.map((line) => line.payment)).toEqual(["especes", "carte"]);
+        expect(voids.map((line) => line.amountCents)).toEqual(sold.map((line) => -line.amountCents));
+        expect(voids.reduce((sum, line) => sum + line.amountCents, 0)).toBe(
+          single.find((line) => line.id === `annulation:${saleId}`)?.amountCents,
+        );
+      });
+    });
+
+    it("ne change rien à une vente payée d'un seul moyen", async () => {
+      const saleId = await saveSale({ ...base, paymentMethod: "carte" });
+      const sale = await db.sales.get(saleId);
+      expect(sale?.paymentMethod).toBe("carte");
+      expect(sale?.payments).toBeUndefined();
+    });
   });
 });

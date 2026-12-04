@@ -18,4 +18,9 @@ describe("règlement d’une vente", () => {
     });
     expect(deliveryOf({ deliveryFeeCents: 1_500, status: "voided" }).ttc).toBe(0);
   });
+
+  it("taxe la livraison au taux figé sur la vente", () => {
+    expect(deliveryOf({ deliveryFeeCents: 1_200, status: "active", deliveryVatRate: 20 }, { vatRate: 10, pricesAreTtc: 1 }).vat).toBe(2);
+    expect(deliveryOf({ deliveryFeeCents: 1_100, status: "active" }, { vatRate: 10, pricesAreTtc: 1 }).vat).toBe(1);
+  });
 });

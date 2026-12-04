@@ -6,84 +6,26 @@ import { cleanExtra } from "@/lib/customFields";
 import { Button, Field, Modal } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { CategorySelect } from "@/components/CategorySelect";
-import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { confirmAction } from "@/components/ConfirmHost";
 import { bumpInventory, db } from "@/lib/db";
 import { compressImage } from "@/lib/image";
-import { formatDate, fromDateInput, money, newId, nowIso, parseAmount, parseQty, qty, toDateInput } from "@/lib/format";
-import { normalizeReference } from "@/lib/reference";
+import { formatDate, fromDateInput, newId, nowIso, parseAmount, parseQty } from "@/lib/format";
+import { lastReference, nextReference, normalizeReference, referenceOwner } from "@/lib/reference";
+import { categoriesOf, rayonList, rayonOf } from "@/lib/rayons";
 import { nextRegisterNumber } from "@/lib/purchaseRegister";
-import { suggestReference } from "@/lib/reference";
 import { useInventory } from "@/hooks/useInventory";
-import { buildRows, movementsOf, daysSince } from "@/lib/stock";
-import { formatAge } from "@/lib/format-age";
-import { nextStatus, STATUS_LABEL, STATUSES } from "@/lib/status";
-import type { Movement, Product, ProductStatus } from "@/lib/types";
-
-const empty = {
-  reference: "",
-  name: "",
-  description: "",
-  category: "Autre",
-  purchasePrice: "",
-  salePrice: "",
-  initialStock: "1",
-  alertThreshold: "0",
-  notes: "",
-  extra: {} as Record<string, string>,
-  status: "en_stock" as ProductStatus,
-  widthCm: "",
-  heightCm: "",
-  depthCm: "",
-  lengthCm: "",
-  diameterCm: "",
-  material: "",
-  era: "",
-  style: "",
-  condition: "non_renseigne",
-  storageLocation: "",
-  provenance: "",
-  supplierInvoiceNumber: "",
-  recordPurchase: true,
-  purchaseQuantity: "1",
-  supplierId: "",
-  purchaseDate: toDateInput(new Date().toISOString()),
-};
-
-type FormPhoto = { id: string; dataUrl: string; isNew: boolean };
-
-function formFrom(product?: Product) {
-  if (!product) return empty;
-  return {
-    reference: product.reference,
-    name: product.name,
-    description: product.description,
-    category: product.category,
-    purchasePrice: String(product.purchasePrice),
-    salePrice: String(product.salePrice),
-    initialStock: String(product.initialStock),
-    alertThreshold: String(product.alertThreshold),
-    notes: product.notes,
-    extra: { ...(product.extra ?? {}) },
-    status: product.status ?? "en_stock",
-    widthCm: product.widthCm == null ? "" : String(product.widthCm),
-    heightCm: product.heightCm == null ? "" : String(product.heightCm),
-    depthCm: product.depthCm == null ? "" : String(product.depthCm),
-    lengthCm: product.lengthCm == null ? "" : String(product.lengthCm),
-    diameterCm: product.diameterCm == null ? "" : String(product.diameterCm),
-    material: product.material ?? "",
-    era: product.era ?? "",
-    style: product.style ?? "",
-    condition: product.condition ?? "non_renseigne",
-    storageLocation: product.storageLocation ?? "",
-    provenance: product.provenance ?? "",
-    supplierInvoiceNumber: product.supplierInvoiceNumber ?? "",
-    recordPurchase: false,
-    purchaseQuantity: "1",
-    supplierId: "",
-    purchaseDate: toDateInput(new Date().toISOString()),
-  };
-}
+import { buildRows, movementsOf } from "@/lib/stock";
+import { nextStatus } from "@/lib/status";
+import { termsText } from "@/lib/consignment";
+import { settingsSnapshot } from "@/lib/movements";
+import { VAT_RATE_CHOICES, vatFieldsOf } from "@/lib/vat";
+import type { Movement, Product } from "@/lib/types";
+import { formFrom, type FormPhoto } from "@/components/product/productFormState";
+import { PhotoField } from "@/components/product/PhotoField";
+import { PurchaseBlock } from "@/components/product/PurchaseBlock";
+import { DescriptionSection } from "@/components/product/DescriptionSection";
+import { StockSection } from "@/components/product/StockSection";
+import { StockSummary } from "@/components/product/StockSummary";
 
 export function ProductForm() {
   const {
@@ -144,11 +86,15 @@ function ProductFormInner({
   const [form, setForm] = useState(() => formFrom(existing));
   // New article: the reference is suggested from the category until the shop types one.
   const [referenceTouched, setReferenceTouched] = useState(Boolean(existing));
-  const suggestedReference = suggestReference(
-    form.category,
-    products.map((item) => item.reference),
-  );
+  // Rayon chosen first when the shop has several; it narrows the categories.
+  const rayons = rayonList(settings);
+  const [rayon, setRayon] = useState(() => rayonOf(form.category, settings));
+  // The suggestion follows the shop's own numbering in the article's rayon ("M245" -> "M246").
+  const suggestedReference = nextReference(products, rayon, form.category, settings);
   const referenceValue = referenceTouched ? form.reference : suggestedReference;
+  const lastInRayon = existing ? null : lastReference(products, rayon, settings);
+  // Said while typing; the save still refuses a duplicate.
+  const referenceTakenBy = referenceOwner(products, referenceValue, existing?.id);
   const [photos, setPhotos] = useState<FormPhoto[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -276,6 +222,10 @@ function ProductFormInner({
               ? Math.max(0, parseQty(form.purchaseQuantity))
               : Math.max(0, parseQty(form.initialStock)),
         ),
+        // Deposit terms are not edited here; keep them (and their payout) as they are.
+        consignment: existing?.consignment,
+        // Own VAT rate and scheme; "comme la boutique" stores neither.
+        ...vatFieldsOf(form.vatChoice),
         archived: existing?.archived ?? 0,
         createdAt: existing?.createdAt ?? stamp,
         updatedAt: stamp,
@@ -303,6 +253,7 @@ function ProductFormInner({
           note: form.supplierInvoiceNumber.trim()
             ? `Facture fournisseur ${form.supplierInvoiceNumber.trim()}`
             : "",
+          ...settingsSnapshot(settings ?? undefined),
           createdAt: stamp,
           updatedAt: stamp,
           migrationQuality: "exact",
@@ -358,7 +309,7 @@ function ProductFormInner({
       subtitle={
         existing
           ? "Le stock disponible se recalcule a partir du journal."
-          : "La fiche décrit le meuble. Le stock viendra ensuite des achats et des ventes."
+          : "La fiche décrit l'article. Le stock viendra ensuite des achats et des ventes."
       }
     >
       <form
@@ -368,62 +319,10 @@ function ProductFormInner({
           void save();
         }}
       >
-        <div className="photo-field">
-          {photos[0] ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={photos[0].dataUrl} alt="" className="photo-preview" />
-          ) : (
-            <div className="photo-placeholder">Pas de photo</div>
-          )}
-          {photos.length > 1 ? (
-            <ul className="photo-thumbs" aria-label="Autres photos">
-              {photos.slice(1).map((photo, index) => (
-                <li key={photo.id}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={photo.dataUrl} alt={`Photo ${index + 2}`} />
-                  <span className="photo-thumb-actions">
-                    <button type="button" className="text-btn" onClick={() => makeMain(photo.id)}>
-                      Principale
-                    </button>
-                    <button
-                      type="button"
-                      className="text-btn"
-                      onClick={() => setPhotos((current) => current.filter((item) => item.id !== photo.id))}
-                    >
-                      Retirer
-                    </button>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {photos.length < MAX_PHOTOS ? (
-            <label className="btn btn-secondary photo-btn">
-              {photos.length ? "Ajouter des photos" : "Ajouter une photo"}
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                hidden
-                onChange={(event) => {
-                  void onPhotos(event.target.files);
-                  event.target.value = "";
-                }}
-              />
-            </label>
-          ) : null}
-          {photos[0] ? (
-            <button type="button" className="text-btn" onClick={() => setPhotos((current) => current.slice(1))}>
-              Retirer la photo principale
-            </button>
-          ) : null}
-          <small className="muted">
-            {photos.length}/{MAX_PHOTOS} photos
-          </small>
-        </div>
+        <PhotoField photos={photos} setPhotos={setPhotos} onPhotos={onPhotos} makeMain={makeMain} />
 
         <div className="form-fields">
-          <Field label="Nom du meuble" hint="Écrit en grand sur l'étiquette prix.">
+          <Field label="Nom de l'article" hint="Écrit en grand sur l'étiquette prix.">
             <input
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -432,15 +331,49 @@ function ProductFormInner({
             />
           </Field>
           <div className="two-col">
+            {rayons.length > 1 ? (
+              <Field label="Rayon">
+                <select
+                  value={rayon}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setRayon(next);
+                    // Keep the category when it belongs to the new rayon, else take its first one.
+                    const choices = categoriesOf(next, settings, products);
+                    setForm((current) => ({
+                      ...current,
+                      category: choices.includes(current.category) ? current.category : (choices[0] ?? current.category),
+                    }));
+                  }}
+                >
+                  {rayons.map((item) => {
+                    // A rayon with no category yet cannot hold the article: its categories are added in Réglages.
+                    const empty = !categoriesOf(item, settings, products).length;
+                    return (
+                      <option key={item} value={item} disabled={empty && item !== rayon}>
+                        {empty ? `${item} (aucune catégorie : à ajouter dans Réglages)` : item}
+                      </option>
+                    );
+                  })}
+                </select>
+              </Field>
+            ) : null}
             <Field label="Catégorie">
               <CategorySelect
                 value={form.category}
+                rayon={rayons.length > 1 ? rayon : undefined}
                 onChange={(category) => setForm((current) => ({ ...current, category }))}
               />
             </Field>
             <Field
               label="Référence"
-              hint={existing ? "Deux articles ne peuvent pas partager la même." : "Proposée automatiquement, vous pouvez la changer."}
+              hint={
+                existing
+                  ? "Deux articles ne peuvent pas partager la même."
+                  : lastInRayon
+                    ? `Dernière référence : ${lastInRayon.reference} (${lastInRayon.name}), le ${formatDate(lastInRayon.createdAt)}.`
+                    : "Proposée automatiquement, vous pouvez la changer."
+              }
             >
               <input
                 value={referenceValue}
@@ -453,7 +386,13 @@ function ProductFormInner({
                 placeholder="ex. TBL-012"
                 required
                 autoComplete="off"
+                aria-invalid={referenceTakenBy ? true : undefined}
               />
+              {referenceTakenBy ? (
+                <span className="form-error" role="alert">
+                  Déjà utilisée par « {referenceTakenBy.name} ».
+                </span>
+              ) : null}
             </Field>
           </div>
           <div className="two-col">
@@ -468,6 +407,14 @@ function ProductFormInner({
                 placeholder="0"
               />
             </Field>
+            {existing?.consignment ? (
+              <Field label="Dépôt-vente" hint="Les conditions se suivent dans l’onglet Dépôt-vente.">
+                <input
+                  readOnly
+                  value={`${parties.find((item) => item.id === existing.consignment!.partyId)?.name ?? "Déposant"} · ${termsText(existing)}`}
+                />
+              </Field>
+            ) : (
             <Field label="Prix d'achat">
               <input
                 type="number"
@@ -479,217 +426,41 @@ function ProductFormInner({
                 placeholder="0"
               />
             </Field>
+            )}
           </div>
-          {!existing ? (
-            <section className="purchase-block">
-              <label className="check-line">
-                <input type="checkbox" checked={form.recordPurchase} onChange={(e) => setForm({ ...form, recordPurchase: e.target.checked })} />
-                <span><strong>Enregistrer l’achat maintenant</strong><small>Crée la fiche et son entrée de stock en une seule opération.</small></span>
-              </label>
-              {form.recordPurchase ? (
-                <div className="three-col">
-                  <Field label="Quantité achetée"><input type="number" min="1" step="1" value={form.purchaseQuantity} onChange={(e) => setForm({ ...form, purchaseQuantity: e.target.value })} /></Field>
-                  <Field label="Fournisseur">
-                    <select value={form.supplierId} onChange={(e) => setForm({ ...form, supplierId: e.target.value })}>
-                      <option value="">Non renseigné</option>
-                      {parties.filter((party) => party.kind === "fournisseur").map((party) => <option key={party.id} value={party.id}>{party.name}</option>)}
-                    </select>
-                  </Field>
-                  <Field label="Date d’achat"><input type="date" value={form.purchaseDate} onChange={(e) => setForm({ ...form, purchaseDate: e.target.value })} /></Field>
-                </div>
-              ) : null}
-            </section>
-          ) : null}
-
-          <details className="form-more" open={Boolean(existing)}>
-            <summary>Description et caractéristiques</summary>
-            <Field label="Description" hint="Facultatif : quelques mots sur le meuble (peut aller sur l'étiquette).">
-              <textarea
-                rows={2}
-                value={form.description}
-                onChange={(e) => setForm({ ...form, description: e.target.value })}
-                placeholder="Belle patine d'origine, tiroirs d'époque…"
-              />
-            </Field>
-          <div className="three-col">
-            <Field label="Matière">
-              <input value={form.material} onChange={(e) => setForm({ ...form, material: e.target.value })} placeholder="Chêne, rotin, laiton..." />
-            </Field>
-            <Field label="Style">
-              <input value={form.style} onChange={(e) => setForm({ ...form, style: e.target.value })} placeholder="Art déco, industriel..." />
-            </Field>
-            <Field label="Époque">
-              <input value={form.era} onChange={(e) => setForm({ ...form, era: e.target.value })} placeholder="Années 1950..." />
-            </Field>
-          </div>
-          <div className="three-col">
-            <Field label="Largeur (cm)">
-              <input type="number" min="0" step="0.1" value={form.widthCm} onChange={(e) => setForm({ ...form, widthCm: e.target.value })} />
-            </Field>
-            <Field label="Hauteur (cm)">
-              <input type="number" min="0" step="0.1" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} />
-            </Field>
-            <Field label="Profondeur (cm)">
-              <input type="number" min="0" step="0.1" value={form.depthCm} onChange={(e) => setForm({ ...form, depthCm: e.target.value })} />
-            </Field>
-          </div>
-          <div className="two-col">
-            <Field label="Longueur (cm)">
-              <input type="number" min="0" step="0.1" value={form.lengthCm} onChange={(e) => setForm({ ...form, lengthCm: e.target.value })} />
-            </Field>
-            <Field label="Diamètre (cm)">
-              <input type="number" min="0" step="0.1" value={form.diameterCm} onChange={(e) => setForm({ ...form, diameterCm: e.target.value })} />
-            </Field>
-          </div>
-          <div className="two-col">
-            <Field label="État">
-              <select value={form.condition} onChange={(e) => setForm({ ...form, condition: e.target.value })}>
-                <option value="non_renseigne">Non renseigné</option>
-                <option value="excellent">Excellent</option>
-                <option value="bon">Bon</option>
-                <option value="usage">Traces d’usage</option>
-                <option value="a_restaurer">À restaurer</option>
-                <option value="restaure">Restauré</option>
-              </select>
-            </Field>
-          </div>
-          {customFields.length ? (
-            <div className="two-col custom-fields">
-              {customFields.map((field) => (
-                <Field key={field.id} label={field.label}>
-                  <input
-                    value={form.extra[field.id] ?? ""}
-                    maxLength={200}
-                    onChange={(e) =>
-                      setForm((current) => ({ ...current, extra: { ...current.extra, [field.id]: e.target.value } }))
-                    }
-                  />
-                </Field>
-              ))}
-            </div>
-          ) : null}
-          </details>
-
-          <details className="form-more">
-            <summary>Stock et suivi</summary>
-          <div className="two-col">
+          {/* Not for a franchise shop (no VAT at all) nor a consigned piece (always the shop's VAT). */}
+          {!settings?.vatExempt && !existing?.consignment ? (
             <Field
-              label="Quantité déjà en stock"
+              label="TVA à la vente"
               hint={
-                existing && history.length > 0
-                  ? "Verrouillé après le premier mouvement. Utilisez une correction d’inventaire."
-                  : form.recordPurchase
-                    ? "Le stock viendra de l’achat enregistré ci-dessous."
-                    : "Quantité disponible avant le premier mouvement."
+                settings?.vatMarginScheme && form.vatChoice !== "boutique" && form.vatChoice !== "marge"
+                  ? "Saisissez le prix d'achat TTC de la facture ; la TVA récupérable est retirée pour la marge."
+                  : undefined
               }
             >
-              <input
-                type="number"
-                inputMode="numeric"
-                min="0"
-                step="1"
-                value={form.initialStock}
-                disabled={Boolean(existing && history.length > 0) || (!existing && form.recordPurchase)}
-                onChange={(e) => setForm({ ...form, initialStock: e.target.value })}
-              />
+              <select value={form.vatChoice} onChange={(e) => setForm({ ...form, vatChoice: e.target.value })}>
+                <option value="boutique">Comme la boutique</option>
+                {settings?.vatMarginScheme || form.vatChoice === "marge" ? <option value="marge">Régime de la marge</option> : null}
+                {/* A rate outside the usual list (e.g. imported) stays selectable. */}
+                {!["boutique", "marge", ...VAT_RATE_CHOICES.map(String)].includes(form.vatChoice) ? (
+                  <option value={form.vatChoice}>TVA normale {form.vatChoice.replace(".", ",")} %</option>
+                ) : null}
+                {VAT_RATE_CHOICES.map((rate) => (
+                  <option key={rate} value={String(rate)}>
+                    TVA normale {String(rate).replace(".", ",")} %
+                  </option>
+                ))}
+              </select>
             </Field>
-            <Field
-              label="Alerte de stock bas"
-              hint="0 = pas d'alerte. Mettez 2 pour un lot, afin d'être prévenu quand il n'en reste plus qu'un."
-            >
-              <input
-                type="number"
-                inputMode="numeric"
-                min="0"
-                step="1"
-                value={form.alertThreshold}
-                onChange={(e) => setForm({ ...form, alertThreshold: e.target.value })}
-              />
-            </Field>
-          </div>
-          <Field label="Statut" hint="Passe tout seul à « Vendu » quand il n’en reste plus.">
-            <select
-              value={form.status}
-              onChange={(e) => setForm({ ...form, status: e.target.value as ProductStatus })}
-            >
-              {form.status === "vendu" ? <option value="vendu">Vendu, déterminé par le stock</option> : null}
-              {STATUSES.filter((item) => item !== "vendu").map((item) => (
-                <option key={item} value={item}>
-                  {STATUS_LABEL[item]}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <div className="two-col">
-            <Field label="Emplacement">
-              <input value={form.storageLocation} onChange={(e) => setForm({ ...form, storageLocation: e.target.value })} placeholder="Boutique, réserve A2..." />
-            </Field>
-          </div>
-          <div className="two-col">
-            <Field label="Provenance">
-              <input value={form.provenance} onChange={(e) => setForm({ ...form, provenance: e.target.value })} />
-            </Field>
-            <Field label="N° facture fournisseur">
-              <input value={form.supplierInvoiceNumber} onChange={(e) => setForm({ ...form, supplierInvoiceNumber: e.target.value })} />
-            </Field>
-          </div>
-          <Field label="Notes internes">
-            <textarea
-              rows={2}
-              value={form.notes}
-              onChange={(e) => setForm({ ...form, notes: e.target.value })}
-            />
-          </Field>
-          </details>
+          ) : null}
+          {!existing ? <PurchaseBlock form={form} setForm={setForm} parties={parties} /> : null}
+
+          <DescriptionSection form={form} setForm={setForm} existing={existing} customFields={customFields} />
+
+          <StockSection form={form} setForm={setForm} existing={existing} history={history} />
         </div>
 
-        {row ? (
-          <div className="stock-strip">
-            <div>
-              <span>Initial</span>
-              <strong>{qty(row.initialStock)}</strong>
-            </div>
-            <div>
-              <span>Entrées</span>
-              <strong>{qty(row.entries)}</strong>
-            </div>
-            <div>
-              <span>Sorties</span>
-              <strong>{qty(row.exits)}</strong>
-            </div>
-            <div className={row.isAlert ? "alert" : ""}>
-              <span>Disponible</span>
-              <strong>{qty(row.available)}</strong>
-            </div>
-            {row.inStockSince ? (
-              <div>
-                <span>En stock depuis</span>
-                <strong>{formatAge(daysSince(row.inStockSince))}</strong>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
-        {history.length > 0 ? (
-          <div className="mini-journal">
-            <h3>Derniers mouvements</h3>
-            <ul>
-              {history.map((move) => (
-                <li key={move.id}>
-                  <span>{formatDate(move.date)}</span>
-                  <span>
-                    {TYPE_LABEL[move.type]} · {REASON_LABEL[move.reason]}
-                  </span>
-                  <span>
-                    {move.type === "entree" ? "+" : "-"}
-                    {qty(move.quantity)}
-                  </span>
-                  <span>{money(move.unitPrice * move.quantity)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
+        <StockSummary row={row} history={history} />
 
         {error ? <p className="form-error">{error}</p> : null}
 

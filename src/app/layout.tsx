@@ -16,7 +16,7 @@ const display = Fraunces({
 
 export const metadata: Metadata = {
   title: "Stockat",
-  description: "Stock, journal et chiffre d'affaires pour l'achat-revente de meubles.",
+  description: "Stock, journal et chiffre d'affaires pour l'achat-revente de meubles, vêtements et objets.",
   applicationName: "Stockat",
   appleWebApp: {
     capable: true,

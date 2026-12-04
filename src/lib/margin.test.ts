@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { marginModeOf, pickMargin, saleMargins } from "@/lib/margin";
+import { marginModeOf, pickMargin, revenueParts, saleMargins } from "@/lib/margin";
 import { withSettings } from "@/lib/settings";
 import { buildRows, buildStats, stockOf } from "@/lib/stock";
 import type { Movement, Product } from "@/lib/types";
@@ -115,4 +115,71 @@ describe("calcul du stock en un passage", () => {
       expect([row.entries, row.exits, row.available]).toEqual([old.entries, old.exits, old.available]);
     }
   });
+
+  describe("TVA par article", () => {
+    // Sold 240 TTC at 20 % (200 HT); bought 120 TTC from a pro (100 HT), restoration 10.
+    const normalLine = (purchaseVatRecoverable?: true) =>
+      sale({
+        unitPrice: 240,
+        vatScheme: "normale",
+        purchaseUnitCostCents: 12_000,
+        restorationUnitCostCents: 1_000,
+        purchaseVatRecoverable,
+      });
+
+    it("retire la TVA du prix d'achat d'une ligne à TVA normale dans une boutique au régime de la marge", () => {
+      const m = saleMargins(normalLine(true), 130);
+      expect(m.ht).toBe(90);
+      expect(m.vatDueOnMargin).toBe(0);
+      expect(m.vatOnMargin).toBe(90);
+      expect(m.ttc).toBe(110);
+    });
+
+    it("ne change rien dans une boutique au régime normal", () => {
+      expect(saleMargins(normalLine(), 130).ht).toBe(70);
+    });
+
+    it("garde la marge d'une vente passée quand la boutique change de régime", () => {
+      // Sold in a margin-scheme shop, read after it left the scheme: unchanged.
+      expect(saleMargins(normalLine(true), 130).ht).toBe(90);
+      // Sold in a normal shop, read after it joined the margin scheme: same HT margin,
+      // and no VAT due on the margin of a line sold with normal VAT.
+      const m = saleMargins(normalLine(), 130, { vatMarginScheme: true });
+      expect([m.ht, m.vatDueOnMargin, m.vatOnMargin]).toEqual([70, 0, 70]);
+    });
+
+    it("garde le calcul sur la marge pour une ligne au régime de la marge", () => {
+      const m = saleMargins(sale({ vatScheme: "marge" }), 60);
+      expect(m.vatDueOnMargin).toBe(10);
+      expect(m.vatOnMargin).toBe(50);
+    });
+  });
+
+describe("chiffre d'affaires HT", () => {
+  const marginShop = { vatMarginScheme: true };
+
+  it("retire la TVA due sur la marge d'une ligne au régime de la marge", () => {
+    // 240 TTC, cost 130: margin 110, VAT due 110 x 20 / 120 = 18,33.
+    const parts = revenueParts(sale({ unitPrice: 240, vatScheme: "marge" }), 130, marginShop);
+    expect(parts).toEqual({ ttc: 240, ht: 221.67, vat: 0, vatDueOnMargin: 18.33 });
+  });
+
+  it("retire la TVA collectée d'une ligne à TVA normale", () => {
+    expect(revenueParts(sale({ unitPrice: 240, vatScheme: "normale" }), 130, marginShop)).toEqual({
+      ttc: 240,
+      ht: 200,
+      vat: 40,
+      vatDueOnMargin: 0,
+    });
+  });
+
+  it("retrouve toujours le TTC en additionnant HT et TVA", () => {
+    for (const line of [sale({ vatScheme: "marge" }), sale({ vatScheme: "normale", vatRate: 10 }), sale()]) {
+      for (const settings of [marginShop, {}, { vatExempt: true }]) {
+        const parts = revenueParts(line, 50, settings);
+        expect(Math.round((parts.ht + parts.vat + parts.vatDueOnMargin) * 100)).toBe(Math.round(parts.ttc * 100));
+      }
+    }
+  });
+});
 });

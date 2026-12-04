@@ -1,6 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { exportBackup, importBackup } from "@/lib/backup";
-import { db, ensureSettings } from "@/lib/db";
+import { exportBackup, importBackup, resetAll } from "@/lib/backup";
+import { closeDays } from "@/lib/closures";
+import { db, ensureSettings, saveSettings } from "@/lib/db";
+import { saveSale, voidSale } from "@/lib/sales";
 import type { Product } from "@/lib/types";
 
 const product: Product = {
@@ -34,9 +36,9 @@ afterAll(async () => {
 });
 
 describe("sauvegardes", () => {
-  it("exporte un instantané transactionnel v5 restaurable", async () => {
+  it("exporte un instantané transactionnel v6 restaurable", async () => {
     const backup = await exportBackup();
-    expect(backup.version).toBe(5);
+    expect(backup.version).toBe(6);
     await db.products.clear();
     await importBackup(backup);
     expect(await db.products.get(product.id)).toMatchObject({
@@ -125,5 +127,279 @@ describe("sauvegardes", () => {
     expect(restored.photo).toBeNull();
     expect(restored.photoIds).toHaveLength(1);
     expect((await db.photos.get(restored.photoIds![0]))?.dataUrl).toBe(PHOTO);
+  });
+});
+
+describe("clotures dans les sauvegardes", () => {
+  async function someClosures() {
+    const line = { id: "vente:s1", kind: "vente" as const, date: "2026-11-01T12:00:00.000Z", day: "2026-11-01", receiptNumber: "", customer: "", label: "Vente", amountCents: 1000, payment: "especes" as const };
+    const closures = await closeDays([line], [], new Date("2026-12-11T10:00:00"));
+    await db.closures.bulkAdd(closures);
+    return closures;
+  }
+
+  it("garde les clotures a l'export et a la restauration", async () => {
+    const closures = await someClosures();
+    const backup = await exportBackup();
+    expect(backup.closures).toEqual(closures);
+    await db.closures.clear();
+    await importBackup(backup);
+    expect(await db.closures.toArray()).toEqual(closures);
+  });
+
+  it("restaure une sauvegarde v5 sans clotures", async () => {
+    const old = { ...(await exportBackup()), version: 5 as const, closures: undefined };
+    await someClosures();
+    await importBackup(old);
+    expect(await db.closures.count()).toBe(0);
+  });
+
+  it("refuse une cloture invalide", async () => {
+    await someClosures();
+    const backup = await exportBackup();
+    const broken = { ...backup, closures: [{ ...backup.closures![0], count: "x" }] };
+    await expect(importBackup(broken)).rejects.toThrow("Une clôture de la sauvegarde est invalide.");
+    const twice = { ...backup, closures: [backup.closures![0], backup.closures![0]] };
+    await expect(importBackup(twice)).rejects.toThrow("Une clôture de la sauvegarde est invalide.");
+  });
+
+  it("vide les clotures quand on efface tout", async () => {
+    await someClosures();
+    await resetAll();
+    expect(await db.closures.count()).toBe(0);
+  });
+});
+
+describe("depot-vente dans les sauvegardes", () => {
+  it("garde les depots, les retours et les deposants", async () => {
+    const now = new Date().toISOString();
+    await db.products.update(product.id, {
+      consignment: { partyId: "d1", depositId: "dep1", commissionPercent: 30, returnedAt: now },
+    });
+    await db.parties.add({ id: "d1", kind: "deposant", name: "Mme Petit", phone: "", email: "", address: "", note: "", createdAt: now, updatedAt: now });
+    const move = { productId: product.id, quantity: 1, unitPrice: 0, unitPriceCents: 0, unitCostCents: 0, vatRate: 20, date: now, party: "Mme Petit", note: "", createdAt: now, updatedAt: now };
+    await db.movements.bulkAdd([
+      { ...move, id: "m-depot", type: "entree", reason: "depot", registerNumber: 1, depositId: "dep1" },
+      { ...move, id: "m-rendu", type: "sortie", reason: "restitution" },
+    ]);
+    const backup = await exportBackup();
+    await db.movements.clear();
+    await importBackup(backup);
+    expect((await db.movements.get("m-depot"))?.reason).toBe("depot");
+    expect((await db.movements.get("m-rendu"))?.reason).toBe("restitution");
+    expect((await db.parties.get("d1"))?.kind).toBe("deposant");
+    expect((await db.products.get(product.id))?.consignment?.commissionPercent).toBe(30);
+  });
+});
+
+describe("achats sans taux de TVA", () => {
+  it("restaure un achat enregistre depuis la fiche article (sans taux de TVA)", async () => {
+    const now = new Date().toISOString();
+    // Shape written by ProductForm's "record the purchase" before 1.5.0.
+    await db.movements.add({
+      id: "m-fiche",
+      productId: product.id,
+      type: "entree",
+      reason: "achat",
+      quantity: 1,
+      unitPrice: 80,
+      unitPriceCents: 8000,
+      unitCost: 80,
+      unitCostCents: 8000,
+      registerNumber: 1,
+      date: now,
+      party: "",
+      note: "",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await importBackup(await exportBackup());
+    expect((await db.movements.get("m-fiche"))?.unitPriceCents).toBe(8000);
+  });
+});
+
+describe("controle des mouvements restaures", () => {
+  const backupWith = async (extra: Record<string, unknown>) => {
+    const backup = (await exportBackup()) as unknown as { movements: Record<string, unknown>[] };
+    const now = new Date().toISOString();
+    backup.movements.push({
+      id: "m-test",
+      productId: product.id,
+      type: "sortie",
+      reason: "vente",
+      quantity: 1,
+      unitPrice: 100,
+      unitPriceCents: 10000,
+      unitCostCents: 0,
+      vatRate: 20,
+      date: now,
+      party: "",
+      note: "",
+      createdAt: now,
+      ...extra,
+    });
+    return backup;
+  };
+
+  it("refuse une vente sans taux de TVA", async () => {
+    await expect(importBackup(await backupWith({ vatRate: undefined }))).rejects.toThrow("données financières historiques");
+  });
+
+  it("refuse une commission de depot-vente invalide", async () => {
+    await expect(importBackup(await backupWith({ consignmentCommissionCents: "x" }))).rejects.toThrow("données financières historiques");
+    await importBackup(await backupWith({ consignmentCommissionCents: -500 }));
+    expect((await db.movements.get("m-test"))?.consignmentCommissionCents).toBe(-500);
+  });
+});
+
+describe("reglages optionnels et anciennes sauvegardes", () => {
+  it("garde les journees figees et le depot-vente en restaurant une sauvegarde d'avant la 1.5", async () => {
+    await db.settings.update("main", { closeDays: true, consignment: true });
+    const old = { ...(await exportBackup()), version: 5 } as unknown as Record<string, unknown>;
+    const settings = { ...(old.settings as Record<string, unknown>) };
+    delete settings.closeDays;
+    delete settings.consignment;
+    delete old.closures;
+    await importBackup({ ...old, settings });
+    expect(await db.settings.get("main")).toMatchObject({ closeDays: true, consignment: true });
+  });
+
+  it("applique les reglages d'une sauvegarde 1.5", async () => {
+    await db.settings.update("main", { closeDays: true });
+    const backup = await exportBackup();
+    await db.settings.update("main", { closeDays: false });
+    await importBackup(backup);
+    expect((await db.settings.get("main"))?.closeDays).toBe(true);
+    await db.settings.update("main", { closeDays: undefined });
+    const off = await exportBackup();
+    await db.settings.update("main", { closeDays: true });
+    await importBackup(off);
+    expect((await db.settings.get("main"))?.closeDays).toBeFalsy();
+  });
+});
+
+describe("TVA par article dans les sauvegardes", () => {
+  it("garde le taux et le régime des articles, des lignes et de la livraison", async () => {
+    await db.products.update(product.id, { vatRate: 10, vatScheme: "normale" });
+    const saleId = await saveSale({
+      lines: [{ productId: product.id, quantity: 1, unitPrice: 110 }],
+      date: new Date().toISOString(),
+      paymentMethod: "carte",
+      deliveryStatus: "a_planifier",
+      deliveryFee: 12,
+    });
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    await importBackup(backup);
+    expect(await db.products.get(product.id)).toMatchObject({ vatRate: 10, vatScheme: "normale" });
+    expect((await db.movements.where("saleId").equals(saleId).first())?.vatScheme).toBe("normale");
+    expect((await db.sales.get(saleId))?.deliveryVatRate).toBe(20);
+  });
+
+  it("refuse un régime ou un taux invalide", async () => {
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    backup.products[0].vatScheme = "autre";
+    await expect(importBackup(backup)).rejects.toThrow("article");
+    backup.products[0].vatScheme = "normale";
+    backup.products[0].vatRate = -1;
+    await expect(importBackup(backup)).rejects.toThrow("article");
+  });
+
+  it("refuse un régime invalide sur une ligne ou un taux de livraison invalide", async () => {
+    await saveSale({
+      lines: [{ productId: product.id, quantity: 1, unitPrice: 110 }],
+      date: new Date().toISOString(),
+      paymentMethod: "carte",
+      deliveryStatus: "non_requise",
+    });
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    backup.movements[0].vatScheme = "x";
+    await expect(importBackup(backup)).rejects.toThrow("mouvement");
+    backup.movements[0].vatScheme = "marge";
+    backup.movements[0].purchaseVatRecoverable = "oui";
+    await expect(importBackup(backup)).rejects.toThrow("mouvement");
+    backup.movements[0].purchaseVatRecoverable = true;
+    await importBackup(JSON.parse(JSON.stringify(backup)));
+    backup.sales[0].deliveryVatRate = "20";
+    await expect(importBackup(backup)).rejects.toThrow("vente");
+  });
+});
+
+describe("paiement avec plusieurs moyens dans les sauvegardes", () => {
+  it("restaure les parts d'une vente et refuse une liste invalide", async () => {
+    const saleId = await saveSale({
+      lines: [{ productId: product.id, quantity: 1, unitPrice: 250 }],
+      date: new Date().toISOString(),
+      paymentMethod: "non_renseigne",
+      payments: [{ method: "especes", amountCents: 10_000 }, { method: "carte" }],
+      deliveryStatus: "non_requise",
+    });
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    await importBackup(backup);
+    expect((await db.sales.get(saleId))?.payments).toEqual([
+      { method: "especes", amountCents: 10_000 },
+      { method: "carte", amountCents: 15_000 },
+    ]);
+    backup.sales[0].payments = [backup.sales[0].payments[0]];
+    await expect(importBackup(backup)).rejects.toThrow("vente");
+  });
+
+  it("refuse des parts dont la somme n'est pas le montant encaissé", async () => {
+    await saveSale({
+      lines: [{ productId: product.id, quantity: 1, unitPrice: 250 }],
+      date: new Date().toISOString(),
+      paymentMethod: "non_renseigne",
+      payments: [{ method: "especes", amountCents: 10_000 }, { method: "carte" }],
+      deliveryStatus: "a_planifier",
+      deliveryFee: 12,
+    });
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    backup.sales[0].payments[1].amountCents = 15_000; // 26 200 due: 1 200 missing
+    await expect(importBackup(backup)).rejects.toThrow("vente");
+  });
+
+  it("restaure une vente partagée annulée", async () => {
+    const saleId = await saveSale({
+      lines: [{ productId: product.id, quantity: 1, unitPrice: 250 }],
+      date: new Date().toISOString(),
+      paymentMethod: "non_renseigne",
+      payments: [{ method: "especes", amountCents: 10_000 }, { method: "carte" }],
+      deliveryStatus: "a_planifier",
+      deliveryFee: 12,
+    });
+    await voidSale(saleId);
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    await importBackup(backup);
+    expect((await db.sales.get(saleId))?.payments?.[1].amountCents).toBe(16_200);
+  });
+});
+
+describe("rayons et préférences dans les sauvegardes", () => {
+  it("restaure les rayons et refuse des valeurs invalides", async () => {
+    await saveSettings({ rayons: ["Meubles", "Vêtements"], categoryRayons: { Robe: "Vêtements" } });
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    await saveSettings({ rayons: [], categoryRayons: {} });
+    await importBackup(backup);
+    const settings = await db.settings.get("main");
+    expect(settings?.rayons).toEqual(["Meubles", "Vêtements"]);
+    expect(settings?.categoryRayons).toEqual({ Robe: "Vêtements" });
+    await expect(importBackup({ ...backup, settings: { ...backup.settings, rayons: "x" } })).rejects.toThrow("réglages");
+    await expect(importBackup({ ...backup, settings: { ...backup.settings, categoryRayons: [] } })).rejects.toThrow("réglages");
+  });
+
+  it("garde la réponse TVA et la vue de cette machine", async () => {
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    await saveSettings({ vatAsked: 1, articlesView: "tableau" });
+    expect(JSON.stringify(await exportBackup())).not.toContain("articlesView");
+    await importBackup(backup);
+    const settings = await db.settings.get("main");
+    expect(settings?.vatAsked).toBe(1);
+    expect(settings?.articlesView).toBe("tableau");
+  });
+
+  it("restaure une ancienne sauvegarde sans toucher aux catégories", async () => {
+    const old = { ...(await exportBackup()), version: 5 as const, closures: undefined };
+    await importBackup(old);
+    expect((await db.products.get(product.id))?.category).toBe(product.category);
+    expect((await db.settings.get("main"))?.rayons).toBeUndefined();
   });
 });

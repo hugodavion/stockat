@@ -6,8 +6,9 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { writeRegisterArchive } = require("./registerArchiveFiles.cjs") as {
+const { writeRegisterArchive, writeReceiptsArchive } = require("./registerArchiveFiles.cjs") as {
   writeRegisterArchive: (root: string, csv: string, reason: string, now?: Date) => string[];
+  writeReceiptsArchive: (root: string, bookCsv: string, closuresCsv: string, reason: string, now?: Date) => string[];
 };
 
 let root = "";
@@ -40,5 +41,29 @@ describe("fichiers d'archive du registre", () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "stockat-registre-"));
     expect(() => writeRegisterArchive(root, "x", "../../ailleurs")).toThrow();
     expect(fs.existsSync(path.join(root, "registre"))).toBe(false);
+  });
+});
+
+describe("fichiers d'archive du livre des recettes", () => {
+  it("ecrit le livre courant, celui du mois et les clotures", () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "stockat-recettes-"));
+    writeReceiptsArchive(root, "livre", "clotures", "courant", new Date(2026, 11, 3, 9, 0));
+    const dir = path.join(root, "recettes");
+    expect(fs.readdirSync(dir).sort()).toEqual(["clotures.csv", "livre-des-recettes-2026-12.csv", "livre-des-recettes.csv"]);
+    expect(fs.readFileSync(path.join(dir, "clotures.csv"), "utf8")).toBe("clotures");
+    expect(fs.readFileSync(path.join(dir, "livre-des-recettes-2026-12.csv"), "utf8")).toBe("livre");
+  });
+
+  it("garde une copie datee du livre et des clotures avant une restauration", () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "stockat-recettes-"));
+    writeReceiptsArchive(root, "livre", "clotures", "avant-restauration", new Date(2026, 11, 3, 14, 5, 9));
+    const files = fs.readdirSync(path.join(root, "recettes"));
+    expect(files).toContain("livre-des-recettes-avant-restauration-2026-12-03-140509.csv");
+    expect(files).toContain("clotures-avant-restauration-2026-12-03-140509.csv");
+  });
+
+  it("refuse un motif inconnu", () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "stockat-recettes-"));
+    expect(() => writeReceiptsArchive(root, "a", "b", "autre")).toThrow();
   });
 });

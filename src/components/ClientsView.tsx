@@ -57,6 +57,7 @@ export function ClientsView() {
           <option value="tous">Tous</option>
           <option value="client">Clients</option>
           <option value="fournisseur">Fournisseurs</option>
+          <option value="deposant">Déposants</option>
         </select>
         <span className="toolbar-count">
           {filtered.length} fiche{filtered.length > 1 ? "s" : ""}
@@ -92,7 +93,7 @@ export function ClientsView() {
                   </td>
                   <td>
                     <span className={`pill ${party.kind === "client" ? "entree" : "sortie"}`}>
-                      {party.kind === "client" ? "Client" : "Fournisseur"}
+                      {party.kind === "client" ? "Client" : party.kind === "deposant" ? "Déposant" : "Fournisseur"}
                     </span>
                   </td>
                   <td>{party.phone || "-"}</td>
@@ -153,7 +154,10 @@ function PartyForm({
   reservations: ReturnType<typeof useInventory>["reservations"];
   openReceipt: (id: string) => void;
 }) {
-  const { parties } = useInventory();
+  const { parties, products } = useInventory();
+  // A depositor with pieces stays a depositor: changing the type would make the
+  // next deposit create a second card under the same name.
+  const lockedDepositor = party.kind === "deposant" && products.some((item) => item.consignment?.partyId === party.id);
   const exists = parties.some((item) => item.id === party.id);
   const [form, setForm] = useState({
     kind: party.kind,
@@ -197,7 +201,7 @@ function PartyForm({
         note: form.note.trim(),
         wishes: form.kind === "client" ? form.wishes.trim() : party.wishes,
         identity:
-          form.kind === "fournisseur" && Object.values(form.identity).some((value) => value?.trim())
+          form.kind !== "client" && Object.values(form.identity).some((value) => value?.trim())
             ? form.identity
             : party.identity,
         updatedAt: nowIso(),
@@ -249,13 +253,15 @@ function PartyForm({
         }}
       >
         <div className="two-col">
-          <Field label="Type">
+          <Field label="Type" hint={lockedDepositor ? "Ce déposant a des pièces en dépôt." : undefined}>
             <select
+              disabled={lockedDepositor}
               value={form.kind}
               onChange={(e) => setForm({ ...form, kind: e.target.value as PartyKind })}
             >
               <option value="client">Client</option>
               <option value="fournisseur">Fournisseur</option>
+              <option value="deposant">Déposant</option>
             </select>
           </Field>
           <Field label="Nom">

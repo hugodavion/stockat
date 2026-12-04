@@ -91,7 +91,7 @@ describe("migrations du registre", () => {
 
     const migrated = new InventoryDB(name);
     await migrated.open();
-    expect(migrated.verno).toBe(6);
+    expect(migrated.verno).toBe(7);
     expect(await migrated.products.get("p1")).toMatchObject({
       referenceNormalized: "tbl-001",
       material: "",
@@ -137,7 +137,7 @@ describe("migrations du registre", () => {
 
     const migrated = new InventoryDB(name);
     await migrated.open();
-    expect(migrated.verno).toBe(6);
+    expect(migrated.verno).toBe(7);
     const table = await migrated.products.get("p1");
     expect(table).toMatchObject({ photo: null, material: "Chêne", widthCm: 180 });
     expect(table?.photoIds).toHaveLength(1);
@@ -179,7 +179,7 @@ describe("migrations du registre", () => {
 
     const migrated = new InventoryDB(name);
     await migrated.open();
-    expect(migrated.verno).toBe(6);
+    expect(migrated.verno).toBe(7);
     // Same order as the register showed before (by date), voided purchase included.
     expect((await migrated.movements.get("a-early"))?.registerNumber).toBe(1);
     expect((await migrated.movements.get("a-void"))).toMatchObject({ registerNumber: 2, voidedAt: "2025-02-02T10:00:00.000Z" });
@@ -188,6 +188,46 @@ describe("migrations du registre", () => {
     expect(await migrated.movements.get("sale")).toMatchObject({ saleId: "s1", unitPriceCents: 25_000 });
     expect((await migrated.movements.get("sale"))?.registerNumber).toBeUndefined();
     expect(await migrated.products.get("p1")).toMatchObject({ name: "Table" });
+    migrated.close();
+  });
+
+  it("ajoute la table des clotures a une base 1.4 (v6) sans rien perdre", async () => {
+    const name = `stockat-migration-v6-${crypto.randomUUID()}`;
+    names.push(name);
+    // Base telle qu'elle existe chez un client en 1.4 (v6 only changed data, same indexes as v5).
+    const old = new Dexie(name);
+    old.version(6).stores({
+      products: "id, &referenceNormalized, reference, category, archived, name, status, storageLocation",
+      movements:
+        "id, productId, date, type, reason, partyId, receiptNumber, voidedAt, saleId, inventorySessionId, [partyId+date]",
+      settings: "id",
+      parties: "id, kind, name, [kind+nameNormalized]",
+      sales: "id, receiptNumber, date, partyId, status, paymentMethod, deliveryStatus, [partyId+date]",
+      reservations: "id, productId, partyId, status, expiresAt, [productId+status], [partyId+createdAt]",
+      restorationCosts: "id, productId, date, kind, voidedAt, [productId+date]",
+      inventorySessions: "id, status, startedAt",
+      inventoryCounts: "id, sessionId, productId, movementId, &[sessionId+productId]",
+      photos: "id, productId",
+    });
+    await old.open();
+    await old.table("products").add({ ...product, referenceNormalized: "tbl-001" });
+    const sale = { id: "s1", receiptNumber: "INV-2025-0001", date: movement.date, status: "active", paymentMethod: "especes" };
+    await old.table("sales").add(sale);
+    await old.table("movements").bulkAdd([
+      { ...movement, id: "sale", saleId: "s1", unitPriceCents: 25_000 },
+      { ...movement, id: "buy", type: "entree", reason: "achat", registerNumber: 1 },
+    ]);
+    old.close();
+
+    const migrated = new InventoryDB(name);
+    await migrated.open();
+    expect(migrated.verno).toBe(7);
+    expect(await migrated.sales.get("s1")).toEqual(sale);
+    expect(await migrated.movements.get("sale")).toMatchObject({ saleId: "s1", unitPriceCents: 25_000 });
+    expect(await migrated.movements.get("buy")).toMatchObject({ registerNumber: 1 });
+    expect(await migrated.products.get("p1")).toMatchObject({ name: "Table" });
+    // Nothing is closed by the migration itself: closures are optional and made at startup.
+    expect(await migrated.closures.count()).toBe(0);
     migrated.close();
   });
 });

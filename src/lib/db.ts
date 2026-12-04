@@ -5,6 +5,7 @@ import { newId } from "@/lib/format";
 import { SETTINGS_DEFAULTS, withSettings } from "@/lib/settings";
 import { stockOf } from "@/lib/stock";
 import type {
+  DayClosure,
   InventoryCount,
   InventorySession,
   Movement,
@@ -28,6 +29,7 @@ export class InventoryDB extends Dexie {
   restorationCosts!: Table<RestorationCost, string>;
   inventorySessions!: Table<InventorySession, string>;
   inventoryCounts!: Table<InventoryCount, string>;
+  closures!: Table<DayClosure, string>;
 
   constructor(name = "comptoir-atelier") {
     super(name);
@@ -232,6 +234,9 @@ export class InventoryDB extends Dexie {
           await tx.table("movements").update(move.id, { registerNumber: move.registerNumber });
         }
       });
+    // v7 (1.5.0): day closures of the receipts book (optional setting). Only a
+    // new table: nothing existing is touched, closures are made at startup.
+    this.version(7).stores({ closures: "id, day" });
   }
 }
 

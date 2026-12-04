@@ -8,7 +8,7 @@ import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
 import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { formatDate, money, qty } from "@/lib/format";
-import { voidMovement } from "@/lib/movements";
+import { isConsignmentMove, voidMovement } from "@/lib/movements";
 import { voidSale } from "@/lib/sales";
 import type { MovementType } from "@/lib/types";
 
@@ -190,7 +190,7 @@ export function MouvementsView() {
                           Bon de vente
                         </button>
                       ) : null}
-                      {!move.voidedAt && !move.saleId && product?.archived !== 1 ? <button
+                      {!move.voidedAt && !move.saleId && product?.archived !== 1 && !isConsignmentMove(move) ? <button
                         type="button"
                         className="text-btn"
                         onClick={() =>
@@ -204,7 +204,7 @@ export function MouvementsView() {
                       >
                         Corriger
                       </button> : null}
-                      {!move.voidedAt ? (
+                      {!move.voidedAt && !isConsignmentMove(move) ? (
                         <button type="button" className="text-btn" onClick={() => void cancel(move.id)}>
                           Annuler
                         </button>

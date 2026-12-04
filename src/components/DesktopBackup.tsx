@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { exportBackup, listPhotoIds } from "@/lib/backup";
 import { db, inventoryBus } from "@/lib/db";
+import { closePastDays } from "@/lib/closuresStore";
+import { archiveReceipts } from "@/lib/receiptsArchiveStore";
 import { archiveRegister } from "@/lib/registerArchiveStore";
 import type { Settings } from "@/lib/types";
 
@@ -45,12 +47,31 @@ export function DesktopBackup({ settings, ready }: { settings?: Settings; ready:
         try {
           // Sans les photos : elles sont copiees une seule fois, en fichiers,
           // a cote de la sauvegarde (voir syncPhotos).
+          // Close the old days first so the backup carries them (optional setting).
+          await closePastDays().catch((error: unknown) => console.error(error));
           const data = await exportBackup({ photos: false });
           await window.stockat?.saveBackup(JSON.stringify(data));
           await syncPhotos();
+          // The backup itself is done: a failing archive copy below gets its own
+          // message instead of claiming that the backup failed.
+          const archiveErrors: string[] = [];
           // Copy of the purchase register with fingerprints (Documents › Stockat › sauvegardes › registre).
-          await archiveRegister("courant");
-          if (active) setError("");
+          await archiveRegister("courant").catch((error: unknown) => {
+            console.error(error);
+            archiveErrors.push("registre des achats");
+          });
+          // Same for the receipts book and its day closures (… › sauvegardes › recettes).
+          await archiveReceipts("courant").catch((error: unknown) => {
+            console.error(error);
+            archiveErrors.push("livre des recettes");
+          });
+          if (active) {
+            setError(
+              archiveErrors.length
+                ? `Sauvegarde faite, mais la copie du ${archiveErrors.join(" et du ")} n’a pas pu être enregistrée.`
+                : "",
+            );
+          }
         } catch (saveError) {
           console.error(saveError);
           if (active) {

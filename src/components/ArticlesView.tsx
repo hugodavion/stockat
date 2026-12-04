@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
+import { ArticlesTable } from "@/components/ArticlesTable";
+import { MoreActions } from "@/components/MoreActions";
 import { openPhotoPhone } from "@/components/PhotoPhone";
 import { Button, Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
+import { categoriesOf, filterByRayon, rayonList, rayonOf, shownRayon } from "@/lib/rayons";
 import { categoryList } from "@/lib/categories";
+import { saveSettings } from "@/lib/db";
 import { isDesktop } from "@/lib/desktop";
 import { money, qty } from "@/lib/format";
 import { buildRows, daysSince, DEFAULT_DORMANT_DAYS } from "@/lib/stock";
@@ -30,6 +34,11 @@ export function ArticlesView() {
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop, () => false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("tous");
+  // Rayon filter (Meubles, Vêtements…), shown only when the shop has several rayons.
+  const [chosenRayon, setRayon] = useState("tous");
+  // Back to all rayons if the chosen one was renamed or removed meanwhile.
+  const rayon = shownRayon(chosenRayon, settings);
+  const rayons = rayonList(settings);
   const [status, setStatus] = useState<"tous" | ProductStatus>(() => {
     const raw = params.get("statut");
     return STATUSES.includes(raw as ProductStatus) ? (raw as ProductStatus) : "tous";
@@ -40,6 +49,8 @@ export function ArticlesView() {
   const dormantDays = settings?.dormantDays ?? DEFAULT_DORMANT_DAYS;
   // Shop mode: customers may see this screen, so purchase prices and margins can be hidden.
   const hidePurchase = Boolean(settings?.hidePurchasePrices);
+  // Cards or table: remembered on this computer (not in backups), cards by default.
+  const asTable = settings?.articlesView === "tableau";
   const dormantCount = rows.filter((item) => (daysSince(item.inStockSince) ?? 0) >= dormantDays).length;
   const archivedRows = useMemo(
     () => buildRows(products, movements, true).filter((item) => item.archived === 1),
@@ -69,6 +80,7 @@ export function ArticlesView() {
       if (onlyAlert && !item.isAlert) return false;
       if (onlyDormant && (daysSince(item.inStockSince) ?? 0) < dormantDays) return false;
       if (category !== "tous" && item.category !== category) return false;
+      if (rayon !== "tous" && rayonOf(item.category, settings) !== rayon) return false;
       if (status !== "tous" && item.status !== status) return false;
       if (!q) return true;
       return (
@@ -77,7 +89,7 @@ export function ArticlesView() {
         item.description.toLowerCase().includes(q)
       );
     });
-  }, [sourceRows, search, category, onlyAlert, onlyDormant, dormantDays, status]);
+  }, [sourceRows, search, category, rayon, settings, onlyAlert, onlyDormant, dormantDays, status]);
 
   const totals = useMemo(
     () =>
@@ -94,7 +106,11 @@ export function ArticlesView() {
       ),
     [filtered],
   );
-  const categories = useMemo(() => categoryList(settings, products), [settings, products]);
+  // The category filter lists the shown rayon's categories only, so the two filters never contradict.
+  const categories = useMemo(
+    () => (rayon === "tous" ? categoryList(settings, products) : categoriesOf(rayon, settings, products)),
+    [rayon, settings, products],
+  );
 
   if (!ready) {
     return (
@@ -111,7 +127,7 @@ export function ArticlesView() {
           <p className="eyebrow">Le catalogue</p>
           <h1>Articles</h1>
           <p className="page-hint">
-            Nouvel article : créer la fiche d'un meuble. Achat : noter l'arrivée d'un meuble déjà dans le catalogue.
+            Nouvel article : créer la fiche d'un article. Achat : noter l'arrivée d'un article déjà dans le catalogue.
           </p>
         </div>
         <div className="page-actions">
@@ -127,6 +143,37 @@ export function ArticlesView() {
         </div>
       </header>
 
+      <div className="segmented view-switch" role="group" aria-label="Affichage">
+        {(["cartes", "tableau"] as const).map((view) => (
+          <button
+            key={view}
+            type="button"
+            className={(view === "tableau") === asTable ? "on" : ""}
+            aria-pressed={(view === "tableau") === asTable}
+            onClick={() => void saveSettings({ articlesView: view })}
+          >
+            {view === "cartes" ? "Cartes" : "Tableau"}
+          </button>
+        ))}
+      </div>
+      {rayons.length > 1 ? (
+        <div className="segmented rayon-tabs" role="group" aria-label="Rayon">
+          {["tous", ...rayons].map((item) => (
+            <button
+              key={item}
+              type="button"
+              className={rayon === item ? "on" : ""}
+              aria-pressed={rayon === item}
+              onClick={() => {
+                setRayon(item);
+                setCategory("tous");
+              }}
+            >
+              {item === "tous" ? "Tous les rayons" : item} · {qty(filterByRayon(rows, item, settings).length)}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="filter-bar">
         <fieldset className="status-chips">
           <legend className="sr-only">Filtrer les articles</legend>
@@ -180,7 +227,7 @@ export function ArticlesView() {
           className="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Rechercher un meuble, une référence..."
+          placeholder="Rechercher un article, une référence..."
         />
         <label className="sr-only" htmlFor="articles-categorie">
           Filtrer par catégorie
@@ -196,7 +243,7 @@ export function ArticlesView() {
           ))}
         </select>
         <span className="toolbar-count" role="status" aria-live="polite">
-          {filtered.length} meuble{filtered.length > 1 ? "s" : ""}
+          {filtered.length} article{filtered.length > 1 ? "s" : ""}
         </span>
         {filtered.length > 0 ? (
           <Button type="button" variant="secondary" onClick={() => openLabels(filtered.map((item) => item.id))}>
@@ -230,7 +277,7 @@ export function ArticlesView() {
           title={rows.length === 0 ? "Aucun article pour l'instant" : "Aucun résultat"}
           text={
             rows.length === 0
-              ? "Nouvel article : créer la fiche d'un meuble (nom, prix, photo). Achat : noter l'arrivée d'un meuble déjà dans le catalogue."
+              ? "Nouvel article : créer la fiche d'un article (nom, prix, photo). Achat : noter l'arrivée d'un article déjà dans le catalogue."
               : "Essayez un autre mot ou un autre filtre."
           }
           action={
@@ -238,6 +285,17 @@ export function ArticlesView() {
               <Button onClick={() => openProduct()}>Ajouter le premier article</Button>
             ) : undefined
           }
+        />
+      ) : asTable ? (
+        <ArticlesTable
+          items={filtered}
+          hidePurchase={hidePurchase}
+          rayonOf={rayons.length > 1 ? (category) => rayonOf(category, settings) : null}
+          onOpen={(id) => openProduct(id)}
+          onSell={(id) => openMovement({ type: "sortie", productId: id, reason: "vente" })}
+          onBuy={(id) => openMovement({ type: "entree", productId: id, reason: "achat" })}
+          onReserve={(id) => openReservation(id)}
+          onLabel={(id) => openLabel(id)}
         />
       ) : (
         <div className="catalog">
@@ -303,6 +361,7 @@ function ArticleCard({
       <div className="article-body">
         <div className="article-top">
           <span className={`pill status-${item.status}`}>{STATUS_LABEL[item.status]}</span>
+          {item.consignment ? <span className="pill" title="Article en dépôt-vente">Dépôt</span> : null}
           <small>{item.reference}</small>
         </div>
         <button type="button" className="article-title" onClick={onOpen}>
@@ -347,41 +406,5 @@ function ArticleCard({
         </div>
       </div>
     </article>
-  );
-}
-
-/**
- * Secondary card actions behind one button, so each card shows only the two
- * actions used every day (Vendre, Fiche). Closes after a choice or a click elsewhere.
- */
-function MoreActions({ actions }: { actions: { label: string; onClick: () => void; disabled?: boolean }[] }) {
-  const ref = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    const close = (event: MouseEvent) => {
-      if (ref.current?.open && !ref.current.contains(event.target as Node)) ref.current.open = false;
-    };
-    document.addEventListener("click", close);
-    return () => document.removeEventListener("click", close);
-  }, []);
-  return (
-    <details className="more-actions" ref={ref}>
-      <summary className="btn btn-ghost" title="Imprimer l'étiquette, réserver, noter un achat">Plus</summary>
-      <div className="more-actions-menu" role="menu">
-        {actions.map((action) => (
-          <button
-            key={action.label}
-            type="button"
-            role="menuitem"
-            disabled={action.disabled}
-            onClick={() => {
-              if (ref.current) ref.current.open = false;
-              action.onClick();
-            }}
-          >
-            {action.label}
-          </button>
-        ))}
-      </div>
-    </details>
   );
 }

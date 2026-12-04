@@ -1,23 +1,27 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { Button, Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
+import { VatQuestion } from "@/components/VatQuestion";
+import { needsVatQuestion } from "@/lib/vatQuestion";
 import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { formatDate, formatDateLong, isSameMonth, isSameYear, money, qty, nowIso } from "@/lib/format";
 import { deliveryOf } from "@/lib/settlement";
-import { splitMovementMoney } from "@/lib/vat";
-import { daysSince, DEFAULT_DORMANT_DAYS } from "@/lib/stock";
+import { daysSince, DEFAULT_DORMANT_DAYS, saleCost } from "@/lib/stock";
 import { formatAge } from "@/lib/format-age";
 import { wishMatches } from "@/lib/clients";
 import { pendingDeliveries, reservationsEndingSoon, todaySales } from "@/lib/dashboard";
 import { bumpInventory, db } from "@/lib/db";
-import { MARGIN_MODES, marginLabel, marginModeOf, pickMargin } from "@/lib/margin";
+import { MARGIN_MODES, marginLabel, marginModeOf, pickMargin, revenueParts } from "@/lib/margin";
 
 export function DashboardView() {
   const { stats, alerts, recent, rows, products, movements, sales: saleDocs, settings, parties, reservations, ready } = useInventory();
   const dormantDays = settings?.dormantDays ?? DEFAULT_DORMANT_DAYS;
+  // "Je verrai plus tard" hides the VAT question until the next start.
+  const [vatLater, setVatLater] = useState(false);
   const dormant = rows
     .filter((row) => (daysSince(row.inStockSince) ?? 0) >= dormantDays)
     .sort((a, b) => (a.inStockSince ?? "").localeCompare(b.inStockSince ?? ""));
@@ -42,10 +46,12 @@ export function DashboardView() {
   const sales = movements.filter(
     (move) => !move.voidedAt && move.type === "sortie" && move.reason === "vente",
   );
+  const byId = new Map(products.map((item) => [item.id, item]));
   const sumPeriod = (predicate: (date: string) => boolean) =>
     sales.filter((move) => predicate(move.date)).reduce(
       (sum, move) => {
-        const parts = splitMovementMoney(move);
+        // Consigned pieces count for their commission; HT + VAT adds up to TTC (as on the CA page).
+        const parts = revenueParts(move, saleCost(move, byId), settings);
         return { ht: sum.ht + parts.ht, vat: sum.vat + parts.vat, ttc: sum.ttc + parts.ttc };
       },
       { ht: 0, vat: 0, ttc: 0 },
@@ -67,7 +73,6 @@ export function DashboardView() {
   });
   const month = combine(sumPeriod((date) => isSameMonth(date)), deliveryPeriod((date) => isSameMonth(date)));
   const year = combine(sumPeriod((date) => isSameYear(date)), deliveryPeriod((date) => isSameYear(date)));
-  const byId = new Map(products.map((item) => [item.id, item]));
 
   if (!ready) return <div className="page-loading">Chargement…</div>;
 
@@ -91,7 +96,7 @@ export function DashboardView() {
       {rows.length === 0 ? (
         <Empty
           title="Votre catalogue est vide"
-          text="Nouvel article pour créer la fiche. Achat ensuite, quand le meuble est déjà au catalogue."
+          text="Nouvel article pour créer la fiche. Achat ensuite, quand l'article est déjà au catalogue."
           action={
             <div className="page-actions">
               <Button onClick={() => openProduct()}>Nouvel article</Button>
@@ -103,6 +108,9 @@ export function DashboardView() {
         />
       ) : (
         <>
+      {needsVatQuestion(settings) && !vatLater ? (
+        <VatQuestion onAnswered={() => undefined} onLater={() => setVatLater(true)} />
+      ) : null}
       <section className="panel today-panel">
         <div className="panel-head">
           <h2>Aujourd&apos;hui</h2>
@@ -124,7 +132,7 @@ export function DashboardView() {
                 {matches.length ? (
                   <li>
                     <a href="#clients-a-prevenir">
-                      Prévenir {matches.length} client{matches.length > 1 ? "s" : ""} : un meuble qu&apos;ils cherchent est arrivé
+                      Prévenir {matches.length} client{matches.length > 1 ? "s" : ""} : un article qu&apos;ils cherchent est arrivé
                     </a>
                   </li>
                 ) : null}

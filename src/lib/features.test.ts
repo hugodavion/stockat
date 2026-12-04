@@ -136,6 +136,11 @@ describe("clients", () => {
     expect(summary.total).toBe(150);
     expect(summary.visits).toBe(1);
   });
+
+  it("compte le prix paye d'un meuble en depot, pas la commission", () => {
+    const sales = [move({ type: "sortie", reason: "vente", partyId: "c1", unitPrice: 250, saleId: "s1", consignmentCommissionCents: 7500 })];
+    expect(clientSummary(client, sales).total).toBe(250);
+  });
 });
 
 describe("registre des achats", () => {
