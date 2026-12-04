@@ -13,6 +13,7 @@ import type {
 import { formatMonth, isSameMonth, isSameYear, monthKey } from "@/lib/format";
 import { addMargins, EMPTY_MARGINS, pickMargin, saleMargins, type MarginSet } from "@/lib/margin";
 import { deliveryOf } from "@/lib/settlement";
+import type { SchemeSettings } from "@/lib/vat";
 
 export function stockOf(product: Product, movements: Movement[]) {
   let entries = 0;
@@ -179,6 +180,8 @@ export function buildStats(
   sales: Sale[] = [],
   /** Marge mise en avant. Absent = calcul historique (prix tel que saisi). */
   marginMode?: MarginMode,
+  /** Regime de TVA de la boutique, pour lire la marge des lignes a TVA normale. */
+  vatSettings?: SchemeSettings,
 ): InventoryStats {
   const months: MonthPoint[] = [];
   const now = new Date();
@@ -233,7 +236,7 @@ export function buildStats(
     if (!revenue) continue;
     if (move.saleId && !firstLineOfSale.has(move.saleId)) firstLineOfSale.set(move.saleId, move);
     const cost = saleCost(move, productsById);
-    add(move.date, revenue, cost, saleMargins(move, cost), true);
+    add(move.date, revenue, cost, saleMargins(move, cost, vatSettings), true);
   }
 
   for (const sale of sales) {

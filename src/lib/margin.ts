@@ -52,7 +52,7 @@ const round = (value: number) => Math.round(value * 100) / 100;
  * dont la TVA est recuperable : sa marge se lit en HT. La marque est figee a la
  * vente, donc changer de regime plus tard ne change pas les marges passees.
  */
-export function saleMargins(sold: Movement, cost: number): MarginSet {
+export function saleMargins(sold: Movement, cost: number, settings?: SchemeSettings): MarginSet {
   // A consigned piece: the margin is the commission (its cost is 0 at sale time).
   const move = shopSale(sold);
   const parts = splitMovementMoney(move);
@@ -67,6 +67,12 @@ export function saleMargins(sold: Movement, cost: number): MarginSet {
       : cost;
     const costHt = (purchase * 100) / (100 + parts.rate) + (cost - purchase);
     const ht = round(parts.ht - costHt);
+    return { entered: entered - cost, ttc: grossTtc, ht, vatOnMargin: ht, vatDueOnMargin: 0 };
+  }
+  // A line sold with normal VAT before the shop joined the margin scheme: its
+  // purchase price was typed HT, nothing to take off, and no VAT due on its margin.
+  if (settings?.vatMarginScheme && !settings.vatExempt && lineScheme(move, settings) === "normale") {
+    const ht = round(parts.ht - cost);
     return { entered: entered - cost, ttc: grossTtc, ht, vatOnMargin: ht, vatDueOnMargin: 0 };
   }
   const vatDueOnMargin = grossTtc > 0 ? round((grossTtc * parts.rate) / (100 + parts.rate)) : 0;
@@ -92,7 +98,7 @@ export function revenueParts(
 ): { ttc: number; ht: number; vat: number; vatDueOnMargin: number } {
   const move = shopSale(sold);
   const ttc = splitMovementMoney(move).ttc;
-  const vatDueOnMargin = lineScheme(move, settings) === "marge" ? saleMargins(sold, cost).vatDueOnMargin : 0;
+  const vatDueOnMargin = lineScheme(move, settings) === "marge" ? saleMargins(sold, cost, settings).vatDueOnMargin : 0;
   const vat = collectedVat(move, settings).vat;
   return { ttc, ht: round(ttc - vat - vatDueOnMargin), vat, vatDueOnMargin };
 }
