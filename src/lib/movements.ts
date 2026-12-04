@@ -244,7 +244,7 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
         // Correcting a sale of the same article keeps the VAT it was sold with.
         ...(isSale
           ? editing && editing.reason === "vente" && editing.productId === productId
-            ? { vatRate: editing.vatRate, vatScheme: editing.vatScheme }
+            ? { vatRate: editing.vatRate, vatScheme: editing.vatScheme, purchaseVatRecoverable: editing.purchaseVatRecoverable }
             : saleVat(product, settings)
           : {}),
         receiptNumber: isSale ? nextReceiptNumber(allMovements, date) : undefined,

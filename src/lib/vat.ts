@@ -54,12 +54,15 @@ export function lineScheme(move: Pick<Movement, "vatScheme">, settings?: SchemeS
 export function saleVat(
   product: Pick<Product, "vatRate" | "vatScheme" | "consignment">,
   settings?: Settings | null,
-): { vatRate: number; vatScheme: VatScheme } {
+): { vatRate: number; vatScheme: VatScheme; purchaseVatRecoverable?: true } {
   const shopRate = vatRateOf(settings);
   const shopScheme: VatScheme = settings?.vatMarginScheme && !settings?.vatExempt ? "marge" : "normale";
   if (product.consignment || settings?.vatExempt) return { vatRate: shopRate, vatScheme: shopScheme };
   if (product.vatScheme === "normale" && Number.isFinite(product.vatRate) && product.vatRate! >= 0) {
-    return { vatRate: product.vatRate!, vatScheme: "normale" };
+    // In a margin-scheme shop, such a piece was bought from a pro with VAT it can recover.
+    return shopScheme === "marge"
+      ? { vatRate: product.vatRate!, vatScheme: "normale", purchaseVatRecoverable: true }
+      : { vatRate: product.vatRate!, vatScheme: "normale" };
   }
   return { vatRate: shopRate, vatScheme: shopScheme };
 }

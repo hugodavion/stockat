@@ -258,7 +258,8 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       !validNumber(value.unitPrice, { min: 0 }) ||
       !validText(value.date, 100) ||
       Number.isNaN(new Date(value.date).getTime()) ||
-      (value.vatScheme !== undefined && !VAT_SCHEMES.has(value.vatScheme))
+      (value.vatScheme !== undefined && !VAT_SCHEMES.has(value.vatScheme)) ||
+      (value.purchaseVatRecoverable !== undefined && typeof value.purchaseVatRecoverable !== "boolean")
     ) {
       throw new Error("Un mouvement de la sauvegarde est invalide.");
     }
