@@ -10,7 +10,7 @@ import { formatDate, money, monthKey, qty } from "@/lib/format";
 import { deliveryOf } from "@/lib/settlement";
 import { collectedVat, rateLabel, splitMovementMoney } from "@/lib/vat";
 import { addMargins, EMPTY_MARGINS, MARGIN_MODES, marginLabel, marginModeOf, pickMargin, revenueParts, saleMargins } from "@/lib/margin";
-import { deliveryMargins, saleCost, saleRevenue } from "@/lib/stock";
+import { deliveryLine, deliveryMargins, saleCost, saleRevenue } from "@/lib/stock";
 import { shopSale } from "@/lib/consignment";
 
 type Period = "mois" | "annee" | "tout";
@@ -314,16 +314,16 @@ export function CaView() {
                   );
                 })}
                 {saleDocs.filter((sale) => sale.status !== "voided" && sale.deliveryFeeCents > 0 && sales.some((move) => move.saleId === sale.id)).map((sale) => {
-                  const amount = deliveryOf(sale, sales.find((move) => move.saleId === sale.id)).entered;
+                  const line = deliveryLine(sale, sales.find((move) => move.saleId === sale.id), settings?.marginMode);
                   return (
                     <tr key={`${sale.id}-livraison`}>
                       <td>{formatDate(sale.date)}</td>
                       <td>Livraison</td>
                       <td>{sale.customerName || "-"}</td>
                       <td className="num">{qty(1)}</td>
-                      <td className="num">{money(amount)}</td>
-                      <td className="num">{money(amount)}</td>
-                      <td className="num">{money(amount)}</td>
+                      <td className="num">{money(line.entered)}</td>
+                      <td className="num">{money(line.ttc)}</td>
+                      <td className="num">{money(line.margin)}</td>
                       <td className="num">
                         <button type="button" className="text-btn" onClick={() => openReceipt(sale.id)}>Bon</button>
                       </td>
