@@ -58,6 +58,7 @@ Paiement avec plusieurs moyens
 
 Corrections
 - Les textes parlent d'« articles » plutôt que de « meubles », puisque la boutique peut aussi vendre des vêtements.
+- Tableau de bord et page Chiffre d'affaires : la marge après TVA sur la marge s'appelle « nette » (« TVA sur marge 60 € » se lisait comme un montant de TVA).
 - Un SIREN écrit avec des points ou des tirets (123.456.789) est reconnu.
 - Une référence en code-barres (plus de 12 chiffres) n'est plus prise pour une numérotation à suivre.
 - Une sauvegarde contenant un achat enregistré depuis la fiche article (case « Enregistrer l'achat ») pouvait être refusée à la restauration. Elle se restaure maintenant normalement.

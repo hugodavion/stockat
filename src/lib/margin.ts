@@ -26,7 +26,7 @@ export const MARGIN_MODES: { id: MarginMode; label: string; short: string; hint:
   {
     id: "tva-marge",
     label: "Marge nette (TVA sur marge)",
-    short: "TVA sur marge",
+    short: "nette",
     hint: "Marge TTC moins la TVA due sur cette marge. Régime courant pour l'occasion achetée à des particuliers.",
   },
 ];
