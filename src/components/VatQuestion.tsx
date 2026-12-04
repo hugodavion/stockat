@@ -26,7 +26,7 @@ export function VatQuestion({ onAnswered, onLater }: { onAnswered: () => void; o
     <section className="panel vat-question" aria-labelledby="vat-question-title">
       <h2 id="vat-question-title">Votre boutique facture-t-elle la TVA ?</h2>
       <p className="muted">
-        Une seule fois : la réponse est gardée et règle vos bons de vente. Vous pourrez la changer dans Réglages › TVA.
+        Une seule fois : la réponse est gardée et règle vos bons de vente. Vous pourrez la changer dans Réglages › Boutique et bon de vente.
       </p>
       <div className="page-actions">
         {VAT_ANSWERS.map((item) => (
