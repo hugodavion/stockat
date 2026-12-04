@@ -8,7 +8,7 @@ import { openPhotoPhone } from "@/components/PhotoPhone";
 import { Button, Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
-import { filterByRayon, rayonList, rayonOf } from "@/lib/rayons";
+import { filterByRayon, rayonList, rayonOf, shownRayon } from "@/lib/rayons";
 import { categoryList } from "@/lib/categories";
 import { saveSettings } from "@/lib/db";
 import { isDesktop } from "@/lib/desktop";
@@ -35,7 +35,9 @@ export function ArticlesView() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("tous");
   // Rayon filter (Meubles, Vêtements…), shown only when the shop has several rayons.
-  const [rayon, setRayon] = useState("tous");
+  const [chosenRayon, setRayon] = useState("tous");
+  // Back to all rayons if the chosen one was renamed or removed meanwhile.
+  const rayon = shownRayon(chosenRayon, settings);
   const rayons = rayonList(settings);
   const [status, setStatus] = useState<"tous" | ProductStatus>(() => {
     const raw = params.get("statut");

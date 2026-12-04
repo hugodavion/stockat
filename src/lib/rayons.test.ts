@@ -10,6 +10,8 @@ import {
   renameCategoryRayon,
   renameRayon,
   withClothingRayon,
+  hasClothingRayon,
+  shownRayon,
 } from "@/lib/rayons";
 import { withSettings } from "@/lib/settings";
 
@@ -58,5 +60,23 @@ describe("filtre par rayon", () => {
     expect(filterByRayon(items, "Vêtements", settings)).toEqual([{ category: "Robe" }]);
     expect(filterByRayon(items, "Meubles", settings)).toEqual([{ category: "Table" }, { category: "Pull" }]);
     expect(filterByRayon(items, "tous", settings)).toHaveLength(3);
+  });
+});
+
+describe("rayon déjà créé à la main ou renommé", () => {
+  it("réutilise un rayon « vêtements » écrit autrement au lieu d'en créer un second", () => {
+    const settings = withSettings(withClothingRayon({ rayons: ["Meubles", "vêtements"] }));
+    expect(settings.rayons).toEqual(["Meubles", "vêtements"]);
+    expect(rayonOf("Robe", settings)).toBe("vêtements");
+    expect(hasClothingRayon({ rayons: ["Meubles", "VÊTEMENTS"] })).toBe(true);
+    expect(hasClothingRayon({})).toBe(false);
+  });
+
+  it("revient à « tous » quand l'onglet choisi n'existe plus", () => {
+    const settings = { rayons: ["Meubles", "Mode"] };
+    expect(shownRayon("Vêtements", settings)).toBe("tous");
+    expect(shownRayon("Mode", settings)).toBe("Mode");
+    expect(shownRayon("tous", settings)).toBe("tous");
+    expect(shownRayon("Mode", {})).toBe("tous");
   });
 });

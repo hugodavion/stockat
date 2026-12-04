@@ -9,7 +9,7 @@ import { CONSIGNMENT_STATE_LABEL, termsText } from "@/lib/consignment";
 import { depositorGroups, groupsForRayon, type DepositPiece } from "@/lib/depositorGroups";
 import { cancelPayout, recordPayout, returnToDepositor } from "@/lib/deposits";
 import { formatDate, money, parseAmount, qty } from "@/lib/format";
-import { rayonList } from "@/lib/rayons";
+import { rayonList, shownRayon } from "@/lib/rayons";
 import type { PaymentMethod } from "@/lib/types";
 
 type Piece = DepositPiece;
@@ -26,11 +26,13 @@ export function ConsignmentView() {
   const [message, setMessage] = useState("");
   const [printDoc, setPrintDoc] = useState<DepositDoc | null>(null);
 
-  const [rayon, setRayon] = useState("tous");
+  const [chosenRayon, setRayon] = useState("tous");
   const rayons = rayonList(settings);
   const groups = useMemo(() => depositorGroups(products, movements, parties, new Date()), [products, movements, parties]);
   // Tabs only filter the listed pieces; amounts owed stay per depositor (all rayons).
-  const visible = groupsForRayon(groups, rayons.length > 1 ? rayon : "tous", settings, showAll);
+  // Back to "Tout" if the chosen rayon was renamed or removed meanwhile.
+  const rayon = shownRayon(chosenRayon, settings);
+  const visible = groupsForRayon(groups, rayon, settings, showAll);
 
   async function run(action: () => Promise<void>, done: string) {
     setMessage("");

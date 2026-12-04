@@ -42,17 +42,39 @@ export function filterByRayon<T extends { category: string }>(items: T[], rayon:
   return items.filter((item) => rayonOf(item.category, settings) === rayon);
 }
 
+/** The shop's clothing rayon however it was typed ("vêtements"), or undefined. */
+const clothingRayonIn = (settings: RayonSettings) =>
+  rayonList(settings).find((name) => key(name) === key(CLOTHING_RAYON));
+
+/** Whether the shop already has a Vêtements rayon (any letter case). */
+export function hasClothingRayon(settings: RayonSettings): boolean {
+  return Boolean(clothingRayonIn(settings));
+}
+
+/**
+ * The rayon tab to show: the chosen one, or "tous" once it no longer exists
+ * (renamed or removed in Réglages), so the list never stays empty for nothing.
+ */
+export function shownRayon(chosen: string, settings: RayonSettings): string {
+  const rayons = rayonList(settings);
+  return rayons.length > 1 && rayons.includes(chosen) ? chosen : "tous";
+}
+
 /** Adds the Vêtements rayon and its usual categories (nothing twice). */
 export function withClothingRayon(settings: RayonSettings): RayonPatch {
   const rayons = rayonList(settings);
-  const nextRayons = rayons.includes(CLOTHING_RAYON) ? rayons : [...rayons, CLOTHING_RAYON];
+  // Reuse a rayon the shop typed itself ("vêtements"): adding a second one would be
+  // merged away by the settings normalization, leaving the categories unfiled.
+  const existing = clothingRayonIn(settings);
+  const target = existing ?? CLOTHING_RAYON;
+  const nextRayons = existing ? rayons : [...rayons, CLOTHING_RAYON];
   const categories = categoryList(settings);
   const known = new Set(categories.map(key));
   const categoryRayons = { ...settings?.categoryRayons };
   for (const name of CLOTHING_CATEGORIES) {
     if (!known.has(key(name))) categories.push(name);
     // An existing category of that name keeps its rayon if the shop filed it elsewhere.
-    if (!Object.keys(categoryRayons).some((item) => key(item) === key(name))) categoryRayons[name] = CLOTHING_RAYON;
+    if (!Object.keys(categoryRayons).some((item) => key(item) === key(name))) categoryRayons[name] = target;
   }
   return { rayons: nextRayons, categories, categoryRayons };
 }
