@@ -33,7 +33,7 @@ export function splitMovementMoney(move: Movement) {
 /** Rates offered on the article form, French usual rates first. */
 export const VAT_RATE_CHOICES = [20, 10, 5.5, 2.1, 0];
 
-type SchemeSettings = Pick<Settings, "vatExempt" | "vatMarginScheme"> | null | undefined;
+export type SchemeSettings = Pick<Settings, "vatExempt" | "vatMarginScheme"> | null | undefined;
 
 /**
  * How a sale line is read. A franchise shop charges no VAT at all, whatever was

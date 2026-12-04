@@ -1,5 +1,5 @@
 import { shopSale } from "@/lib/consignment";
-import { splitMovementMoney } from "@/lib/vat";
+import { collectedVat, lineScheme, splitMovementMoney, type SchemeSettings } from "@/lib/vat";
 import type { MarginMode, Movement, Settings } from "@/lib/types";
 
 /**
@@ -77,6 +77,24 @@ export function saleMargins(sold: Movement, cost: number): MarginSet {
     vatOnMargin: grossTtc - vatDueOnMargin,
     vatDueOnMargin,
   };
+}
+
+/**
+ * Revenue of a sale line, split so that HT + collected VAT + VAT due on the
+ * margin always gives back the TTC price. A margin-scheme line collects no VAT
+ * on its price: its HT is the price minus the VAT due on its margin (how the
+ * scheme counts turnover). A consigned piece counts for its commission only.
+ */
+export function revenueParts(
+  sold: Movement,
+  cost: number,
+  settings?: SchemeSettings,
+): { ttc: number; ht: number; vat: number; vatDueOnMargin: number } {
+  const move = shopSale(sold);
+  const ttc = splitMovementMoney(move).ttc;
+  const vatDueOnMargin = lineScheme(move, settings) === "marge" ? saleMargins(sold, cost).vatDueOnMargin : 0;
+  const vat = collectedVat(move, settings).vat;
+  return { ttc, ht: round(ttc - vat - vatDueOnMargin), vat, vatDueOnMargin };
 }
 
 export function addMargins(a: MarginSet, b: MarginSet): MarginSet {
