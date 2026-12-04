@@ -8,7 +8,7 @@ import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
 import { formatDate, money, monthKey, qty } from "@/lib/format";
 import { deliveryOf } from "@/lib/settlement";
-import { splitMovementMoney } from "@/lib/vat";
+import { collectedVat, splitMovementMoney } from "@/lib/vat";
 import { addMargins, EMPTY_MARGINS, MARGIN_MODES, marginLabel, marginModeOf, pickMargin, saleMargins } from "@/lib/margin";
 import { deliveryMargins, saleCost, saleRevenue } from "@/lib/stock";
 import { shopSale } from "@/lib/consignment";
@@ -54,12 +54,14 @@ export function CaView() {
         : move.unitPrice * move.quantity;
       const moveCost = saleCost(move, byId);
       cost += moveCost;
-      margins = addMargins(margins, saleMargins(sold, moveCost));
+      margins = addMargins(margins, saleMargins(sold, moveCost, settings));
       const parts = splitMovementMoney(move);
       ht += parts.ht;
-      vat += parts.vat;
       ttc += parts.ttc;
-      rates.add(parts.rate);
+      // Only VAT actually collected: none on margin-scheme lines (their VAT is due on the margin).
+      const collected = collectedVat(move, settings);
+      vat += collected.vat;
+      if (collected.rate !== null) rates.add(collected.rate);
     }
     for (const sale of saleDocs) {
       if (sale.status === "voided" || !sale.deliveryFeeCents) continue;
@@ -75,7 +77,7 @@ export function CaView() {
       ht += part.ht;
       vat += part.vat;
       ttc += part.ttc;
-      if (sample?.vatRate != null) rates.add(sample.vatRate);
+      if (part.vat) rates.add(sale.deliveryVatRate ?? sample?.vatRate ?? 20);
     }
     return {
       revenue,
@@ -88,7 +90,7 @@ export function CaView() {
       ttc,
       rates: [...rates],
     };
-  }, [sales, saleDocs, byId, period, settings?.marginMode]);
+  }, [sales, saleDocs, byId, period, settings]);
 
   const byProduct = useMemo(() => {
     const map = new Map<string, { name: string; reference: string; qty: number; revenue: number; margin: number }>();
@@ -175,7 +177,12 @@ export function CaView() {
           <span>Chiffre d'affaires HT</span>
           <strong>{money(totals.ht)}</strong>
           <em>
-            {totals.rates.length === 1 ? `TVA ${totals.rates[0]} %` : "Taux de TVA multiples"} : {money(totals.vat)}
+            {totals.rates.length === 1
+              ? `TVA collectée ${totals.rates[0]} %`
+              : totals.rates.length > 1
+                ? "TVA collectée (taux multiples)"
+                : "TVA collectée"}{" "}
+            : {money(totals.vat)}
           </em>
         </article>
         <article className="stat-card">
@@ -278,7 +285,7 @@ export function CaView() {
               <tbody>
                 {sales.map((move) => {
                   const product = byId.get(move.productId);
-                  const margin = pickMargin(saleMargins(move, saleCost(move, byId)), settings?.marginMode);
+                  const margin = pickMargin(saleMargins(move, saleCost(move, byId), settings), settings?.marginMode);
                   const ttc = splitMovementMoney(move).ttc;
                   return (
                     <tr key={move.id}>

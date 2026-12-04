@@ -7,7 +7,8 @@ import { useInventory } from "@/hooks/useInventory";
 import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { formatDate, formatDateLong, isSameMonth, isSameYear, money, qty, nowIso } from "@/lib/format";
 import { deliveryOf } from "@/lib/settlement";
-import { shopMoney } from "@/lib/consignment";
+import { shopMoney, shopSale } from "@/lib/consignment";
+import { collectedVat } from "@/lib/vat";
 import { daysSince, DEFAULT_DORMANT_DAYS } from "@/lib/stock";
 import { formatAge } from "@/lib/format-age";
 import { wishMatches } from "@/lib/clients";
@@ -47,7 +48,9 @@ export function DashboardView() {
       (sum, move) => {
         // Consigned pieces count for the shop's commission only.
         const parts = shopMoney(move);
-        return { ht: sum.ht + parts.ht, vat: sum.vat + parts.vat, ttc: sum.ttc + parts.ttc };
+        // VAT actually collected: none on margin-scheme lines.
+        const vat = collectedVat(shopSale(move), settings).vat;
+        return { ht: sum.ht + parts.ht, vat: sum.vat + vat, ttc: sum.ttc + parts.ttc };
       },
       { ht: 0, vat: 0, ttc: 0 },
     );

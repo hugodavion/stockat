@@ -115,4 +115,30 @@ describe("calcul du stock en un passage", () => {
       expect([row.entries, row.exits, row.available]).toEqual([old.entries, old.exits, old.available]);
     }
   });
+
+  describe("TVA par article", () => {
+    const marginShop = { vatMarginScheme: true };
+    // Sold 240 TTC at 20 % (200 HT); bought 120 TTC from a pro (100 HT), restoration 10.
+    const normalLine = () =>
+      sale({ unitPrice: 240, vatScheme: "normale", purchaseUnitCostCents: 12_000, restorationUnitCostCents: 1_000 });
+
+    it("retire la TVA du prix d'achat d'une ligne à TVA normale dans une boutique au régime de la marge", () => {
+      const m = saleMargins(normalLine(), 130, marginShop);
+      expect(m.ht).toBe(90);
+      expect(m.vatDueOnMargin).toBe(0);
+      expect(m.vatOnMargin).toBe(90);
+      expect(m.ttc).toBe(110);
+    });
+
+    it("ne change rien dans une boutique au régime normal", () => {
+      expect(saleMargins(normalLine(), 130).ht).toBe(70);
+      expect(saleMargins(normalLine(), 130, {}).ht).toBe(70);
+    });
+
+    it("garde le calcul sur la marge pour une ligne au régime de la marge", () => {
+      const m = saleMargins(sale({ vatScheme: "marge" }), 60, marginShop);
+      expect(m.vatDueOnMargin).toBe(10);
+      expect(m.vatOnMargin).toBe(50);
+    });
+  });
 });

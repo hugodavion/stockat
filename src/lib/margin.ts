@@ -1,5 +1,5 @@
 import { shopSale } from "@/lib/consignment";
-import { splitMovementMoney } from "@/lib/vat";
+import { lineScheme, splitMovementMoney } from "@/lib/vat";
 import type { MarginMode, Movement, Settings } from "@/lib/types";
 
 /**
@@ -45,8 +45,17 @@ export const EMPTY_MARGINS: MarginSet = { entered: 0, ttc: 0, ht: 0, vatOnMargin
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
-/** Les trois marges d'une vente, a partir de son prix et de son cout d'achat. */
-export function saleMargins(sold: Movement, cost: number): MarginSet {
+/**
+ * Les trois marges d'une vente, a partir de son prix et de son cout d'achat.
+ * `settings` sert a reconnaitre une ligne a TVA normale dans une boutique au
+ * regime de la marge (article achete neuf a un pro) : son prix d'achat a ete
+ * saisi TTC et la TVA en est recuperable, donc la marge se lit en HT.
+ */
+export function saleMargins(
+  sold: Movement,
+  cost: number,
+  settings?: Pick<Settings, "vatExempt" | "vatMarginScheme"> | null,
+): MarginSet {
   // A consigned piece: the margin is the commission (its cost is 0 at sale time).
   const move = shopSale(sold);
   const parts = splitMovementMoney(move);
@@ -54,6 +63,15 @@ export function saleMargins(sold: Movement, cost: number): MarginSet {
     ? ((move.unitPriceCents ?? 0) * move.quantity) / 100
     : move.unitPrice * move.quantity;
   const grossTtc = parts.ttc - cost;
+  if (settings?.vatMarginScheme && !settings.vatExempt && lineScheme(move, settings) === "normale") {
+    // Only the purchase part carries recoverable VAT; restoration stays as entered.
+    const purchase = Number.isSafeInteger(move.purchaseUnitCostCents)
+      ? ((move.purchaseUnitCostCents ?? 0) * move.quantity) / 100
+      : cost;
+    const costHt = (purchase * 100) / (100 + parts.rate) + (cost - purchase);
+    const ht = round(parts.ht - costHt);
+    return { entered: entered - cost, ttc: grossTtc, ht, vatOnMargin: ht, vatDueOnMargin: 0 };
+  }
   const vatDueOnMargin = grossTtc > 0 ? round((grossTtc * parts.rate) / (100 + parts.rate)) : 0;
   return {
     entered: entered - cost,

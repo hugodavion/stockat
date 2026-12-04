@@ -106,3 +106,14 @@ export function parseVatChoice(text: string): Pick<Product, "vatRate" | "vatSche
   if (!match) return undefined;
   return vatFieldsOf(match[1].replace(",", "."));
 }
+
+/**
+ * VAT actually collected on a sale line: its VAT when it is under normal VAT,
+ * nothing under the margin scheme (the VAT due there is on the margin) or the
+ * franchise. Pass the shop's part of a consigned line (`shopSale`).
+ */
+export function collectedVat(move: Movement, settings?: SchemeSettings): { vat: number; rate: number | null } {
+  if (lineScheme(move, settings) !== "normale") return { vat: 0, rate: null };
+  const parts = splitMovementMoney(move);
+  return { vat: parts.vat, rate: parts.rate };
+}
