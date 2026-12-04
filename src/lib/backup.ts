@@ -20,6 +20,9 @@ import type {
   DayClosure,
 } from "@/lib/types";
 
+/** VAT schemes a product or a sale line may carry (per-article VAT, 1.5.0). */
+const VAT_SCHEMES = new Set<unknown>(["marge", "normale"]);
+
 export type BackupFile = {
   version: 1 | 2 | 3 | 4 | 5 | 6;
   exportedAt: string;
@@ -201,7 +204,10 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       (value.photoIds != null &&
         (!Array.isArray(value.photoIds) ||
           value.photoIds.length > 50 ||
-          !value.photoIds.every((id) => validText(id, 200))))
+          !value.photoIds.every((id) => validText(id, 200)))) ||
+      // Per-article VAT (1.5.0): optional own rate and scheme.
+      (value.vatRate !== undefined && !validNumber(value.vatRate, { min: 0 })) ||
+      (value.vatScheme !== undefined && !VAT_SCHEMES.has(value.vatScheme))
     ) {
       throw new Error("Une fiche article de la sauvegarde est invalide.");
     }
@@ -249,7 +255,8 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       !validNumber(value.quantity, { integer: true, min: 1 }) ||
       !validNumber(value.unitPrice, { min: 0 }) ||
       !validText(value.date, 100) ||
-      Number.isNaN(new Date(value.date).getTime())
+      Number.isNaN(new Date(value.date).getTime()) ||
+      (value.vatScheme !== undefined && !VAT_SCHEMES.has(value.vatScheme))
     ) {
       throw new Error("Un mouvement de la sauvegarde est invalide.");
     }
@@ -279,7 +286,8 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       !isObject(value) || !validText(value.id, 200) || !validText(value.receiptNumber, 200) ||
       !validText(value.date, 100) || Number.isNaN(new Date(value.date).getTime()) ||
       (value.partyId != null && (!validText(value.partyId, 200) || !partyIds.has(value.partyId))) ||
-      (value.status !== "active" && value.status !== "voided")
+      (value.status !== "active" && value.status !== "voided") ||
+      (value.deliveryVatRate !== undefined && !validNumber(value.deliveryVatRate, { min: 0 }))
     ) {
       throw new Error("Une vente de la sauvegarde est invalide.");
     }

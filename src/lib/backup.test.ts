@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { exportBackup, importBackup, resetAll } from "@/lib/backup";
 import { closeDays } from "@/lib/closures";
 import { db, ensureSettings } from "@/lib/db";
+import { saveSale } from "@/lib/sales";
 import type { Product } from "@/lib/types";
 
 const product: Product = {
@@ -274,5 +275,47 @@ describe("reglages optionnels et anciennes sauvegardes", () => {
     await db.settings.update("main", { closeDays: true });
     await importBackup(off);
     expect((await db.settings.get("main"))?.closeDays).toBeFalsy();
+  });
+});
+
+describe("TVA par article dans les sauvegardes", () => {
+  it("garde le taux et le régime des articles, des lignes et de la livraison", async () => {
+    await db.products.update(product.id, { vatRate: 10, vatScheme: "normale" });
+    const saleId = await saveSale({
+      lines: [{ productId: product.id, quantity: 1, unitPrice: 110 }],
+      date: new Date().toISOString(),
+      paymentMethod: "carte",
+      deliveryStatus: "a_planifier",
+      deliveryFee: 12,
+    });
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    await importBackup(backup);
+    expect(await db.products.get(product.id)).toMatchObject({ vatRate: 10, vatScheme: "normale" });
+    expect((await db.movements.where("saleId").equals(saleId).first())?.vatScheme).toBe("normale");
+    expect((await db.sales.get(saleId))?.deliveryVatRate).toBe(20);
+  });
+
+  it("refuse un régime ou un taux invalide", async () => {
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    backup.products[0].vatScheme = "autre";
+    await expect(importBackup(backup)).rejects.toThrow("article");
+    backup.products[0].vatScheme = "normale";
+    backup.products[0].vatRate = -1;
+    await expect(importBackup(backup)).rejects.toThrow("article");
+  });
+
+  it("refuse un régime invalide sur une ligne ou un taux de livraison invalide", async () => {
+    await saveSale({
+      lines: [{ productId: product.id, quantity: 1, unitPrice: 110 }],
+      date: new Date().toISOString(),
+      paymentMethod: "carte",
+      deliveryStatus: "non_requise",
+    });
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    backup.movements[0].vatScheme = "x";
+    await expect(importBackup(backup)).rejects.toThrow("mouvement");
+    backup.movements[0].vatScheme = "marge";
+    backup.sales[0].deliveryVatRate = "20";
+    await expect(importBackup(backup)).rejects.toThrow("vente");
   });
 });
