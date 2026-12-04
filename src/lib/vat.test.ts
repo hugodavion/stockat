@@ -70,6 +70,12 @@ describe("TVA par article", () => {
     expect(parseVatChoice("5,5 %")).toEqual({ vatScheme: "normale", vatRate: 5.5 });
     expect(parseVatChoice("5.5")).toEqual({ vatScheme: "normale", vatRate: 5.5 });
     expect(parseVatChoice(" Marge ")).toEqual({ vatScheme: "marge" });
+    // The labels of the article form, typed by hand in the sheet.
+    expect(parseVatChoice("TVA normale 10 %")).toEqual({ vatScheme: "normale", vatRate: 10 });
+    expect(parseVatChoice("TVA 20%")).toEqual({ vatScheme: "normale", vatRate: 20 });
+    expect(parseVatChoice("Comme la boutique")).toEqual({});
+    expect(parseVatChoice("Régime de la marge")).toEqual({ vatScheme: "marge" });
+    expect(parseVatChoice("TVA normale")).toBeUndefined();
     expect(parseVatChoice("boutique")).toEqual({});
     expect(parseVatChoice("abc")).toBeUndefined();
   });
