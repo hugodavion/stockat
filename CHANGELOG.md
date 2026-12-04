@@ -16,6 +16,14 @@ Dépôt-vente (facultatif)
 - Un meuble en dépôt se vend avec la fenêtre Vendre habituelle. Seule votre commission compte dans le chiffre d'affaires, la marge et le livre des recettes. Le bon de vente indique que l'article est vendu pour le compte de son déposant.
 - L'onglet montre, pour chaque déposant, ce qui est en boutique, vendu, à reverser ou déjà reversé, et signale les contrats échus. Boutons « Reverser », « Rendre » (meuble repris par le déposant), « Bon de dépôt » à faire signer et « Relevé » pour le déposant.
 
+TVA par article
+- Nouveau : sur la fiche article, « TVA à la vente » : « Comme la boutique » (par défaut, rien ne change), « Régime de la marge », ou une TVA normale à 20 %, 10 %, 5,5 %, 2,1 % ou 0 %. Utile au régime de la marge pour un meuble acheté neuf à un professionnel, qui se vend avec la TVA normale.
+- Chaque vente garde la TVA de l'article au moment de la vente : modifier la fiche plus tard ne change pas les ventes passées.
+- Bon de vente mixte : les articles au régime de la marge restent sans TVA, les articles à TVA normale portent la mention de leur taux, et le total indique « dont TVA » pour chaque taux.
+- Le prix d'achat se saisit toujours TTC. Pour un article à TVA normale dans une boutique au régime de la marge, Stockat retire la TVA récupérable pour calculer la marge.
+- Le chiffre « TVA » de la page Chiffre d'affaires et du tableau de bord devient la TVA réellement encaissée (articles à TVA normale et livraison). Au régime de la marge, il était auparavant calculé à tort sur tout le prix de vente ; la « TVA due sur la marge » ne change pas.
+- L'export Excel des articles a une nouvelle dernière colonne « TVA », que l'import sait relire.
+
 Corrections
 - Une sauvegarde contenant un achat enregistré depuis la fiche article (case « Enregistrer l'achat ») pouvait être refusée à la restauration. Elle se restaure maintenant normalement.
 

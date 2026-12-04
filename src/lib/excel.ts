@@ -1,6 +1,7 @@
 import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { STATUS_LABEL } from "@/lib/status";
 import { formatDate } from "@/lib/format";
+import { vatChoiceLabel } from "@/lib/vat";
 import type {
   InventoryCount,
   InventorySession,
@@ -83,6 +84,7 @@ export function buildWorkbookXml(
       cell("Provenance"),
       cell("Facture fournisseur"),
       ...customFields.map((field) => cell(field.label)),
+      cell("TVA"),
     ]),
     ...rows.map((item) =>
       row([
@@ -118,6 +120,8 @@ export function buildWorkbookXml(
         cell(item.provenance ?? ""),
         cell(item.supplierInvoiceNumber ?? ""),
         ...customFields.map((field) => cell(item.extra?.[field.id] ?? "")),
+        // Last column, so the columns people already use keep their place.
+        cell(vatChoiceLabel(item)),
       ]),
     ),
   ];
