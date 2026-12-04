@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitMoney, splitMovementMoney } from "@/lib/vat";
+import { lineScheme, parseVatChoice, productPriceSettings, saleVat, splitMoney, splitMovementMoney, vatChoiceLabel, vatChoiceOf, vatFieldsOf } from "@/lib/vat";
 import { withSettings } from "@/lib/settings";
 import type { Movement } from "@/lib/types";
 
@@ -19,5 +19,52 @@ describe("TVA", () => {
       pricesAreTtc: 1,
     } as Movement;
     expect(splitMovementMoney(movement)).toMatchObject({ ht: 100, vat: 20, ttc: 120 });
+  });
+});
+
+describe("TVA par article", () => {
+  const marginShop = withSettings({ vatRate: 20, vatMarginScheme: true });
+  const normalShop = withSettings({ vatRate: 20 });
+
+  it("lit le régime d'une ligne", () => {
+    expect(lineScheme({}, { vatMarginScheme: true })).toBe("marge");
+    expect(lineScheme({}, {})).toBe("normale");
+    expect(lineScheme({ vatScheme: "normale" }, { vatMarginScheme: true })).toBe("normale");
+    expect(lineScheme({ vatScheme: "normale" }, { vatExempt: true })).toBe("franchise");
+  });
+
+  it("fige le taux et le régime de l'article à la vente", () => {
+    expect(saleVat({ vatScheme: "normale", vatRate: 10 }, marginShop)).toEqual({ vatRate: 10, vatScheme: "normale" });
+    expect(
+      saleVat(
+        { vatScheme: "normale", vatRate: 10, consignment: { partyId: "p", depositId: "d", commissionPercent: 30 } },
+        marginShop,
+      ),
+    ).toEqual({ vatRate: 20, vatScheme: "marge" });
+    expect(saleVat({}, marginShop)).toEqual({ vatRate: 20, vatScheme: "marge" });
+    expect(saleVat({ vatScheme: "marge" }, normalShop)).toEqual({ vatRate: 20, vatScheme: "normale" });
+    expect(saleVat({ vatScheme: "normale", vatRate: 10 }, withSettings({ vatExempt: true, vatRate: 0 }))).toEqual({
+      vatRate: 0,
+      vatScheme: "normale",
+    });
+  });
+
+  it("calcule le TTC au taux de l'article", () => {
+    const settings = productPriceSettings({ vatScheme: "normale", vatRate: 10 }, withSettings({ vatRate: 20, pricesAreTtc: 0 }));
+    expect(splitMoney(100, settings).ttc).toBe(110);
+  });
+
+  it("traduit le choix de la fiche", () => {
+    for (const product of [{}, { vatScheme: "marge" as const }, { vatScheme: "normale" as const, vatRate: 5.5 }]) {
+      expect(vatFieldsOf(vatChoiceOf(product))).toEqual(product);
+    }
+    expect(vatChoiceLabel({ vatScheme: "normale", vatRate: 5.5 })).toBe("5,5 %");
+    expect(vatChoiceLabel({})).toBe("Boutique");
+    expect(vatChoiceLabel({ vatScheme: "marge" })).toBe("Marge");
+    expect(parseVatChoice("5,5 %")).toEqual({ vatScheme: "normale", vatRate: 5.5 });
+    expect(parseVatChoice("5.5")).toEqual({ vatScheme: "normale", vatRate: 5.5 });
+    expect(parseVatChoice(" Marge ")).toEqual({ vatScheme: "marge" });
+    expect(parseVatChoice("boutique")).toEqual({});
+    expect(parseVatChoice("abc")).toBeUndefined();
   });
 });

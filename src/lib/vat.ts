@@ -1,5 +1,5 @@
 import { withSettings } from "@/lib/settings";
-import type { Movement, Settings } from "@/lib/types";
+import type { Movement, Product, Settings, VatScheme } from "@/lib/types";
 
 export function vatRateOf(settings?: Settings | null): number {
   const n = Number(settings?.vatRate);
@@ -28,4 +28,81 @@ export function splitMovementMoney(move: Movement) {
       pricesAreTtc: move.pricesAreTtc === 0 ? 0 : 1,
     }),
   );
+}
+
+/** Rates offered on the article form, French usual rates first. */
+export const VAT_RATE_CHOICES = [20, 10, 5.5, 2.1, 0];
+
+type SchemeSettings = Pick<Settings, "vatExempt" | "vatMarginScheme"> | null | undefined;
+
+/**
+ * How a sale line is read. A franchise shop charges no VAT at all, whatever was
+ * frozen; an older line without a frozen scheme follows the current setting
+ * (that is how Stockat read every line before per-article VAT).
+ */
+export function lineScheme(move: Pick<Movement, "vatScheme">, settings?: SchemeSettings): VatScheme | "franchise" {
+  if (settings?.vatExempt) return "franchise";
+  if (move.vatScheme) return move.vatScheme;
+  return settings?.vatMarginScheme ? "marge" : "normale";
+}
+
+/**
+ * Rate and scheme a new sale line freezes. A consigned piece, or a franchise
+ * shop, ignores the article's own choice; "marge" only exists in a shop under
+ * the margin scheme.
+ */
+export function saleVat(
+  product: Pick<Product, "vatRate" | "vatScheme" | "consignment">,
+  settings?: Settings | null,
+): { vatRate: number; vatScheme: VatScheme } {
+  const shopRate = vatRateOf(settings);
+  const shopScheme: VatScheme = settings?.vatMarginScheme && !settings?.vatExempt ? "marge" : "normale";
+  if (product.consignment || settings?.vatExempt) return { vatRate: shopRate, vatScheme: shopScheme };
+  if (product.vatScheme === "normale" && Number.isFinite(product.vatRate) && product.vatRate! >= 0) {
+    return { vatRate: product.vatRate!, vatScheme: "normale" };
+  }
+  return { vatRate: shopRate, vatScheme: shopScheme };
+}
+
+/** Shop settings with the article's own rate, to turn its price into TTC (labels, sale form). */
+export function productPriceSettings(
+  product: Pick<Product, "vatRate" | "vatScheme" | "consignment">,
+  settings?: Settings | null,
+): Settings {
+  return withSettings({ ...settings, vatRate: saleVat(product, settings).vatRate });
+}
+
+/** Value of the article form's VAT select: "boutique", "marge" or a rate ("5.5"). */
+export function vatChoiceOf(product: Pick<Product, "vatRate" | "vatScheme">): string {
+  if (product.vatScheme === "marge") return "marge";
+  if (product.vatScheme === "normale" && Number.isFinite(product.vatRate)) return String(product.vatRate);
+  return "boutique";
+}
+
+/** Product fields for a select value; "boutique" clears both. */
+export function vatFieldsOf(choice: string): Pick<Product, "vatRate" | "vatScheme"> {
+  if (choice === "marge") return { vatScheme: "marge" };
+  const rate = Number(choice);
+  if (choice !== "boutique" && choice.trim() !== "" && Number.isFinite(rate) && rate >= 0) {
+    return { vatScheme: "normale", vatRate: rate };
+  }
+  return {};
+}
+
+/** Short French label, for the Excel export: "Boutique", "Marge" or "5,5 %". */
+export function vatChoiceLabel(product: Pick<Product, "vatRate" | "vatScheme">): string {
+  const choice = vatChoiceOf(product);
+  if (choice === "boutique") return "Boutique";
+  if (choice === "marge") return "Marge";
+  return `${choice.replace(".", ",")} %`;
+}
+
+/** Reads a label back (Excel import); unknown text gives undefined. */
+export function parseVatChoice(text: string): Pick<Product, "vatRate" | "vatScheme"> | undefined {
+  const clean = text.trim().toLocaleLowerCase("fr").replace(/\s+/g, "");
+  if (clean === "boutique") return {};
+  if (clean === "marge") return { vatScheme: "marge" };
+  const match = /^(\d+(?:[.,]\d+)?)%?$/.exec(clean);
+  if (!match) return undefined;
+  return vatFieldsOf(match[1].replace(",", "."));
 }

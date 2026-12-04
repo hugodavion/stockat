@@ -24,6 +24,11 @@ export type MarginMode = "ttc" | "ht" | "tva-marge";
 export type TextSize = "normal" | "grand" | "tres-grand";
 export type PaymentMethod = "non_renseigne" | "especes" | "carte" | "virement" | "cheque" | "autre";
 export type FurnitureCondition = "non_renseigne" | "excellent" | "bon" | "usage" | "a_restaurer" | "restaure";
+/**
+ * How a sale line is taxed: "marge" = margin scheme (no VAT shown, VAT due on
+ * the margin), "normale" = VAT on the whole price.
+ */
+export type VatScheme = "marge" | "normale";
 export type DeliveryStatus = "non_requise" | "a_planifier" | "planifiee" | "livree" | "annulee";
 
 /**
@@ -79,6 +84,10 @@ export type Product = {
   status: ProductStatus;
   /** Set only for a piece on consignment. */
   consignment?: Consignment;
+  /** Own VAT rate at sale (with vatScheme "normale"); absent = the shop's rate. */
+  vatRate?: number;
+  /** Own VAT scheme at sale; absent = follows the shop setting. */
+  vatScheme?: VatScheme;
   archived: 0 | 1;
   createdAt: string;
   updatedAt: string;
@@ -108,6 +117,8 @@ export type Movement = {
   depositId?: string;
   /** Sale of a consigned piece: the shop's commission for the whole line, TTC (on what the customer paid), frozen at sale time. */
   consignmentCommissionCents?: number;
+  /** Sale line: VAT scheme frozen at sale time. Absent on older lines, which follow the shop setting. */
+  vatScheme?: VatScheme;
   productReference?: string;
   productName?: string;
   businessName?: string;
@@ -166,6 +177,8 @@ export type Sale = {
   deliveryPlannedAt?: string;
   deliveryAddress: string;
   deliveryFeeCents: number;
+  /** VAT rate of the delivery, the shop's rate frozen at sale time. Absent on older sales. */
+  deliveryVatRate?: number;
   deliveryNote: string;
   depositCents?: number;
   businessName: string;
