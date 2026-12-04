@@ -101,7 +101,7 @@ export function DepositForm({ close }: { close: () => void }) {
       wide
       onClose={close}
       title="Nouveau dépôt"
-      subtitle="Des meubles confiés par un particulier. Chacun aura sa fiche et sa ligne au registre des achats."
+      subtitle="Des pièces (meubles, vêtements…) confiées par un particulier. Chacune aura sa fiche et sa ligne au registre des achats."
     >
       <form
         className="form-stack"
@@ -141,7 +141,7 @@ export function DepositForm({ close }: { close: () => void }) {
 
         <div className="lot-lines">
           <div className="lot-line deposit-line lot-line-head" aria-hidden="true">
-            <span>Meuble</span>
+            <span>Pièce</span>
             <span>Catégorie</span>
             <span>Prix de vente</span>
             <span>Pour la boutique</span>
@@ -150,7 +150,7 @@ export function DepositForm({ close }: { close: () => void }) {
           </div>
           {lines.map((line) => (
             <div className="lot-line deposit-line" key={line.key}>
-              <input aria-label="Meuble" value={line.name} placeholder="Ex. buffet" onChange={(e) => update(line.key, { name: e.target.value })} />
+              <input aria-label="Pièce" value={line.name} placeholder="Ex. buffet, robe" onChange={(e) => update(line.key, { name: e.target.value })} />
               <CategorySelect value={line.category} onChange={(category) => update(line.key, { category })} />
               <input aria-label="Prix de vente" inputMode="decimal" value={line.salePrice} placeholder="0,00" onChange={(e) => update(line.key, { salePrice: e.target.value })} />
               <select aria-label="Conditions" value={line.mode} onChange={(e) => update(line.key, { mode: e.target.value as DraftLine["mode"] })}>
@@ -166,7 +166,7 @@ export function DepositForm({ close }: { close: () => void }) {
                   onChange={(e) => update(line.key, { amount: e.target.value })}
                 />
                 {line.mode === "net" ? (
-                  <label className="inline-check" title="Le déposant touche ce net même si le meuble part moins cher.">
+                  <label className="inline-check" title="Le déposant touche ce net même si la pièce part moins cher.">
                     <input type="checkbox" checked={line.guaranteed} onChange={(e) => update(line.key, { guaranteed: e.target.checked })} />
                     garanti
                   </label>
@@ -185,11 +185,11 @@ export function DepositForm({ close }: { close: () => void }) {
         </div>
         <div className="page-actions">
           <Button type="button" variant="secondary" onClick={() => setLines((current) => [...current, newLine()])}>
-            + Ajouter un meuble
+            + Ajouter une pièce
           </Button>
         </div>
         <p className="muted">
-          Si un meuble part moins cher que prévu : avec une commission en %, elle porte sur le prix payé ; avec un net
+          Si une pièce part moins cher que prévu : avec une commission en %, elle porte sur le prix payé ; avec un net
           promis, le déposant reçoit le prix payé, sauf si le net est garanti (la boutique paie alors la différence).
         </p>
         <Field label="Note">

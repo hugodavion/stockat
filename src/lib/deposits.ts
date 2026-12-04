@@ -36,7 +36,7 @@ export type SaveDepositInput = {
   lines: DepositLineInput[];
 };
 
-const TERMS_ERROR = "Indiquez une commission ou un net pour chaque meuble.";
+const TERMS_ERROR = "Indiquez une commission ou un net pour chaque pièce.";
 const toCents = (euros: number) => Math.round(euros * 100);
 
 /** Checked terms of one line, as stored on the article. */
@@ -56,10 +56,10 @@ function termsOf(line: DepositLineInput): Pick<Consignment, "commissionPercent" 
 /** Records the deposit in one transaction and returns its `depositId`. */
 export async function saveDeposit(input: SaveDepositInput): Promise<string> {
   if (!input.party.trim()) throw new Error("Indiquez le déposant.");
-  if (!input.lines.length) throw new Error("Ajoutez au moins un meuble.");
+  if (!input.lines.length) throw new Error("Ajoutez au moins une pièce.");
   const terms = input.lines.map((line) => {
-    if (!line.name.trim()) throw new Error("Chaque meuble doit avoir un nom.");
-    if (!(line.salePrice > 0)) throw new Error("Chaque meuble doit avoir un prix de vente.");
+    if (!line.name.trim()) throw new Error("Chaque pièce doit avoir un nom.");
+    if (!(line.salePrice > 0)) throw new Error("Chaque pièce doit avoir un prix de vente.");
     return termsOf(line);
   });
   const date = validDate(input.date);
@@ -141,7 +141,7 @@ export async function saveDeposit(input: SaveDepositInput): Promise<string> {
 /** Loads a consigned article and its movements inside the current transaction. */
 async function consigned(productId: string) {
   const product = await db.products.get(productId);
-  if (!product?.consignment) throw new Error("Ce meuble n'est pas en dépôt-vente.");
+  if (!product?.consignment) throw new Error("Cette pièce n'est pas en dépôt-vente.");
   const movements = await db.movements.where("productId").equals(productId).toArray();
   return { product, terms: product.consignment, movements };
 }
@@ -151,7 +151,7 @@ export async function recordPayout(productId: string, cents: number, method?: Pa
   if (!Number.isSafeInteger(cents) || cents < 0) throw new Error("Le montant reversé doit être positif ou nul.");
   await db.transaction("rw", db.products, db.movements, async () => {
     const { product, terms, movements } = await consigned(productId);
-    if (consignmentState(product, movements, now) !== "a_reverser") throw new Error("Ce meuble n'est pas à reverser.");
+    if (consignmentState(product, movements, now) !== "a_reverser") throw new Error("Cette pièce n'est pas à reverser.");
     await db.products.update(productId, {
       consignment: { ...terms, paidAt: now.toISOString(), paidCents: cents, paidMethod: validPayment(method) },
       updatedAt: nowIso(),
@@ -178,10 +178,10 @@ export async function returnToDepositor(productId: string, now = new Date()) {
   await db.transaction("rw", db.products, db.movements, db.settings, db.reservations, async () => {
     const { product, terms, movements } = await consigned(productId);
     const state = consignmentState(product, movements, now);
-    if (state !== "en_depot" && state !== "echu") throw new Error("Ce meuble ne peut plus être rendu.");
+    if (state !== "en_depot" && state !== "echu") throw new Error("Cette pièce ne peut plus être rendue.");
     // An active reservation would be left on an archived piece.
     const reserved = await db.reservations.where("productId").equals(productId).filter((item) => item.status === "active").count();
-    if (reserved) throw new Error("Ce meuble est réservé : annulez d'abord la réservation.");
+    if (reserved) throw new Error("Cette pièce est réservée : annulez d'abord la réservation.");
     const stamp = now.toISOString();
     await db.movements.add({
       id: newId(),

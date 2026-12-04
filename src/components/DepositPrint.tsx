@@ -115,7 +115,7 @@ export function DepositPrint({ doc, close }: { doc: DepositDoc; close: () => voi
           <thead>
             <tr>
               <th>Référence</th>
-              <th>Meuble</th>
+              <th>Pièce</th>
               <th className="num">Prix de vente</th>
               <th>Conditions</th>
             </tr>
@@ -132,7 +132,7 @@ export function DepositPrint({ doc, close }: { doc: DepositDoc; close: () => voi
           </tbody>
         </table>
         <p>{slip.termsText}</p>
-        {slip.endDate ? <p>Fin du contrat : {formatDate(slip.endDate)}. Les meubles invendus sont à reprendre par le déposant.</p> : null}
+        {slip.endDate ? <p>Fin du contrat : {formatDate(slip.endDate)}. Les pièces invendues sont à reprendre par le déposant.</p> : null}
         <div className="deposit-signatures">
           <p>Le déposant</p>
           <p>La boutique</p>
@@ -145,11 +145,11 @@ export function DepositPrint({ doc, close }: { doc: DepositDoc; close: () => voi
     const statement = depositorStatement(partyId, products, movements);
     return (
       <>
-        <h3 className="deposit-doc-heading">Meubles vendus</h3>
+        <h3 className="deposit-doc-heading">Pièces vendues</h3>
         <table className="receipt-table">
           <thead>
             <tr>
-              <th>Meuble</th>
+              <th>Pièce</th>
               <th>Vendu le</th>
               <th className="num">Prix</th>
               <th className="num">Commission</th>

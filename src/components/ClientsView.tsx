@@ -10,9 +10,7 @@ import { formatDate, money, newId, nowIso } from "@/lib/format";
 import type { Party, PartyKind } from "@/lib/types";
 
 export function ClientsView() {
-  const { parties, ready, movements, sales, reservations, settings } = useInventory();
-  // Depositors only show up once the consignment option is on (or one already exists).
-  const showDepositors = Boolean(settings?.consignment) || parties.some((item) => item.kind === "deposant");
+  const { parties, ready, movements, sales, reservations } = useInventory();
   const { openReceipt } = useInventoryContext();
   const [kind, setKind] = useState<"tous" | PartyKind>("tous");
   const [search, setSearch] = useState("");
@@ -59,7 +57,7 @@ export function ClientsView() {
           <option value="tous">Tous</option>
           <option value="client">Clients</option>
           <option value="fournisseur">Fournisseurs</option>
-          {showDepositors ? <option value="deposant">Déposants</option> : null}
+          <option value="deposant">Déposants</option>
         </select>
         <span className="toolbar-count">
           {filtered.length} fiche{filtered.length > 1 ? "s" : ""}
@@ -156,7 +154,7 @@ function PartyForm({
   reservations: ReturnType<typeof useInventory>["reservations"];
   openReceipt: (id: string) => void;
 }) {
-  const { parties, settings, products } = useInventory();
+  const { parties, products } = useInventory();
   // A depositor with pieces stays a depositor: changing the type would make the
   // next deposit create a second card under the same name.
   const lockedDepositor = party.kind === "deposant" && products.some((item) => item.consignment?.partyId === party.id);
@@ -263,7 +261,7 @@ function PartyForm({
             >
               <option value="client">Client</option>
               <option value="fournisseur">Fournisseur</option>
-              {settings?.consignment || form.kind === "deposant" ? <option value="deposant">Déposant</option> : null}
+              <option value="deposant">Déposant</option>
             </select>
           </Field>
           <Field label="Nom">

@@ -62,21 +62,21 @@ describe("depots", () => {
 
   it("refuse un depot incomplet", async () => {
     await expect(saveDeposit({ ...base, party: " " })).rejects.toThrow("Indiquez le déposant.");
-    await expect(saveDeposit({ ...base, lines: [] })).rejects.toThrow("Ajoutez au moins un meuble.");
-    await expect(saveDeposit({ ...base, lines: [{ ...base.lines[0], name: "" }] })).rejects.toThrow("Chaque meuble doit avoir un nom.");
-    await expect(saveDeposit({ ...base, lines: [{ ...base.lines[0], salePrice: 0 }] })).rejects.toThrow("Chaque meuble doit avoir un prix de vente.");
+    await expect(saveDeposit({ ...base, lines: [] })).rejects.toThrow("Ajoutez au moins une pièce.");
+    await expect(saveDeposit({ ...base, lines: [{ ...base.lines[0], name: "" }] })).rejects.toThrow("Chaque pièce doit avoir un nom.");
+    await expect(saveDeposit({ ...base, lines: [{ ...base.lines[0], salePrice: 0 }] })).rejects.toThrow("Chaque pièce doit avoir un prix de vente.");
     const noTerms = { name: "Chaise", category: "Chaise", salePrice: 50 };
-    await expect(saveDeposit({ ...base, lines: [noTerms] })).rejects.toThrow("Indiquez une commission ou un net pour chaque meuble.");
-    await expect(saveDeposit({ ...base, lines: [{ ...noTerms, commissionPercent: 10, net: 40 }] })).rejects.toThrow("Indiquez une commission ou un net pour chaque meuble.");
-    await expect(saveDeposit({ ...base, lines: [{ ...noTerms, commissionPercent: 120 }] })).rejects.toThrow("Indiquez une commission ou un net pour chaque meuble.");
-    await expect(saveDeposit({ ...base, lines: [{ ...noTerms, net: 60 }] })).rejects.toThrow("Indiquez une commission ou un net pour chaque meuble.");
+    await expect(saveDeposit({ ...base, lines: [noTerms] })).rejects.toThrow("Indiquez une commission ou un net pour chaque pièce.");
+    await expect(saveDeposit({ ...base, lines: [{ ...noTerms, commissionPercent: 10, net: 40 }] })).rejects.toThrow("Indiquez une commission ou un net pour chaque pièce.");
+    await expect(saveDeposit({ ...base, lines: [{ ...noTerms, commissionPercent: 120 }] })).rejects.toThrow("Indiquez une commission ou un net pour chaque pièce.");
+    await expect(saveDeposit({ ...base, lines: [{ ...noTerms, net: 60 }] })).rejects.toThrow("Indiquez une commission ou un net pour chaque pièce.");
     expect(await db.products.count()).toBe(0);
   });
 
   it("reverse au deposant seulement apres la vente, et peut l'annuler", async () => {
     await saveDeposit(base);
     const { armoire } = await pieces();
-    await expect(recordPayout(armoire.id, 17500, "especes", now)).rejects.toThrow("Ce meuble n'est pas à reverser.");
+    await expect(recordPayout(armoire.id, 17500, "especes", now)).rejects.toThrow("Cette pièce n'est pas à reverser.");
     await sell(armoire.id, 250);
     await recordPayout(armoire.id, 17500, "especes", now);
     let state = await pieces();
@@ -97,7 +97,7 @@ describe("depots", () => {
     expect(stockOf(state.buffet, state.movements).available).toBe(0);
     expect(state.buffet.archived).toBe(1);
     expect(state.movements.find((move) => move.reason === "restitution")).toMatchObject({ type: "sortie", quantity: 1 });
-    await expect(returnToDepositor(buffet.id, now)).rejects.toThrow("Ce meuble ne peut plus être rendu.");
+    await expect(returnToDepositor(buffet.id, now)).rejects.toThrow("Cette pièce ne peut plus être rendue.");
   });
 
   it("ne laisse pas le journal corriger ou annuler un depot ou un retour", async () => {
@@ -121,7 +121,7 @@ describe("depots", () => {
     const now2 = new Date().toISOString();
     await db.parties.add({ id: "c1", kind: "client", name: "M. Leroy", phone: "", email: "", address: "", note: "", createdAt: now2, updatedAt: now2 });
     await saveReservation({ productId: buffet.id, partyId: "c1", quantity: 1, expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(), deposit: 0, depositPaymentMethod: "especes" });
-    await expect(returnToDepositor(buffet.id)).rejects.toThrow("Ce meuble est réservé : annulez d'abord la réservation.");
+    await expect(returnToDepositor(buffet.id)).rejects.toThrow("Cette pièce est réservée : annulez d'abord la réservation.");
     expect((await db.products.get(buffet.id))?.archived).toBe(0);
   });
 });
