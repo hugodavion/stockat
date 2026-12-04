@@ -11,8 +11,8 @@ import { belowNetWarning } from "@/lib/consignment";
 import { saveSale, type SaleLineInput } from "@/lib/sales";
 import { withSettings } from "@/lib/settings";
 import { settlementOf } from "@/lib/settlement";
-import type { DeliveryStatus, PaymentMethod, Settings } from "@/lib/types";
-import { splitMoney } from "@/lib/vat";
+import type { DeliveryStatus, PaymentMethod, ProductRow, Settings } from "@/lib/types";
+import { productPriceSettings, saleVat, splitMoney, vatRateOf } from "@/lib/vat";
 
 type DraftLine = SaleLineInput & { key: string };
 
@@ -120,8 +120,9 @@ function SaleFormInner({
     };
   }, [globalPrice, lines, rows]);
   const pricedLines = lot.lines;
-  // Line prices are typed HT in an HT-priced shop.
-  const ttcFactor = settings?.pricesAreTtc === 0 ? 1 + (settings.vatRate ?? 20) / 100 : 1;
+  // Line prices are typed HT in an HT-priced shop, at the article's own rate.
+  const ttcFactorOf = (row: ProductRow | undefined) =>
+    settings?.pricesAreTtc === 0 ? 1 + (row ? saleVat(row, settings).vatRate : vatRateOf(settings)) / 100 : 1;
 
   /** Typing one line price ends the global price: the split prices are kept as typed prices. */
   function editLinePrice(key: string, unitPrice: number) {
@@ -142,13 +143,16 @@ function SaleFormInner({
           pricesAreTtc: settings?.pricesAreTtc === 0 ? 0 : 1,
         }),
       ).ttc;
-    const goodsCents = Math.round(
-      pricedLines.reduce((sum, line) => sum + price(line.quantity * line.unitPrice), 0) * 100,
-    );
+    // Each line at its article's own rate; the delivery at the shop's.
+    const linePrice = (line: DraftLine) => {
+      const row = rows.find((item) => item.id === line.productId);
+      return row ? splitMoney(line.quantity * line.unitPrice, productPriceSettings(row, settings)).ttc : price(line.quantity * line.unitPrice);
+    };
+    const goodsCents = Math.round(pricedLines.reduce((sum, line) => sum + linePrice(line), 0) * 100);
     const deliveryCents = Math.round(price(Math.max(0, parseAmount(deliveryFee))) * 100);
     const depositCents = reservations.find((item) => item.id === reservationId)?.depositCents ?? 0;
     return settlementOf(goodsCents + deliveryCents, depositCents);
-  }, [pricedLines, deliveryFee, reservationId, reservations, settings]);
+  }, [pricedLines, deliveryFee, reservationId, reservations, rows, settings]);
 
   function addLine() {
     const row = rows.find((item) => item.id === selectedProduct);
@@ -234,7 +238,7 @@ function SaleFormInner({
             {pricedLines.map((line) => {
               const row = rows.find((item) => item.id === line.productId);
               // Compared with what the customer pays (TTC), like the commission.
-              const warning = belowNetWarning(row?.consignment, Math.round(line.unitPrice * line.quantity * 100 * ttcFactor));
+              const warning = belowNetWarning(row?.consignment, Math.round(line.unitPrice * line.quantity * 100 * ttcFactorOf(row)));
               return (
                 <div className="sale-line" key={line.key}>
                   <div><strong>{row?.reference}</strong><span>{row?.name}</span></div>

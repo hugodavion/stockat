@@ -20,6 +20,7 @@ import { formatAge } from "@/lib/format-age";
 import { nextStatus, STATUS_LABEL, STATUSES } from "@/lib/status";
 import { termsText } from "@/lib/consignment";
 import { settingsSnapshot } from "@/lib/movements";
+import { VAT_RATE_CHOICES, vatChoiceOf, vatFieldsOf } from "@/lib/vat";
 import type { Movement, Product, ProductStatus } from "@/lib/types";
 
 const empty = {
@@ -46,6 +47,8 @@ const empty = {
   storageLocation: "",
   provenance: "",
   supplierInvoiceNumber: "",
+  /** "boutique", "marge" or a rate: see vatChoiceOf. */
+  vatChoice: "boutique",
   recordPurchase: true,
   purchaseQuantity: "1",
   supplierId: "",
@@ -63,6 +66,7 @@ function formFrom(product?: Product) {
     category: product.category,
     purchasePrice: String(product.purchasePrice),
     salePrice: String(product.salePrice),
+    vatChoice: vatChoiceOf(product),
     initialStock: String(product.initialStock),
     alertThreshold: String(product.alertThreshold),
     notes: product.notes,
@@ -280,6 +284,8 @@ function ProductFormInner({
         ),
         // Deposit terms are not edited here; keep them (and their payout) as they are.
         consignment: existing?.consignment,
+        // Own VAT rate and scheme; "comme la boutique" stores neither.
+        ...vatFieldsOf(form.vatChoice),
         archived: existing?.archived ?? 0,
         createdAt: existing?.createdAt ?? stamp,
         updatedAt: stamp,
@@ -494,6 +500,31 @@ function ProductFormInner({
             </Field>
             )}
           </div>
+          {/* Not for a franchise shop (no VAT at all) nor a consigned piece (always the shop's VAT). */}
+          {!settings?.vatExempt && !existing?.consignment ? (
+            <Field
+              label="TVA à la vente"
+              hint={
+                settings?.vatMarginScheme && form.vatChoice !== "boutique" && form.vatChoice !== "marge"
+                  ? "Saisissez le prix d'achat TTC de la facture ; la TVA récupérable est retirée pour la marge."
+                  : undefined
+              }
+            >
+              <select value={form.vatChoice} onChange={(e) => setForm({ ...form, vatChoice: e.target.value })}>
+                <option value="boutique">Comme la boutique</option>
+                {settings?.vatMarginScheme || form.vatChoice === "marge" ? <option value="marge">Régime de la marge</option> : null}
+                {/* A rate outside the usual list (e.g. imported) stays selectable. */}
+                {!["boutique", "marge", ...VAT_RATE_CHOICES.map(String)].includes(form.vatChoice) ? (
+                  <option value={form.vatChoice}>TVA normale {form.vatChoice.replace(".", ",")} %</option>
+                ) : null}
+                {VAT_RATE_CHOICES.map((rate) => (
+                  <option key={rate} value={String(rate)}>
+                    TVA normale {String(rate).replace(".", ",")} %
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
           {!existing ? (
             <section className="purchase-block">
               <label className="check-line">
