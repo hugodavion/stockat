@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { exportBackup, importBackup, resetAll } from "@/lib/backup";
 import { closeDays } from "@/lib/closures";
-import { db, ensureSettings } from "@/lib/db";
+import { db, ensureSettings, saveSettings } from "@/lib/db";
 import { saveSale, voidSale } from "@/lib/sales";
 import type { Product } from "@/lib/types";
 
@@ -370,5 +370,36 @@ describe("paiement avec plusieurs moyens dans les sauvegardes", () => {
     const backup = JSON.parse(JSON.stringify(await exportBackup()));
     await importBackup(backup);
     expect((await db.sales.get(saleId))?.payments?.[1].amountCents).toBe(16_200);
+  });
+});
+
+describe("rayons et préférences dans les sauvegardes", () => {
+  it("restaure les rayons et refuse des valeurs invalides", async () => {
+    await saveSettings({ rayons: ["Meubles", "Vêtements"], categoryRayons: { Robe: "Vêtements" } });
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    await saveSettings({ rayons: [], categoryRayons: {} });
+    await importBackup(backup);
+    const settings = await db.settings.get("main");
+    expect(settings?.rayons).toEqual(["Meubles", "Vêtements"]);
+    expect(settings?.categoryRayons).toEqual({ Robe: "Vêtements" });
+    await expect(importBackup({ ...backup, settings: { ...backup.settings, rayons: "x" } })).rejects.toThrow("réglages");
+    await expect(importBackup({ ...backup, settings: { ...backup.settings, categoryRayons: [] } })).rejects.toThrow("réglages");
+  });
+
+  it("garde la réponse TVA et la vue de cette machine", async () => {
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    await saveSettings({ vatAsked: 1, articlesView: "tableau" });
+    expect(JSON.stringify(await exportBackup())).not.toContain("articlesView");
+    await importBackup(backup);
+    const settings = await db.settings.get("main");
+    expect(settings?.vatAsked).toBe(1);
+    expect(settings?.articlesView).toBe("tableau");
+  });
+
+  it("restaure une ancienne sauvegarde sans toucher aux catégories", async () => {
+    const old = { ...(await exportBackup()), version: 5 as const, closures: undefined };
+    await importBackup(old);
+    expect((await db.products.get(product.id))?.category).toBe(product.category);
+    expect((await db.settings.get("main"))?.rayons).toBeUndefined();
   });
 });

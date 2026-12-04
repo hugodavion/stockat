@@ -35,3 +35,27 @@ describe("thèmes", () => {
     expect(withSettings({ exampleLoaded: 0 }, { exampleLoaded: 1 }).exampleLoaded).toBe(0);
   });
 });
+
+describe("rayons, vue et question TVA", () => {
+  it("nettoie la liste des rayons", () => {
+    expect(withSettings({ rayons: [" Meubles ", "meubles", "Vêtements"] }).rayons).toEqual(["Meubles", "Vêtements"]);
+    expect(withSettings({ rayons: Array.from({ length: 11 }, (_, i) => `R${i}`) }).rayons).toHaveLength(10);
+    // A single default rayon is the same as no setting: left out.
+    expect(withSettings({ rayons: ["Meubles"] }).rayons).toBeUndefined();
+  });
+
+  it("ne garde que les catégories rangées dans un rayon connu", () => {
+    const settings = withSettings({
+      rayons: ["Meubles", "Vêtements"],
+      categoryRayons: { Robe: "Vêtements", Table: "Inconnu" },
+    });
+    expect(settings.categoryRayons).toEqual({ Robe: "Vêtements" });
+  });
+
+  it("ne stocke que la vue tableau et la réponse à la question TVA", () => {
+    expect(withSettings({ articlesView: "cartes" }).articlesView).toBeUndefined();
+    expect(withSettings({ articlesView: "tableau" }).articlesView).toBe("tableau");
+    expect(withSettings({ vatAsked: 1 }).vatAsked).toBe(1);
+    expect("vatAsked" in withSettings({})).toBe(false);
+  });
+});

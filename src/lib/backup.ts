@@ -110,6 +110,13 @@ function normalizeMovement(
   };
 }
 
+/** Settings without what belongs to this computer only (the articles layout). */
+function withoutLocalPreferences(settings: Settings): Settings {
+  const copy = { ...settings };
+  delete copy.articlesView;
+  return copy;
+}
+
 export async function exportBackup(options: { photos?: boolean } = {}): Promise<BackupFile> {
   const withPhotos = options.photos !== false;
   return db.transaction("r", [
@@ -120,7 +127,8 @@ export async function exportBackup(options: { photos?: boolean } = {}): Promise<
     const file: BackupFile = {
       version: 6 as const,
       exportedAt: new Date().toISOString(),
-      settings: settings ?? undefined,
+      // The articles layout is this computer's preference: not carried to another one.
+      settings: settings ? withoutLocalPreferences(settings) : undefined,
       products: await db.products.toArray(),
       movements: await db.movements.toArray(),
       parties: await db.parties.toArray(),
@@ -182,7 +190,13 @@ function assertBackup(data: unknown): asserts data is BackupFile {
     data.settings != null &&
     (!isObject(data.settings) ||
       !validText(data.settings.businessName, 500) ||
-      !validNumber(data.settings.vatRate, { min: 0 }))
+      !validNumber(data.settings.vatRate, { min: 0 }) ||
+      // Rayons (1.5.0): a list of names and a category -> rayon map.
+      (data.settings.rayons !== undefined &&
+        (!Array.isArray(data.settings.rayons) || data.settings.rayons.some((name: unknown) => typeof name !== "string"))) ||
+      (data.settings.categoryRayons !== undefined &&
+        (!isObject(data.settings.categoryRayons) || Array.isArray(data.settings.categoryRayons) ||
+          Object.values(data.settings.categoryRayons).some((name) => typeof name !== "string"))))
   ) {
     throw new Error("Les réglages de la sauvegarde sont invalides.");
   }
@@ -498,6 +512,10 @@ export async function importBackup(value: unknown) {
         if (current?.closeDays) settings.closeDays = true;
         if (current?.consignment) settings.consignment = true;
       }
+      // The VAT question stays answered, and the articles layout stays this computer's.
+      if (current?.vatAsked) settings.vatAsked = 1;
+      if (current?.articlesView) settings.articlesView = current.articlesView;
+      else delete settings.articlesView;
       await db.settings.put(settings);
     }
     if (sales.length) await db.sales.bulkAdd(sales);
