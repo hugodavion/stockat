@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { exportBackup, importBackup, resetAll } from "@/lib/backup";
 import { closeDays } from "@/lib/closures";
 import { db, ensureSettings } from "@/lib/db";
-import { saveSale } from "@/lib/sales";
+import { saveSale, voidSale } from "@/lib/sales";
 import type { Product } from "@/lib/types";
 
 const product: Product = {
@@ -337,5 +337,34 @@ describe("paiement avec plusieurs moyens dans les sauvegardes", () => {
     ]);
     backup.sales[0].payments = [backup.sales[0].payments[0]];
     await expect(importBackup(backup)).rejects.toThrow("vente");
+  });
+
+  it("refuse des parts dont la somme n'est pas le montant encaissé", async () => {
+    await saveSale({
+      lines: [{ productId: product.id, quantity: 1, unitPrice: 250 }],
+      date: new Date().toISOString(),
+      paymentMethod: "non_renseigne",
+      payments: [{ method: "especes", amountCents: 10_000 }, { method: "carte" }],
+      deliveryStatus: "a_planifier",
+      deliveryFee: 12,
+    });
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    backup.sales[0].payments[1].amountCents = 15_000; // 26 200 due: 1 200 missing
+    await expect(importBackup(backup)).rejects.toThrow("vente");
+  });
+
+  it("restaure une vente partagée annulée", async () => {
+    const saleId = await saveSale({
+      lines: [{ productId: product.id, quantity: 1, unitPrice: 250 }],
+      date: new Date().toISOString(),
+      paymentMethod: "non_renseigne",
+      payments: [{ method: "especes", amountCents: 10_000 }, { method: "carte" }],
+      deliveryStatus: "a_planifier",
+      deliveryFee: 12,
+    });
+    await voidSale(saleId);
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    await importBackup(backup);
+    expect((await db.sales.get(saleId))?.payments?.[1].amountCents).toBe(16_200);
   });
 });

@@ -4,7 +4,7 @@ import { bumpInventory, db } from "@/lib/db";
 import { newId, nowIso } from "@/lib/format";
 import { mainMethod, resolvePayments, type PaymentPartInput } from "@/lib/payments";
 import { nextReceiptNumber } from "@/lib/receipts";
-import { deliveryOf } from "@/lib/settlement";
+import { saleDueCents } from "@/lib/settlement";
 import { stockOf } from "@/lib/stock";
 import { saleVat, vatRateOf } from "@/lib/vat";
 import type { DeliveryStatus, Movement, Party, PaymentMethod, Sale } from "@/lib/types";
@@ -148,9 +148,8 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
         updatedAt: stamp,
       };
       await db.sales.add(sale);
-      // What the customer pays for the lines (full price, consigned pieces included).
-      let goodsCents = 0;
-      let firstLine: Movement | undefined;
+      // Lines of this sale, for the amount collected when it is split between methods.
+      const saleLines: Movement[] = [];
       for (const line of merged.values()) {
         const product = products.find((item) => item?.id === line.productId)!;
         const restorationTotalCents = (await db.restorationCosts.where("productId").equals(product.id).toArray())
@@ -200,8 +199,7 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
         // Commission on what the customer pays, TTC (a line may be typed HT).
         if (terms) movement.consignmentCommissionCents = commissionCents(terms, paidTtcCents(movement));
         await db.movements.add(movement);
-        goodsCents += paidTtcCents(movement);
-        firstLine ??= movement;
+        saleLines.push(movement);
         const after = stockOf(product, [...allMovements, movement]).available;
         const stillReserved = reservations.some(
           (item) => item.productId === product.id && item.id !== converted?.id && item.expiresAt > stamp,
@@ -214,9 +212,7 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
       if (input.payments?.length) {
         // Split between several methods: the parts cover what is collected at the
         // counter. Throwing here rolls the whole sale back.
-        // The first line tells whether the delivery fee was typed HT, as on the receipt.
-        const dueCents = goodsCents + Math.round(deliveryOf(sale, firstLine).ttc * 100) - (sale.depositCents ?? 0);
-        const payments = resolvePayments(input.payments, dueCents);
+        const payments = resolvePayments(input.payments, saleDueCents(sale, saleLines));
         await db.sales.update(saleId, { payments, paymentMethod: mainMethod(payments), paymentReference: "" });
       }
       if (converted) {
