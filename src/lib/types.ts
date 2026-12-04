@@ -345,6 +345,14 @@ export type Settings = {
   consignment?: boolean;
   /** Colours of "Ma palette" (theme "perso"); kept even when another theme is chosen. */
   customColors?: { primary: string; second: string; paper: string };
+  /** The shop answered "does it charge VAT?" (first launch or dashboard card). */
+  vatAsked?: 1;
+  /** Articles page layout on this computer; absent = cards. Not saved in backups. */
+  articlesView?: "cartes" | "tableau";
+  /** Rayons (Meubles, Vêtements…) in display order; absent = one rayon "Meubles". */
+  rayons?: string[];
+  /** Category name -> rayon name; a category not listed is in the first rayon. */
+  categoryRayons?: Record<string, string>;
 };
 
 export type ProductRow = Product & {
