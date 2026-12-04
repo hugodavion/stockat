@@ -157,4 +157,52 @@ describe("livre des recettes", () => {
   it("donne la date locale du jour", () => {
     expect(localDay(at("2026-03-05", "23:30:00"))).toBe("2026-03-05");
   });
+
+  describe("vente payée avec plusieurs moyens", () => {
+    const payments = [
+      { method: "especes" as const, amountCents: 20_000 },
+      { method: "carte" as const, amountCents: 30_000 },
+    ];
+
+    it("donne une ligne par moyen", () => {
+      const book = buildReceiptsBook({
+        ...none,
+        sales: [sale("1", { payments, paymentMethod: "carte" })],
+        movements: [line("a", 50_000, { saleId: "1" })],
+      });
+      expect(book.map((item) => [item.id, item.payment, item.amountCents])).toEqual([
+        ["vente:1:1", "especes", 20_000],
+        ["vente:1:2", "carte", 30_000],
+      ]);
+      expect(book[0].label.endsWith("(1/2)")).toBe(true);
+      expect(book[1].label.endsWith("(2/2)")).toBe(true);
+      expect(bookTotals(book).byPayment).toMatchObject({ especes: 20_000, carte: 30_000 });
+    });
+
+    it("annule chaque moyen", () => {
+      const book = buildReceiptsBook({
+        ...none,
+        sales: [sale("1", { payments, status: "voided", voidedAt: at("2026-03-20") })],
+        movements: [line("a", 50_000, { saleId: "1", voidedAt: at("2026-03-20") })],
+      });
+      expect(book.filter((item) => item.kind === "annulation").map((item) => [item.payment, item.amountCents])).toEqual([
+        ["especes", -20_000],
+        ["carte", -30_000],
+      ]);
+    });
+
+    it("répartit la seule commission d'une pièce en dépôt-vente", () => {
+      const book = buildReceiptsBook({
+        ...none,
+        sales: [sale("1", { payments })],
+        movements: [line("a", 50_000, { saleId: "1", consignmentCommissionCents: 15_000 })],
+      });
+      expect(book.map((item) => item.amountCents)).toEqual([6_000, 9_000]);
+    });
+
+    it("garde une seule ligne pour une vente à un seul moyen", () => {
+      const book = buildReceiptsBook({ ...none, sales: [sale("1")], movements: [line("a", 50_000, { saleId: "1" })] });
+      expect(book.map((item) => item.id)).toEqual(["vente:1"]);
+    });
+  });
 });

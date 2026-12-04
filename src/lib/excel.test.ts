@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildWorkbookXml } from "@/lib/excel";
 import { buildRows, buildStats } from "@/lib/stock";
-import type { Product, Settings } from "@/lib/types";
+import { paymentsText } from "@/lib/payments";
+import type { Product, Sale, Settings } from "@/lib/types";
 
 const base: Product = {
   id: "p1",
@@ -62,5 +63,25 @@ describe("classeur Excel exporté", () => {
   it("ajoute une colonne par champ personnalisé", () => {
     expect(xml).toContain(">Essence<");
     expect(xml).toContain(">Noyer<");
+  });
+});
+
+describe("ventes payées avec plusieurs moyens dans le classeur", () => {
+  it("détaille les moyens dans la feuille Ventes", () => {
+    const payments = [
+      { method: "especes" as const, amountCents: 20_000 },
+      { method: "carte" as const, amountCents: 30_000 },
+    ];
+    const rows = buildRows([base], []);
+    const sale = {
+      id: "s1", receiptNumber: "INV-2026-000001", date: "2026-03-05T12:00:00.000Z", customerName: "", customerAddress: "",
+      customerPhone: "", customerEmail: "", paymentMethod: "carte", paymentReference: "", payments, deliveryStatus: "non_requise",
+      deliveryAddress: "", deliveryFeeCents: 0, deliveryNote: "", depositCents: 0, businessName: "", businessOwnerName: "",
+      businessAddress: "", businessPhone: "", businessSiret: "", note: "", status: "active",
+      createdAt: "2026-03-05T12:00:00.000Z", updatedAt: "2026-03-05T12:00:00.000Z",
+    } as Sale;
+    const xml = buildWorkbookXml(rows, [], buildStats([base], rows, []), undefined, { sales: [sale] });
+    const sheet = xml.slice(xml.indexOf('ss:Name="Ventes"'));
+    expect(sheet.slice(0, sheet.indexOf("</Worksheet>"))).toContain(`>${paymentsText(payments, " + ")}<`);
   });
 });
