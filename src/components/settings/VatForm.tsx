@@ -45,7 +45,7 @@ export function VatForm({ settings, onSaved }: { settings: Settings; onSaved: (m
         />
         <span>
           <strong>Je ne facture pas la TVA</strong> (micro-entreprise, franchise en base)
-          <small>Le bon de vente portera la mention « TVA non applicable, article 293 B du CGI ».</small>
+          <small>Le bon de vente portera la mention « TVA non applicable, article 293 B du Code général des impôts ».</small>
         </span>
       </label>
       <label className="check-row">

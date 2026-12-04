@@ -19,7 +19,7 @@ Dépôt-vente
 - Avec les rayons Meubles et Vêtements, l'onglet se trie en « Tout · Meubles · Vêtements ». Ce qui est à reverser à un déposant reste le total de toutes ses pièces, et une ligne indique les pièces qu'il a dans l'autre rayon.
 
 Rayons (Meubles, Vêtements…)
-- Nouveau : Réglages › Catégories › « Rayons ». Un bouton ajoute le rayon « Vêtements » avec ses catégories (Haut, Pantalon, Jupe, Robe, Veste / Manteau, Chaussures, Sac, Accessoire). Vous pouvez aussi créer, renommer ou retirer vos propres rayons, et ranger chaque catégorie dans un rayon.
+- Nouveau : Réglages › Articles et étiquettes › Catégories › « Rayons ». Un bouton ajoute le rayon « Vêtements » avec ses catégories (Haut, Pantalon, Jupe, Robe, Veste / Manteau, Chaussures, Sac, Accessoire). Vous pouvez aussi créer, renommer ou retirer vos propres rayons, et ranger chaque catégorie dans un rayon.
 - Vos catégories existantes vont toutes dans le rayon « Meubles » : rien n'est perdu ni modifié. Tant qu'il n'y a qu'un rayon, rien ne change à l'écran.
 - Avec plusieurs rayons : onglets « Tous les rayons · Meubles · Vêtements » dans Articles, choix du rayon sur la fiche article, et colonne « Rayon » dans l'export Excel.
 
@@ -32,9 +32,14 @@ Articles en tableau
 - Nouveau : en haut de la page Articles, « Cartes / Tableau ». Le tableau montre un article par ligne (référence, nom, catégorie, état, quantité, prix) pour lire le stock plus vite, avec les mêmes filtres et les mêmes actions. Le choix est retenu sur cet ordinateur.
 
 TVA et SIREN
-- Au premier lancement, Stockat demande une seule fois si la boutique facture la TVA (non, franchise ; oui, TVA normale ; oui, régime de la marge). Les boutiques déjà installées voient la question une fois sur le tableau de bord. La réponse se change ensuite dans Réglages › TVA.
+- Au premier lancement, Stockat demande une seule fois si la boutique facture la TVA (non, franchise ; oui, TVA normale ; oui, régime de la marge). Les boutiques déjà installées voient la question une fois sur le tableau de bord. La réponse se change ensuite dans Réglages › Boutique et bon de vente (choisir son régime de TVA à cet endroit compte aussi comme réponse).
 - En franchise, les bons de vente portent la mention « TVA non applicable, article 293 B du Code général des impôts ».
 - Le champ « SIRET ou SIREN » accepte les deux. Les bons de vente, bons de dépôt, le livre des recettes et le registre des achats affichent le SIREN, déduit du SIRET.
+
+Copie de sécurité sur clé USB
+- Nouveau : une fois par semaine, Stockat propose de copier vos données sur une clé USB ou un disque dur externe, pour les protéger d'une panne, d'un vol ou d'un incendie de l'ordinateur. Il suffit de cliquer « Faire la copie maintenant » puis de brancher la clé : Stockat la trouve, copie tout (données, photos, registre des achats, livre des recettes) dans le dossier « Stockat-sauvegarde » de la clé, et dit quand on peut la retirer. « Me le rappeler demain » repousse au lendemain.
+- La copie peut aussi se faire à tout moment : Réglages › Sauvegardes › « Copier sur une clé USB maintenant », avec la date de la dernière copie.
+- Pour retrouver ses données sur un autre ordinateur : Restaurer, puis le fichier stockat-dernier.json de la clé ; les photos sont relues sur la clé si elle est branchée.
 
 TVA par article
 - Nouveau : sur la fiche article, « TVA à la vente » : « Comme la boutique » (par défaut, rien ne change), « Régime de la marge », ou une TVA normale à 20 %, 10 %, 5,5 %, 2,1 % ou 0 %. Utile au régime de la marge pour un meuble acheté neuf à un professionnel, qui se vend avec la TVA normale.
@@ -52,6 +57,9 @@ Paiement avec plusieurs moyens
 - Dans l'export Excel, le mode de paiement des ventes et des acomptes s'écrit désormais en toutes lettres (« Carte bancaire » au lieu de « carte »).
 
 Corrections
+- Les textes parlent d'« articles » plutôt que de « meubles », puisque la boutique peut aussi vendre des vêtements.
+- Un SIREN écrit avec des points ou des tirets (123.456.789) est reconnu.
+- Une référence en code-barres (plus de 12 chiffres) n'est plus prise pour une numérotation à suivre.
 - Une sauvegarde contenant un achat enregistré depuis la fiche article (case « Enregistrer l'achat ») pouvait être refusée à la restauration. Elle se restaure maintenant normalement.
 - Export Excel, feuille Ventes : pour une boutique qui saisit ses prix HT, le montant des articles, les frais de livraison et le reste à encaisser sont maintenant en TTC, comme sur le bon (ils étaient en HT).
 - Page Chiffre d'affaires : la ligne « Livraison » du détail des ventes montre la même marge que celle comptée dans le total.

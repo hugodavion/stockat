@@ -27,7 +27,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         businessName: name.trim(),
         exampleLoaded: 0,
         onboarded: 1,
-        // Asked once here; it can be changed in Réglages › TVA.
+        // Asked once here; it can be changed in Réglages › Boutique et bon de vente.
         ...vatAnswerSettings(vat),
       });
       onDone();

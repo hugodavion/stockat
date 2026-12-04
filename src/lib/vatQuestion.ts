@@ -2,7 +2,7 @@ import type { Settings } from "@/lib/types";
 
 /**
  * "Does the shop charge VAT?" asked once (first launch, or a dashboard card for
- * shops already installed). The answer sets the same options as Réglages › TVA,
+ * shops already installed). The answer sets the same options as Réglages › Boutique et bon de vente,
  * where it can still be changed.
  */
 

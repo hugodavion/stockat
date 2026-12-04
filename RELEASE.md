@@ -23,6 +23,7 @@
 - Imprimer une seule étiquette sur une imprimante d'étiquettes : une seule étiquette doit sortir.
 - Vérifier la sauvegarde dans `Documents\Stockat\sauvegardes`.
 - Tester un dossier externe, puis son retrait pendant une sauvegarde.
+- Copie sur clé USB : bouton Réglages › Sauvegardes, brancher une clé après l'ouverture de la fenêtre (copie automatique), puis avec la clé déjà branchée (bouton). Retirer la clé pendant la copie : message clair. Restaurer `stockat-dernier.json` de la clé sur un autre compte Windows : données et photos présentes.
 - Tester le compte Windows standard et un chemin contenant des accents.
 - Vérifier installation, mise à jour par-dessus la version précédente et désinstallation sur Windows x64.
 
