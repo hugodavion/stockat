@@ -9,6 +9,7 @@ import { AdjustForm } from "@/components/AdjustForm";
 import { InventoryProvider, useInventoryContext } from "@/components/InventoryProvider";
 import { ConfirmHost } from "@/components/ConfirmHost";
 import { DesktopBackup } from "@/components/DesktopBackup";
+import { ExternalCopyReminder } from "@/components/ExternalCopy";
 import { LotPurchaseForm } from "@/components/LotPurchaseForm";
 import { MovementForm } from "@/components/MovementForm";
 import { Onboarding } from "@/components/Onboarding";
@@ -121,6 +122,8 @@ function ShellInner({ children }: { children: ReactNode }) {
         Aller au contenu principal
       </a>
       <DesktopBackup settings={settings} ready={ready} />
+      {/* Weekly copy on a USB key (the first-launch screen returned above). */}
+      <ExternalCopyReminder ready={ready} hasData={rows.length > 0} />
       <aside className="sider">
         <div className="brand">
           <span className="mark" aria-hidden="true" />
