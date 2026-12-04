@@ -1,4 +1,5 @@
 import { shopMoney } from "@/lib/consignment";
+import { bookShares } from "@/lib/payments";
 import { deliveryOf } from "@/lib/settlement";
 import type { Movement, PaymentMethod, Product, Reservation, Sale } from "@/lib/types";
 
@@ -15,7 +16,10 @@ import type { Movement, PaymentMethod, Product, Reservation, Sale } from "@/lib/
 export type BookLineKind = "vente" | "acompte" | "annulation";
 
 export type BookLine = {
-  /** "vente:<saleId|movementId>", "acompte:<reservationId>" or "annulation:<saleId|movementId>". */
+  /**
+   * "vente:<saleId|movementId>", "acompte:<reservationId>" or "annulation:<saleId|movementId>";
+   * a sale paid with several methods has one "vente:<saleId>:<n>" line per method.
+   */
   id: string;
   kind: BookLineKind;
   date: string;
@@ -41,8 +45,8 @@ export function localDay(iso: string): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function cut(text: string): string {
-  return text.length > MAX_LABEL ? `${text.slice(0, MAX_LABEL - 1)}…` : text;
+function cut(text: string, max = MAX_LABEL): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
 function ttcCents(move: Movement): number {
@@ -86,18 +90,37 @@ export function buildReceiptsBook(data: {
     // computed as if active because deliveryOf returns 0 for a voided sale.
     const goods = moves.reduce((sum, move) => sum + ttcCents(move), 0);
     const delivery = Math.round(deliveryOf({ ...sale, status: "active" }, moves[0]).ttc * 100);
-    addSale(
-      sale.id,
-      {
-        date: sale.date,
-        receiptNumber: sale.receiptNumber,
-        customer: sale.customerName,
-        label: cut(`Vente – ${moves.map(nameOf).join(", ")}`),
-        amountCents: goods + delivery - (sale.depositCents ?? 0),
-        payment: sale.paymentMethod,
-      },
-      sale.voidedAt,
-    );
+    const amountCents = goods + delivery - (sale.depositCents ?? 0);
+    const base = {
+      date: sale.date,
+      receiptNumber: sale.receiptNumber,
+      customer: sale.customerName,
+      label: cut(`Vente – ${moves.map(nameOf).join(", ")}`),
+      amountCents,
+      payment: sale.paymentMethod,
+    };
+    if (!sale.payments?.length) {
+      addSale(sale.id, base, sale.voidedAt);
+      continue;
+    }
+    // Paid with several methods: one line per method, so the totals per method
+    // stay right. The shop's part (a consigned piece counts for its commission)
+    // is shared in proportion to what the customer paid with each method.
+    const shares = bookShares(amountCents, sale.payments);
+    const count = sale.payments.length;
+    sale.payments.forEach((part, index) => {
+      const suffix = ` (${index + 1}/${count})`;
+      addSale(
+        `${sale.id}:${index + 1}`,
+        {
+          ...base,
+          label: cut(`Vente – ${moves.map(nameOf).join(", ")}`, MAX_LABEL - suffix.length) + suffix,
+          amountCents: shares[index],
+          payment: part.method,
+        },
+        sale.voidedAt,
+      );
+    });
   }
 
   // Simple sales from the movement form: no Sale record and no payment method.

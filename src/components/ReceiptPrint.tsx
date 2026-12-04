@@ -8,6 +8,7 @@ import { money } from "@/lib/format";
 import { qty } from "@/lib/format";
 import { deliveryOf, settlementOf } from "@/lib/settlement";
 import { lineScheme, rateLabel, splitMovementMoney } from "@/lib/vat";
+import { paymentsText } from "@/lib/payments";
 import { DELIVERY_LABEL, paymentLabel, receiptNotes, receiptTotals } from "@/lib/receipt";
 
 export function ReceiptPrint() {
@@ -199,7 +200,7 @@ export function ReceiptPrint() {
           </dl>
           {sale ? (
             <p className="receipt-meta">
-              Paiement : {paymentLabel(sale.paymentMethod)}
+              Paiement : {sale.payments?.length ? paymentsText(sale.payments) : paymentLabel(sale.paymentMethod)}
               {sale.deliveryStatus !== "non_requise" ? ` · Livraison : ${DELIVERY_LABEL[sale.deliveryStatus] ?? sale.deliveryStatus}` : ""}
             </p>
           ) : null}

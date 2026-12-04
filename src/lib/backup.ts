@@ -1,3 +1,4 @@
+import { validStoredPayments } from "@/lib/payments";
 import { forgetClosingCheck } from "@/lib/closuresStore";
 import { RECEIPTS_CHAIN_START } from "@/lib/closures";
 import { bumpInventory, db } from "@/lib/db";
@@ -287,7 +288,9 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       !validText(value.date, 100) || Number.isNaN(new Date(value.date).getTime()) ||
       (value.partyId != null && (!validText(value.partyId, 200) || !partyIds.has(value.partyId))) ||
       (value.status !== "active" && value.status !== "voided") ||
-      (value.deliveryVatRate !== undefined && !validNumber(value.deliveryVatRate, { min: 0 }))
+      (value.deliveryVatRate !== undefined && !validNumber(value.deliveryVatRate, { min: 0 })) ||
+      // Several payment methods (1.5.0): optional, 2 to 10 valid parts.
+      !validStoredPayments(value.payments)
     ) {
       throw new Error("Une vente de la sauvegarde est invalide.");
     }

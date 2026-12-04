@@ -1,6 +1,7 @@
 import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { STATUS_LABEL } from "@/lib/status";
 import { formatDate } from "@/lib/format";
+import { paymentsText } from "@/lib/payments";
 import { vatChoiceLabel } from "@/lib/vat";
 import type {
   InventoryCount,
@@ -37,6 +38,12 @@ function row(cells: string[]): string {
 
 function sheet(name: string, rows: string[]): string {
   return `<Worksheet ss:Name="${xmlEscape(name)}"><Table>${rows.join("")}</Table></Worksheet>`;
+}
+
+/** Payment column: the method as before, or the detail of a sale paid with several methods. */
+function salePaymentCell(sale: Sale | undefined): string {
+  if (!sale) return "";
+  return sale.payments?.length ? paymentsText(sale.payments, " + ") : sale.paymentMethod;
 }
 
 export function buildWorkbookXml(
@@ -161,7 +168,7 @@ export function buildWorkbookXml(
           cell(move.voidedAt ? "Oui" : "Non"),
           cell(move.voidedAt ? formatDate(move.voidedAt) : ""),
           cell(move.receiptNumber ?? ""),
-          cell(extra.sales?.find((sale) => sale.id === move.saleId)?.paymentMethod ?? ""),
+          cell(salePaymentCell(extra.sales?.find((sale) => sale.id === move.saleId))),
         ]);
       }),
   ];
@@ -225,7 +232,7 @@ export function buildWorkbookXml(
       const balance = sale.status === "voided" ? 0 : amount + sale.deliveryFeeCents / 100 - deposit;
       return row([
         cell(sale.receiptNumber), cell(formatDate(sale.date)), cell(sale.customerName),
-        cell(sale.paymentMethod), cell(sale.paymentReference), cell(sale.deliveryStatus),
+        cell(salePaymentCell(sale)), cell(sale.paymentReference), cell(sale.deliveryStatus),
         cell(sale.deliveryFeeCents / 100, "Number"), cell(amount, "Number"),
         cell(deposit, "Number"), cell(balance, "Number"),
         cell(sale.status === "voided" ? "Oui" : "Non"),

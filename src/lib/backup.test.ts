@@ -319,3 +319,23 @@ describe("TVA par article dans les sauvegardes", () => {
     await expect(importBackup(backup)).rejects.toThrow("vente");
   });
 });
+
+describe("paiement avec plusieurs moyens dans les sauvegardes", () => {
+  it("restaure les parts d'une vente et refuse une liste invalide", async () => {
+    const saleId = await saveSale({
+      lines: [{ productId: product.id, quantity: 1, unitPrice: 250 }],
+      date: new Date().toISOString(),
+      paymentMethod: "non_renseigne",
+      payments: [{ method: "especes", amountCents: 10_000 }, { method: "carte" }],
+      deliveryStatus: "non_requise",
+    });
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    await importBackup(backup);
+    expect((await db.sales.get(saleId))?.payments).toEqual([
+      { method: "especes", amountCents: 10_000 },
+      { method: "carte", amountCents: 15_000 },
+    ]);
+    backup.sales[0].payments = [backup.sales[0].payments[0]];
+    await expect(importBackup(backup)).rejects.toThrow("vente");
+  });
+});
