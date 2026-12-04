@@ -26,14 +26,15 @@ function presentLetters(exists = fs.existsSync, system = systemLetter()) {
 
 /**
  * Parses `Get-CimInstance Win32_LogicalDisk | ConvertTo-Json` (one object or a list).
- * @returns {{ letter: string, label: string, type: number, free: number }[]}
+ * Null when the text is not JSON: PowerShell failed, which is not "no drive".
+ * @returns {{ letter: string, label: string, type: number, free: number }[] | null}
  */
 function parseLogicalDisks(text) {
   let data;
   try {
     data = JSON.parse(text);
   } catch {
-    return [];
+    return null;
   }
   const list = Array.isArray(data) ? data : data ? [data] : [];
   return list
@@ -50,8 +51,7 @@ function parseLogicalDisks(text) {
  * Drives the copy may go to: USB keys and cards, plus a local disk that appeared
  * after the window opened (an external hard disk shows up as a local disk, so
  * "plugged in just now" is what tells it from the computer's own second disk).
- * `fresh` marks a drive plugged in after the window opened: that one is copied
- * to without asking, since the person just plugged it in for this.
+ * `fresh` marks a drive plugged in after the window opened.
  */
 function externalCandidates(disks, initialLetters, system = systemLetter()) {
   const before = new Set(initialLetters);
@@ -62,7 +62,18 @@ function externalCandidates(disks, initialLetters, system = systemLetter()) {
     .sort((a, b) => a.letter.localeCompare(b.letter));
 }
 
-/** Lists the logical disks through PowerShell (wmic is gone from recent Windows). */
+/**
+ * Without PowerShell (blocked by a company policy, too slow): the letters that
+ * appeared since the window opened, with no name nor free space.
+ */
+function fallbackCandidates(letters, initialLetters) {
+  const before = new Set(initialLetters);
+  return letters
+    .filter((letter) => !before.has(letter))
+    .map((letter) => ({ letter, label: "", type: 0, free: 0, fresh: true }));
+}
+
+/** Lists the logical disks through PowerShell (wmic is gone from recent Windows); null on failure. */
 function queryDisks() {
   const command =
     "Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,VolumeName,DriveType,FreeSpace | ConvertTo-Json -Compress";
@@ -71,61 +82,95 @@ function queryDisks() {
       "powershell.exe",
       ["-NoProfile", "-NonInteractive", "-Command", command],
       { windowsHide: true, timeout: 15000 },
-      (error, stdout) => resolve(error ? [] : parseLogicalDisks(stdout)),
+      (error, stdout) => resolve(error ? null : parseLogicalDisks(stdout)),
     );
   });
 }
 
-/** Files of a folder (none if it does not exist). */
-function filesOf(dir) {
+/** Files of a folder with their size (none if it does not exist); half-written ".tmp" files left out. */
+async function filesOf(dir) {
+  let entries = [];
   try {
-    return fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name);
+    entries = await fs.promises.readdir(dir, { withFileTypes: true });
   } catch {
-    return [];
+    return new Map();
   }
-}
-
-/** Bytes the copy will add: two copies of the data file plus the photos not there yet. */
-function neededBytes(json, sourceDir, targetDir) {
-  let bytes = Buffer.byteLength(json, "utf8") * 2;
-  const already = new Set(filesOf(path.join(targetDir, "photos")));
-  for (const name of filesOf(path.join(sourceDir, "photos"))) {
-    if (already.has(name) || name.endsWith(".tmp")) continue;
+  const files = new Map();
+  for (const entry of entries) {
+    if (!entry.isFile() || entry.name.endsWith(".tmp")) continue;
     try {
-      bytes += fs.statSync(path.join(sourceDir, "photos", name)).size;
+      files.set(entry.name, (await fs.promises.stat(path.join(dir, entry.name))).size);
     } catch {
-      /* photo removed meanwhile */
+      /* removed meanwhile */
     }
   }
+  return files;
+}
+
+/** Photos to copy: missing on the drive, or of another size (cut short by an earlier copy). */
+async function photosToCopy(sourceDir, targetDir) {
+  const source = await filesOf(path.join(sourceDir, "photos"));
+  const target = await filesOf(path.join(targetDir, "photos"));
+  return [...source].filter(([name, size]) => target.get(name) !== size);
+}
+
+/** Bytes the copy will add: two copies of the data file plus the photos to copy. */
+async function neededBytes(json, sourceDir, targetDir) {
+  let bytes = Buffer.byteLength(json, "utf8") * 2;
+  for (const [, size] of await photosToCopy(sourceDir, targetDir)) bytes += size;
   return bytes;
 }
 
-/** Copies a folder's files; `onlyMissing` skips files already there (photos never change). */
-function copyFolder(from, to, onlyMissing) {
-  const names = filesOf(from);
-  if (!names.length) return;
-  fs.mkdirSync(to, { recursive: true });
-  const already = onlyMissing ? new Set(filesOf(to)) : new Set();
-  for (const name of names) {
-    if (already.has(name) || name.endsWith(".tmp")) continue;
-    fs.copyFileSync(path.join(from, name), path.join(to, name));
+/**
+ * Copies one file through a temporary name, flushed to the drive, then renamed:
+ * a drive pulled out mid-copy never leaves a broken file under the real name.
+ */
+async function copyWhole(from, to) {
+  const temp = `${to}.${process.pid}.tmp`;
+  await fs.promises.copyFile(from, temp);
+  const handle = await fs.promises.open(temp, "r+");
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
   }
+  await fs.promises.rename(temp, to);
 }
 
 /**
  * Writes the copy on the drive root: the data file (dated and "stockat-dernier.json",
  * read back and checked by `writeBackupFiles`), the photos, and the copies of the
- * purchase register and of the receipts book.
- * @returns {string} the folder written
+ * purchase register and of the receipts book. Asynchronous file by file, so a
+ * first copy of thousands of photos does not freeze the window.
+ * @returns {Promise<string>} the folder written
  */
-function copyToExternal(root, json, sourceDir, writeBackupFiles) {
+async function copyToExternal(root, json, sourceDir, writeBackupFiles) {
   const target = path.join(root, EXTERNAL_FOLDER);
   writeBackupFiles(target, json);
-  copyFolder(path.join(sourceDir, "photos"), path.join(target, "photos"), true);
+  const photos = await photosToCopy(sourceDir, target);
+  if (photos.length) await fs.promises.mkdir(path.join(target, "photos"), { recursive: true });
+  for (const [name] of photos) {
+    await copyWhole(path.join(sourceDir, "photos", name), path.join(target, "photos", name));
+  }
   for (const folder of ["registre", "recettes"]) {
-    copyFolder(path.join(sourceDir, folder), path.join(target, folder), false);
+    const files = await filesOf(path.join(sourceDir, folder));
+    if (files.size) await fs.promises.mkdir(path.join(target, folder), { recursive: true });
+    for (const name of files.keys()) await copyWhole(path.join(sourceDir, folder, name), path.join(target, folder, name));
   }
   return target;
+}
+
+/** A copy failure in plain French; the raw Node message ("EPERM: operation not permitted…") means nothing to a shop. */
+function copyErrorMessage(error) {
+  const code = error && typeof error === "object" ? error.code : undefined;
+  if (code === "ENOSPC") return "La clé est pleine. Libérez de la place ou prenez une autre clé, puis réessayez.";
+  if (code === "EROFS" || code === "EPERM" || code === "EACCES") {
+    return "La clé est protégée contre l'écriture (petit bouton « Lock » sur certaines clés ou cartes). Déverrouillez-la ou prenez une autre clé.";
+  }
+  if (["ENOENT", "EIO", "ENODEV", "ENXIO", "EBUSY", "UNKNOWN"].includes(code)) {
+    return "La clé a été retirée pendant la copie, ou ne répond plus. Rebranchez-la puis réessayez.";
+  }
+  return error instanceof Error ? error.message : "La copie n'a pas pu se faire.";
 }
 
 /** Photo folders of the copies on the drives plugged in, so a restore from a key finds its photos. */
@@ -135,9 +180,11 @@ function externalPhotoDirs(letters, exists = fs.existsSync) {
 
 module.exports = {
   EXTERNAL_FOLDER,
+  copyErrorMessage,
   copyToExternal,
   externalCandidates,
   externalPhotoDirs,
+  fallbackCandidates,
   neededBytes,
   parseLogicalDisks,
   presentLetters,
