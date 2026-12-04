@@ -1,5 +1,6 @@
 "use client";
 
+import { legalIdLine } from "@/lib/legalId";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
@@ -76,7 +77,7 @@ export function DepositPrint({ doc, close }: { doc: DepositDoc; close: () => voi
                 {settings?.ownerName ? <span>{settings.ownerName}</span> : null}
                 {settings?.address ? <span>{settings.address}</span> : null}
                 {settings?.phone ? <span>{settings.phone}</span> : null}
-                {settings?.siret ? <span>SIRET {settings.siret}</span> : null}
+                {settings?.siret ? <span>{legalIdLine(settings.siret)}</span> : null}
               </header>
               <h1>{title}</h1>
               <p className="receipt-meta">{formatDate(today)}</p>

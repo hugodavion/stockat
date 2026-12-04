@@ -1,5 +1,6 @@
 "use client";
 
+import { legalIdLine } from "@/lib/legalId";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
@@ -110,7 +111,7 @@ export function ReceiptPrint() {
             {sale?.businessOwnerName || move.businessOwnerName || settings?.ownerName ? <span>{sale?.businessOwnerName || move.businessOwnerName || settings?.ownerName}</span> : null}
             {sale?.businessAddress || move.businessAddress || settings?.address ? <span>{sale?.businessAddress || move.businessAddress || settings?.address}</span> : null}
             {sale?.businessPhone || move.businessPhone || settings?.phone ? <span>{sale?.businessPhone || move.businessPhone || settings?.phone}</span> : null}
-            {sale?.businessSiret || move.businessSiret || settings?.siret ? <span>SIRET {sale?.businessSiret || move.businessSiret || settings?.siret}</span> : null}
+            {sale?.businessSiret || move.businessSiret || settings?.siret ? <span>{legalIdLine(sale?.businessSiret || move.businessSiret || settings?.siret)}</span> : null}
           </header>
           <h1>Bon de vente</h1>
           <p className="receipt-meta">

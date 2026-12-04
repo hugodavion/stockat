@@ -1,5 +1,6 @@
 "use client";
 
+import { legalIdLine } from "@/lib/legalId";
 import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Button, Empty } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
@@ -178,7 +179,7 @@ export function ReceiptsBookView() {
             <div className="print-sheet">
               <h2 className="register-title">
                 Livre des recettes · {settings?.businessName || "Stockat"}
-                {settings?.siret ? ` · SIRET ${settings.siret}` : ""} · {periodLabel(period)}
+                {settings?.siret ? ` · ${legalIdLine(settings.siret)}` : ""} · {periodLabel(period)}
               </h2>
               <table className="ledger register-table">
                 <thead>
