@@ -159,6 +159,19 @@ export function deliveryMargins(delivery: ReturnType<typeof deliveryOf>): Margin
   };
 }
 
+/**
+ * The "Livraison" row of a sale in the turnover detail: the fee as typed, its
+ * TTC, and the margin in the chosen reading, the same one the totals count.
+ */
+export function deliveryLine(
+  sale: Parameters<typeof deliveryOf>[0],
+  sample: Parameters<typeof deliveryOf>[1],
+  mode: MarginMode | undefined,
+): { entered: number; ttc: number; margin: number } {
+  const part = deliveryOf(sale, sample);
+  return { entered: part.entered, ttc: part.ttc, margin: pickMargin(deliveryMargins(part), mode) };
+}
+
 export function buildStats(
   products: Product[],
   rows: ProductRow[],

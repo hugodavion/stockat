@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRows, buildStats, stockOf } from "@/lib/stock";
+import { buildRows, buildStats, deliveryLine, stockOf } from "@/lib/stock";
 import type { Movement, Product } from "@/lib/types";
 
 const product: Product = {
@@ -60,5 +60,20 @@ describe("stock", () => {
     const sale = movement({ unitCostCents: 10_000, unitPriceCents: 25_000 });
     const stats = buildStats([archived], buildRows([archived], [sale]), [sale]);
     expect(stats.totalMargin).toBe(150);
+  });
+});
+
+describe("ligne Livraison du chiffre d'affaires", () => {
+  // 12 € TTC of delivery at 20 %: 10 € HT.
+  const sale = { deliveryFeeCents: 1_200, status: "active" as const, deliveryVatRate: 20 };
+
+  it("montre la même marge que celle comptée dans le total", () => {
+    expect(deliveryLine(sale, undefined, "tva-marge")).toEqual({ entered: 12, ttc: 12, margin: 10 });
+    expect(deliveryLine(sale, undefined, "ht").margin).toBe(10);
+    expect(deliveryLine(sale, undefined, "ttc").margin).toBe(12);
+  });
+
+  it("montre le TTC d'une livraison saisie HT", () => {
+    expect(deliveryLine(sale, { vatRate: 20, pricesAreTtc: 0 }, "ht")).toEqual({ entered: 12, ttc: 14.4, margin: 12 });
   });
 });
