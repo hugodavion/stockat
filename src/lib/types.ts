@@ -162,6 +162,14 @@ export type Photo = { id: string; productId: string; dataUrl: string; createdAt:
 
 export type CustomField = { id: string; label: string; onLabel?: boolean };
 
+/** One part of a sale paid with several methods the same day. */
+export type SalePayment = {
+  method: PaymentMethod;
+  amountCents: number;
+  /** Cheque number or transfer reference. */
+  reference?: string;
+};
+
 export type Sale = {
   id: string;
   receiptNumber: string;
@@ -173,6 +181,8 @@ export type Sale = {
   customerEmail: string;
   paymentMethod: PaymentMethod;
   paymentReference: string;
+  /** Set only when the sale was paid with several methods: the parts, summing to what was collected at the counter. */
+  payments?: SalePayment[];
   deliveryStatus: DeliveryStatus;
   deliveryPlannedAt?: string;
   deliveryAddress: string;
