@@ -84,4 +84,20 @@ describe("ventes payées avec plusieurs moyens dans le classeur", () => {
     const sheet = xml.slice(xml.indexOf('ss:Name="Ventes"'));
     expect(sheet.slice(0, sheet.indexOf("</Worksheet>"))).toContain(`>${paymentsText(payments, " + ")}<`);
   });
+
+  it("écrit le moyen d'une vente à un seul moyen en toutes lettres, comme le détail", () => {
+    const rows = buildRows([base], []);
+    const sale = {
+      id: "s2", receiptNumber: "INV-2026-000002", date: "2026-03-05T12:00:00.000Z", customerName: "", customerAddress: "",
+      customerPhone: "", customerEmail: "", paymentMethod: "carte", paymentReference: "", deliveryStatus: "non_requise",
+      deliveryAddress: "", deliveryFeeCents: 0, deliveryNote: "", depositCents: 0, businessName: "", businessOwnerName: "",
+      businessAddress: "", businessPhone: "", businessSiret: "", note: "", status: "active",
+      createdAt: "2026-03-05T12:00:00.000Z", updatedAt: "2026-03-05T12:00:00.000Z",
+    } as Sale;
+    const xml = buildWorkbookXml(rows, [], buildStats([base], rows, []), undefined, { sales: [sale] });
+    const sheet = xml.slice(xml.indexOf('ss:Name="Ventes"'));
+    const ventes = sheet.slice(0, sheet.indexOf("</Worksheet>"));
+    expect(ventes).toContain(">Carte bancaire<");
+    expect(ventes).not.toContain(">carte<");
+  });
 });
