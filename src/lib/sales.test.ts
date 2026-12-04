@@ -223,8 +223,13 @@ describe("journees cloturees", () => {
         deliveryFee: 12,
       });
       const lines = await db.movements.where("saleId").equals(saleId).toArray();
-      expect(lines.find((line) => line.productId === product.id)).toMatchObject({ vatRate: 10, vatScheme: "normale" });
+      expect(lines.find((line) => line.productId === product.id)).toMatchObject({
+        vatRate: 10,
+        vatScheme: "normale",
+        purchaseVatRecoverable: true,
+      });
       expect(lines.find((line) => line.productId === chair.id)).toMatchObject({ vatRate: 20, vatScheme: "marge" });
+      expect(lines.find((line) => line.productId === chair.id)?.purchaseVatRecoverable).toBeUndefined();
       expect((await db.sales.get(saleId))?.deliveryVatRate).toBe(20);
       await db.products.update(product.id, { vatRate: 5.5 });
       expect((await db.movements.where("saleId").equals(saleId).toArray()).find((line) => line.productId === product.id)?.vatRate).toBe(10);

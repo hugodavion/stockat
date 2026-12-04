@@ -1,5 +1,5 @@
 import { shopSale } from "@/lib/consignment";
-import { lineScheme, splitMovementMoney } from "@/lib/vat";
+import { splitMovementMoney } from "@/lib/vat";
 import type { MarginMode, Movement, Settings } from "@/lib/types";
 
 /**
@@ -47,15 +47,12 @@ const round = (value: number) => Math.round(value * 100) / 100;
 
 /**
  * Les trois marges d'une vente, a partir de son prix et de son cout d'achat.
- * `settings` sert a reconnaitre une ligne a TVA normale dans une boutique au
- * regime de la marge (article achete neuf a un pro) : son prix d'achat a ete
- * saisi TTC et la TVA en est recuperable, donc la marge se lit en HT.
+ * Une ligne marquee `purchaseVatRecoverable` (TVA normale dans une boutique au
+ * regime de la marge, article achete neuf a un pro) a un prix d'achat saisi TTC
+ * dont la TVA est recuperable : sa marge se lit en HT. La marque est figee a la
+ * vente, donc changer de regime plus tard ne change pas les marges passees.
  */
-export function saleMargins(
-  sold: Movement,
-  cost: number,
-  settings?: Pick<Settings, "vatExempt" | "vatMarginScheme"> | null,
-): MarginSet {
+export function saleMargins(sold: Movement, cost: number): MarginSet {
   // A consigned piece: the margin is the commission (its cost is 0 at sale time).
   const move = shopSale(sold);
   const parts = splitMovementMoney(move);
@@ -63,7 +60,7 @@ export function saleMargins(
     ? ((move.unitPriceCents ?? 0) * move.quantity) / 100
     : move.unitPrice * move.quantity;
   const grossTtc = parts.ttc - cost;
-  if (settings?.vatMarginScheme && !settings.vatExempt && lineScheme(move, settings) === "normale") {
+  if (move.purchaseVatRecoverable === true) {
     // Only the purchase part carries recoverable VAT; restoration stays as entered.
     const purchase = Number.isSafeInteger(move.purchaseUnitCostCents)
       ? ((move.purchaseUnitCostCents ?? 0) * move.quantity) / 100

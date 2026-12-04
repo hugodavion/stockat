@@ -233,7 +233,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     [products, movements, reservations, restorationCosts],
   );
   const stats = useMemo(
-    () => buildStats(products, rows, movements, sales, settings?.marginMode, settings),
+    () => buildStats(products, rows, movements, sales, settings?.marginMode),
     [products, rows, movements, sales, settings],
   );
   const alerts = useMemo(

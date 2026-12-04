@@ -119,6 +119,12 @@ export type Movement = {
   consignmentCommissionCents?: number;
   /** Sale line: VAT scheme frozen at sale time. Absent on older lines, which follow the shop setting. */
   vatScheme?: VatScheme;
+  /**
+   * Sale line at normal VAT in a margin-scheme shop (piece bought new from a pro):
+   * its purchase price was typed TTC and its VAT is recoverable, so the margin is
+   * read HT. Frozen at sale time so the margin stays put if the shop changes scheme.
+   */
+  purchaseVatRecoverable?: boolean;
   productReference?: string;
   productName?: string;
   businessName?: string;

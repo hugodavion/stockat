@@ -54,7 +54,7 @@ export function CaView() {
         : move.unitPrice * move.quantity;
       const moveCost = saleCost(move, byId);
       cost += moveCost;
-      margins = addMargins(margins, saleMargins(sold, moveCost, settings));
+      margins = addMargins(margins, saleMargins(sold, moveCost));
       const parts = splitMovementMoney(move);
       ht += parts.ht;
       ttc += parts.ttc;
@@ -285,7 +285,7 @@ export function CaView() {
               <tbody>
                 {sales.map((move) => {
                   const product = byId.get(move.productId);
-                  const margin = pickMargin(saleMargins(move, saleCost(move, byId), settings), settings?.marginMode);
+                  const margin = pickMargin(saleMargins(move, saleCost(move, byId)), settings?.marginMode);
                   const ttc = splitMovementMoney(move).ttc;
                   return (
                     <tr key={move.id}>

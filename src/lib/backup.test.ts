@@ -315,6 +315,10 @@ describe("TVA par article dans les sauvegardes", () => {
     backup.movements[0].vatScheme = "x";
     await expect(importBackup(backup)).rejects.toThrow("mouvement");
     backup.movements[0].vatScheme = "marge";
+    backup.movements[0].purchaseVatRecoverable = "oui";
+    await expect(importBackup(backup)).rejects.toThrow("mouvement");
+    backup.movements[0].purchaseVatRecoverable = true;
+    await importBackup(JSON.parse(JSON.stringify(backup)));
     backup.sales[0].deliveryVatRate = "20";
     await expect(importBackup(backup)).rejects.toThrow("vente");
   });

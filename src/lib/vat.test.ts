@@ -34,7 +34,13 @@ describe("TVA par article", () => {
   });
 
   it("fige le taux et le régime de l'article à la vente", () => {
-    expect(saleVat({ vatScheme: "normale", vatRate: 10 }, marginShop)).toEqual({ vatRate: 10, vatScheme: "normale" });
+    // Bought new from a pro in a margin-scheme shop: the purchase VAT is recoverable.
+    expect(saleVat({ vatScheme: "normale", vatRate: 10 }, marginShop)).toEqual({
+      vatRate: 10,
+      vatScheme: "normale",
+      purchaseVatRecoverable: true,
+    });
+    expect(saleVat({ vatScheme: "normale", vatRate: 10 }, normalShop)).toEqual({ vatRate: 10, vatScheme: "normale" });
     expect(
       saleVat(
         { vatScheme: "normale", vatRate: 10, consignment: { partyId: "p", depositId: "d", commissionPercent: 30 } },
