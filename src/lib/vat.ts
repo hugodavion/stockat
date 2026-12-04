@@ -107,9 +107,14 @@ export function rateLabel(rate: number): string {
 
 /** Reads a label back (Excel import); unknown text gives undefined. */
 export function parseVatChoice(text: string): Pick<Product, "vatRate" | "vatScheme"> | undefined {
-  const clean = text.trim().toLocaleLowerCase("fr").replace(/\s+/g, "");
-  if (clean === "boutique") return {};
-  if (clean === "marge") return { vatScheme: "marge" };
+  // Also accepts the article form's labels ("TVA normale 10 %", "Comme la boutique"…).
+  const clean = text
+    .trim()
+    .toLocaleLowerCase("fr")
+    .replace(/\s+/g, "")
+    .replace(/^tva(normale)?/, "");
+  if (clean === "boutique" || clean === "commelaboutique") return {};
+  if (clean === "marge" || clean === "régimedelamarge" || clean === "regimedelamarge") return { vatScheme: "marge" };
   const match = /^(\d+(?:[.,]\d+)?)%?$/.exec(clean);
   if (!match) return undefined;
   return vatFieldsOf(match[1].replace(",", "."));
