@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
+import { ArticlesTable } from "@/components/ArticlesTable";
+import { MoreActions } from "@/components/MoreActions";
 import { openPhotoPhone } from "@/components/PhotoPhone";
 import { Button, Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
 import { filterByRayon, rayonList, rayonOf } from "@/lib/rayons";
 import { categoryList } from "@/lib/categories";
+import { saveSettings } from "@/lib/db";
 import { isDesktop } from "@/lib/desktop";
 import { money, qty } from "@/lib/format";
 import { buildRows, daysSince, DEFAULT_DORMANT_DAYS } from "@/lib/stock";
@@ -44,6 +47,8 @@ export function ArticlesView() {
   const dormantDays = settings?.dormantDays ?? DEFAULT_DORMANT_DAYS;
   // Shop mode: customers may see this screen, so purchase prices and margins can be hidden.
   const hidePurchase = Boolean(settings?.hidePurchasePrices);
+  // Cards or table: remembered on this computer (not in backups), cards by default.
+  const asTable = settings?.articlesView === "tableau";
   const dormantCount = rows.filter((item) => (daysSince(item.inStockSince) ?? 0) >= dormantDays).length;
   const archivedRows = useMemo(
     () => buildRows(products, movements, true).filter((item) => item.archived === 1),
@@ -132,6 +137,19 @@ export function ArticlesView() {
         </div>
       </header>
 
+      <div className="segmented view-switch" role="group" aria-label="Affichage">
+        {(["cartes", "tableau"] as const).map((view) => (
+          <button
+            key={view}
+            type="button"
+            className={(view === "tableau") === asTable ? "on" : ""}
+            aria-pressed={(view === "tableau") === asTable}
+            onClick={() => void saveSettings({ articlesView: view })}
+          >
+            {view === "cartes" ? "Cartes" : "Tableau"}
+          </button>
+        ))}
+      </div>
       {rayons.length > 1 ? (
         <div className="segmented rayon-tabs" role="group" aria-label="Rayon">
           {["tous", ...rayons].map((item) => (
@@ -259,6 +277,17 @@ export function ArticlesView() {
             ) : undefined
           }
         />
+      ) : asTable ? (
+        <ArticlesTable
+          items={filtered}
+          hidePurchase={hidePurchase}
+          rayonOf={rayons.length > 1 ? (category) => rayonOf(category, settings) : null}
+          onOpen={(id) => openProduct(id)}
+          onSell={(id) => openMovement({ type: "sortie", productId: id, reason: "vente" })}
+          onBuy={(id) => openMovement({ type: "entree", productId: id, reason: "achat" })}
+          onReserve={(id) => openReservation(id)}
+          onLabel={(id) => openLabel(id)}
+        />
       ) : (
         <div className="catalog">
           {filtered.map((item) => (
@@ -368,41 +397,5 @@ function ArticleCard({
         </div>
       </div>
     </article>
-  );
-}
-
-/**
- * Secondary card actions behind one button, so each card shows only the two
- * actions used every day (Vendre, Fiche). Closes after a choice or a click elsewhere.
- */
-function MoreActions({ actions }: { actions: { label: string; onClick: () => void; disabled?: boolean }[] }) {
-  const ref = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    const close = (event: MouseEvent) => {
-      if (ref.current?.open && !ref.current.contains(event.target as Node)) ref.current.open = false;
-    };
-    document.addEventListener("click", close);
-    return () => document.removeEventListener("click", close);
-  }, []);
-  return (
-    <details className="more-actions" ref={ref}>
-      <summary className="btn btn-ghost" title="Imprimer l'étiquette, réserver, noter un achat">Plus</summary>
-      <div className="more-actions-menu" role="menu">
-        {actions.map((action) => (
-          <button
-            key={action.label}
-            type="button"
-            role="menuitem"
-            disabled={action.disabled}
-            onClick={() => {
-              if (ref.current) ref.current.open = false;
-              action.onClick();
-            }}
-          >
-            {action.label}
-          </button>
-        ))}
-      </div>
-    </details>
   );
 }

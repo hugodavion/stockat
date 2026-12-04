@@ -3196,3 +3196,39 @@ tr.is-late td {
   display: grid;
   gap: 8px;
 }
+
+/* Articles as a table: one line per article, scrolls sideways on narrow windows. */
+.view-switch {
+  margin-bottom: 12px;
+}
+
+.articles-table table {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.articles-table th,
+.articles-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.articles-table th.num,
+.articles-table td.num {
+  text-align: right;
+}
+
+.articles-table tr.is-out td {
+  color: var(--muted);
+}
+
+.articles-table .row-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
