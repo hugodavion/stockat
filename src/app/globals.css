@@ -3243,3 +3243,23 @@ tr.is-late td {
   display: grid;
   gap: 8px;
 }
+
+/* Dashboard VAT question: a panel has no padding of its own. */
+.vat-question {
+  padding: 16px 18px;
+}
+
+.vat-question h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+/* Panel title and its link on one line, the link readable as a link. */
+.panel-head {
+  align-items: center;
+}
+
+.panel-head a {
+  font-weight: 600;
+  text-decoration: underline;
+}

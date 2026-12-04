@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 1.5.1
+
+- Tableau de bord : la question sur la TVA et l'en-tête « Derniers mouvements » sont mieux mis en page.
+
 ## 1.5.0
 
 Livre des recettes
