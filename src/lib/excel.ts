@@ -4,6 +4,7 @@ import { formatDate } from "@/lib/format";
 import { paidTtcCents } from "@/lib/consignment";
 import { paymentsText } from "@/lib/payments";
 import { deliveryOf, saleDueCents } from "@/lib/settlement";
+import { rayonList, rayonOf } from "@/lib/rayons";
 import { vatChoiceLabel } from "@/lib/vat";
 import type {
   InventoryCount,
@@ -69,6 +70,8 @@ export function buildWorkbookXml(
 ): string {
   const customFields = settings?.customFields ?? [];
   const byId = new Map(rows.map((item) => [item.id, item]));
+  // The rayon column only exists for a shop with several rayons, so other exports stay the same.
+  const withRayons = rayonList(settings).length > 1;
 
   const articles = [
     row([
@@ -99,6 +102,7 @@ export function buildWorkbookXml(
       cell("Facture fournisseur"),
       ...customFields.map((field) => cell(field.label)),
       cell("TVA"),
+      ...(withRayons ? [cell("Rayon")] : []),
     ]),
     ...rows.map((item) =>
       row([
@@ -136,6 +140,7 @@ export function buildWorkbookXml(
         ...customFields.map((field) => cell(item.extra?.[field.id] ?? "")),
         // Last column, so the columns people already use keep their place.
         cell(vatChoiceLabel(item)),
+        ...(withRayons ? [cell(rayonOf(item.category, settings))] : []),
       ]),
     ),
   ];

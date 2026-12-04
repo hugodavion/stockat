@@ -3185,3 +3185,14 @@ tr.is-late td {
   align-items: flex-end;
   padding-bottom: 10px;
 }
+
+/* Rayon tabs (Articles, Dépôt-vente) above the other filters. */
+.rayon-tabs {
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.rayon-list {
+  display: grid;
+  gap: 8px;
+}

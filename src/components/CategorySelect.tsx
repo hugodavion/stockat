@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useInventory } from "@/hooks/useInventory";
 import { categoryList, cleanCategory, MAX_CATEGORY_LENGTH } from "@/lib/categories";
 import { saveSettings } from "@/lib/db";
+import { categoriesOf, moveCategory } from "@/lib/rayons";
 
 const NEW = "__nouvelle__";
 
@@ -17,17 +18,20 @@ export function CategorySelect({
   onChange,
   disabled,
   id,
+  rayon,
 }: {
   value: string;
   onChange: (category: string) => void;
   disabled?: boolean;
   id?: string;
+  /** Only the categories of this rayon (a new category is filed in it). */
+  rayon?: string;
 }) {
   const { settings, products } = useInventory();
   const options = useMemo(() => {
-    const list = categoryList(settings, products);
+    const list = rayon ? categoriesOf(rayon, settings, products) : categoryList(settings, products);
     return value && !list.includes(value) ? [...list, value] : list;
-  }, [settings, products, value]);
+  }, [settings, products, value, rayon]);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
@@ -43,7 +47,10 @@ export function CategorySelect({
       onChange(existing);
     } else {
       try {
-        await saveSettings({ categories: [...categoryList(settings, products), name] });
+        await saveSettings({
+          categories: [...categoryList(settings, products), name],
+          ...(rayon ? moveCategory(settings, name, rayon) : {}),
+        });
       } catch {
         setError("Impossible d'enregistrer la catégorie.");
         return;

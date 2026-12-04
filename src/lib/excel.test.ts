@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { buildWorkbookXml } from "@/lib/excel";
 import { buildRows, buildStats } from "@/lib/stock";
 import { paymentsText } from "@/lib/payments";
+import { withClothingRayon } from "@/lib/rayons";
+import { withSettings } from "@/lib/settings";
 import type { Movement, Product, Sale, Settings } from "@/lib/types";
 
 const base: Product = {
@@ -123,5 +125,26 @@ describe("reste à encaisser dans la feuille Ventes", () => {
     const numbers = [...ventes.matchAll(/ss:Type="Number">([^<]*)</g)].map((match) => Number(match[1]));
     // Frais livraison, Montant articles, Acompte, Reste à encaisser.
     expect(numbers).toEqual([12, 120, 20, 112]);
+  });
+});
+
+describe("colonne Rayon", () => {
+  const robe = { ...base, id: "p-robe", reference: "V-001", category: "Robe" };
+  const sheetOf = (xml: string) => {
+    const sheet = xml.slice(xml.indexOf('ss:Name="Articles"'));
+    return sheet.slice(0, sheet.indexOf("</Worksheet>"));
+  };
+
+  it("apparaît avec deux rayons", () => {
+    const settings = withSettings(withClothingRayon({}));
+    const rows = buildRows([base, robe], []);
+    const sheet = sheetOf(buildWorkbookXml(rows, [], buildStats([base, robe], rows, []), settings));
+    expect(sheet).toContain(">Rayon<");
+    expect(sheet).toContain(">Vêtements<");
+  });
+
+  it("n'apparaît pas avec un seul rayon", () => {
+    const rows = buildRows([base], []);
+    expect(sheetOf(buildWorkbookXml(rows, [], buildStats([base], rows, []), undefined))).not.toContain(">Rayon<");
   });
 });

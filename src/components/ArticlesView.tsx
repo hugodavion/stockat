@@ -6,6 +6,7 @@ import { openPhotoPhone } from "@/components/PhotoPhone";
 import { Button, Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
+import { filterByRayon, rayonList, rayonOf } from "@/lib/rayons";
 import { categoryList } from "@/lib/categories";
 import { isDesktop } from "@/lib/desktop";
 import { money, qty } from "@/lib/format";
@@ -30,6 +31,9 @@ export function ArticlesView() {
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop, () => false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("tous");
+  // Rayon filter (Meubles, Vêtements…), shown only when the shop has several rayons.
+  const [rayon, setRayon] = useState("tous");
+  const rayons = rayonList(settings);
   const [status, setStatus] = useState<"tous" | ProductStatus>(() => {
     const raw = params.get("statut");
     return STATUSES.includes(raw as ProductStatus) ? (raw as ProductStatus) : "tous";
@@ -69,6 +73,7 @@ export function ArticlesView() {
       if (onlyAlert && !item.isAlert) return false;
       if (onlyDormant && (daysSince(item.inStockSince) ?? 0) < dormantDays) return false;
       if (category !== "tous" && item.category !== category) return false;
+      if (rayon !== "tous" && rayonOf(item.category, settings) !== rayon) return false;
       if (status !== "tous" && item.status !== status) return false;
       if (!q) return true;
       return (
@@ -77,7 +82,7 @@ export function ArticlesView() {
         item.description.toLowerCase().includes(q)
       );
     });
-  }, [sourceRows, search, category, onlyAlert, onlyDormant, dormantDays, status]);
+  }, [sourceRows, search, category, rayon, settings, onlyAlert, onlyDormant, dormantDays, status]);
 
   const totals = useMemo(
     () =>
@@ -127,6 +132,21 @@ export function ArticlesView() {
         </div>
       </header>
 
+      {rayons.length > 1 ? (
+        <div className="segmented rayon-tabs" role="group" aria-label="Rayon">
+          {["tous", ...rayons].map((item) => (
+            <button
+              key={item}
+              type="button"
+              className={rayon === item ? "on" : ""}
+              aria-pressed={rayon === item}
+              onClick={() => setRayon(item)}
+            >
+              {item === "tous" ? "Tous les rayons" : item} · {qty(filterByRayon(rows, item, settings).length)}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="filter-bar">
         <fieldset className="status-chips">
           <legend className="sr-only">Filtrer les articles</legend>
