@@ -22,6 +22,8 @@ TVA par article
 - Bon de vente mixte : les articles au régime de la marge restent sans TVA, les articles à TVA normale portent la mention de leur taux, et le total indique « dont TVA » pour chaque taux.
 - Le prix d'achat se saisit toujours TTC. Pour un article à TVA normale dans une boutique au régime de la marge, Stockat retire la TVA récupérable pour calculer la marge.
 - Le chiffre « TVA » de la page Chiffre d'affaires et du tableau de bord devient la TVA réellement encaissée (articles à TVA normale et livraison). Au régime de la marge, il était auparavant calculé à tort sur tout le prix de vente ; la « TVA due sur la marge » ne change pas.
+- Au régime de la marge, le chiffre d'affaires HT est maintenant le prix de vente moins la TVA due sur la marge (il retirait à tort 20 % de tout le prix). La page Chiffre d'affaires affiche la TVA collectée et la TVA due sur la marge : leur somme avec le HT redonne le TTC.
+- La marge d'une vente passée ne change plus si la boutique entre dans le régime de la marge ou en sort.
 - L'export Excel des articles a une nouvelle dernière colonne « TVA », que l'import sait relire.
 
 Paiement avec plusieurs moyens

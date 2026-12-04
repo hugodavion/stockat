@@ -9,7 +9,7 @@ import { useInventory } from "@/hooks/useInventory";
 import { formatDate, money, monthKey, qty } from "@/lib/format";
 import { deliveryOf } from "@/lib/settlement";
 import { collectedVat, rateLabel, splitMovementMoney } from "@/lib/vat";
-import { addMargins, EMPTY_MARGINS, MARGIN_MODES, marginLabel, marginModeOf, pickMargin, saleMargins } from "@/lib/margin";
+import { addMargins, EMPTY_MARGINS, MARGIN_MODES, marginLabel, marginModeOf, pickMargin, revenueParts, saleMargins } from "@/lib/margin";
 import { deliveryMargins, saleCost, saleRevenue } from "@/lib/stock";
 import { shopSale } from "@/lib/consignment";
 
@@ -44,6 +44,7 @@ export function CaView() {
     let margins = EMPTY_MARGINS;
     let ht = 0;
     let vat = 0;
+    let vatDueOnMargin = 0;
     let ttc = 0;
     const rates = new Set<number>();
     for (const sold of sales) {
@@ -55,12 +56,13 @@ export function CaView() {
       const moveCost = saleCost(move, byId);
       cost += moveCost;
       margins = addMargins(margins, saleMargins(sold, moveCost));
-      const parts = splitMovementMoney(move);
+      // HT + collected VAT + VAT due on the margin = TTC; no VAT collected on margin-scheme lines.
+      const parts = revenueParts(sold, moveCost, settings);
       ht += parts.ht;
       ttc += parts.ttc;
-      // Only VAT actually collected: none on margin-scheme lines (their VAT is due on the margin).
+      vat += parts.vat;
+      vatDueOnMargin += parts.vatDueOnMargin;
       const collected = collectedVat(move, settings);
-      vat += collected.vat;
       if (collected.rate !== null) rates.add(collected.rate);
     }
     for (const sale of saleDocs) {
@@ -87,6 +89,7 @@ export function CaView() {
       count: sales.length,
       ht,
       vat,
+      vatDueOnMargin,
       ttc,
       rates: [...rates],
     };
@@ -183,6 +186,8 @@ export function CaView() {
                 ? "TVA collectée (taux multiples)"
                 : "TVA collectée"}{" "}
             : {money(totals.vat)}
+            {/* Shown so that HT + VAT adds up to the TTC figure. */}
+            {totals.vatDueOnMargin > 0 ? ` · TVA due sur la marge : ${money(totals.vatDueOnMargin)}` : null}
           </em>
         </article>
         <article className="stat-card">

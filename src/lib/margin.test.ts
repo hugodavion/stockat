@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { marginModeOf, pickMargin, saleMargins } from "@/lib/margin";
+import { marginModeOf, pickMargin, revenueParts, saleMargins } from "@/lib/margin";
 import { withSettings } from "@/lib/settings";
 import { buildRows, buildStats, stockOf } from "@/lib/stock";
 import type { Movement, Product } from "@/lib/types";
@@ -152,4 +152,32 @@ describe("calcul du stock en un passage", () => {
       expect(m.vatOnMargin).toBe(50);
     });
   });
+
+describe("chiffre d'affaires HT", () => {
+  const marginShop = { vatMarginScheme: true };
+
+  it("retire la TVA due sur la marge d'une ligne au régime de la marge", () => {
+    // 240 TTC, cost 130: margin 110, VAT due 110 x 20 / 120 = 18,33.
+    const parts = revenueParts(sale({ unitPrice: 240, vatScheme: "marge" }), 130, marginShop);
+    expect(parts).toEqual({ ttc: 240, ht: 221.67, vat: 0, vatDueOnMargin: 18.33 });
+  });
+
+  it("retire la TVA collectée d'une ligne à TVA normale", () => {
+    expect(revenueParts(sale({ unitPrice: 240, vatScheme: "normale" }), 130, marginShop)).toEqual({
+      ttc: 240,
+      ht: 200,
+      vat: 40,
+      vatDueOnMargin: 0,
+    });
+  });
+
+  it("retrouve toujours le TTC en additionnant HT et TVA", () => {
+    for (const line of [sale({ vatScheme: "marge" }), sale({ vatScheme: "normale", vatRate: 10 }), sale()]) {
+      for (const settings of [marginShop, {}, { vatExempt: true }]) {
+        const parts = revenueParts(line, 50, settings);
+        expect(Math.round((parts.ht + parts.vat + parts.vatDueOnMargin) * 100)).toBe(Math.round(parts.ttc * 100));
+      }
+    }
+  });
+});
 });

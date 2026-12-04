@@ -7,14 +7,12 @@ import { useInventory } from "@/hooks/useInventory";
 import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { formatDate, formatDateLong, isSameMonth, isSameYear, money, qty, nowIso } from "@/lib/format";
 import { deliveryOf } from "@/lib/settlement";
-import { shopMoney, shopSale } from "@/lib/consignment";
-import { collectedVat } from "@/lib/vat";
-import { daysSince, DEFAULT_DORMANT_DAYS } from "@/lib/stock";
+import { daysSince, DEFAULT_DORMANT_DAYS, saleCost } from "@/lib/stock";
 import { formatAge } from "@/lib/format-age";
 import { wishMatches } from "@/lib/clients";
 import { pendingDeliveries, reservationsEndingSoon, todaySales } from "@/lib/dashboard";
 import { bumpInventory, db } from "@/lib/db";
-import { MARGIN_MODES, marginLabel, marginModeOf, pickMargin } from "@/lib/margin";
+import { MARGIN_MODES, marginLabel, marginModeOf, pickMargin, revenueParts } from "@/lib/margin";
 
 export function DashboardView() {
   const { stats, alerts, recent, rows, products, movements, sales: saleDocs, settings, parties, reservations, ready } = useInventory();
@@ -43,14 +41,13 @@ export function DashboardView() {
   const sales = movements.filter(
     (move) => !move.voidedAt && move.type === "sortie" && move.reason === "vente",
   );
+  const byId = new Map(products.map((item) => [item.id, item]));
   const sumPeriod = (predicate: (date: string) => boolean) =>
     sales.filter((move) => predicate(move.date)).reduce(
       (sum, move) => {
-        // Consigned pieces count for the shop's commission only.
-        const parts = shopMoney(move);
-        // VAT actually collected: none on margin-scheme lines.
-        const vat = collectedVat(shopSale(move), settings).vat;
-        return { ht: sum.ht + parts.ht, vat: sum.vat + vat, ttc: sum.ttc + parts.ttc };
+        // Consigned pieces count for their commission; HT + VAT adds up to TTC (as on the CA page).
+        const parts = revenueParts(move, saleCost(move, byId), settings);
+        return { ht: sum.ht + parts.ht, vat: sum.vat + parts.vat, ttc: sum.ttc + parts.ttc };
       },
       { ht: 0, vat: 0, ttc: 0 },
     );
@@ -71,7 +68,6 @@ export function DashboardView() {
   });
   const month = combine(sumPeriod((date) => isSameMonth(date)), deliveryPeriod((date) => isSameMonth(date)));
   const year = combine(sumPeriod((date) => isSameYear(date)), deliveryPeriod((date) => isSameYear(date)));
-  const byId = new Map(products.map((item) => [item.id, item]));
 
   if (!ready) return <div className="page-loading">Chargement…</div>;
 
