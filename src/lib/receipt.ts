@@ -1,5 +1,6 @@
 import { PAYMENT_LABEL } from "@/lib/categories";
-import type { DeliveryStatus, PaymentMethod, Settings } from "@/lib/types";
+import type { DeliveryStatus, Movement, PaymentMethod, Settings, VatScheme } from "@/lib/types";
+import { lineScheme, splitMovementMoney } from "@/lib/vat";
 
 /** Legal mention printed by businesses under the VAT franchise (micro-entrepreneurs). */
 export const VAT_EXEMPT_MENTION = "TVA non applicable, article 293 B du Code général des impôts.";
@@ -31,17 +32,21 @@ export function paymentLabel(method: PaymentMethod | undefined): string {
  * Notes printed at the bottom of a receipt.
  * - VAT franchise (setting `vatExempt`, or every line sold at 0 %): legal
  *   mention, no VAT breakdown;
- * - margin scheme (`vatMarginScheme`): legal mention, no VAT breakdown either,
- *   since showing VAT on a second-hand sale under this scheme is not allowed;
+ * - margin scheme (at least one line read as "marge"): legal mention; no VAT
+ *   breakdown when every line is under it, since showing VAT on a
+ *   second-hand sale under this scheme is not allowed;
  * - otherwise the usual TTC note with the HT / VAT / TTC totals.
  */
 export function receiptNotes(
   settings: Pick<Settings, "vatExempt" | "vatMarginScheme" | "receiptFooter"> | undefined,
-  lines: { vatRate?: number; pricesAreTtc?: 0 | 1; consignmentCommissionCents?: number }[],
+  lines: { vatRate?: number; pricesAreTtc?: 0 | 1; consignmentCommissionCents?: number; vatScheme?: VatScheme }[],
 ) {
   const allZero = lines.length > 0 && lines.every((line) => Number(line.vatRate ?? 20) === 0);
   const vatExempt = Boolean(settings?.vatExempt) || allZero;
-  const marginScheme = !vatExempt && Boolean(settings?.vatMarginScheme);
+  const schemes = lines.map((line) => lineScheme(line, settings));
+  // No line yet (empty slip): the shop setting decides, as before per-article VAT.
+  const marginScheme = !vatExempt && (lines.length ? schemes.includes("marge") : Boolean(settings?.vatMarginScheme));
+  const allMargin = marginScheme && schemes.every((scheme) => scheme === "marge");
   const notes: string[] = [];
   if (vatExempt) notes.push(VAT_EXEMPT_MENTION);
   else if (marginScheme) notes.push(MARGIN_SCHEME_MENTION, "Les prix indiqués sont TTC.");
@@ -49,7 +54,49 @@ export function receiptNotes(
   else notes.push("Les prix indiqués sont TTC.");
   if (lines.some((line) => typeof line.consignmentCommissionCents === "number")) notes.push(CONSIGNMENT_MENTION);
   const footer = (settings?.receiptFooter ?? "").trim();
-  // No HT / VAT lines on the slip in both special cases.
-  const hideVat = vatExempt || marginScheme;
+  // No HT / VAT lines on the slip under the franchise, or when every line is under the margin scheme.
+  const hideVat = vatExempt || allMargin;
   return { vatExempt, marginScheme, hideVat, notes, footer };
+}
+
+const cents = (value: number) => Math.round(value * 100) / 100;
+
+/**
+ * Totals of a sale slip. VAT is listed per rate and only for the lines under
+ * normal VAT (and the delivery, a service): a margin-scheme line never shows
+ * VAT. On a mixed slip the HT total is left out, since the margin lines have
+ * no HT to show.
+ */
+export function receiptTotals(
+  settings: Pick<Settings, "vatExempt" | "vatMarginScheme"> | undefined,
+  lines: Movement[],
+  delivery: { ht: number; vat: number; ttc: number; rate: number },
+): { ttc: number; ht: number | null; byRate: { rate: number; vat: number }[]; mixed: boolean; hideVat: boolean } {
+  const { hideVat } = receiptNotes(settings, lines);
+  let ttc = delivery.ttc;
+  let ht = delivery.ht;
+  const vatByRate = new Map<number, number>();
+  if (delivery.ttc) vatByRate.set(delivery.rate, delivery.vat);
+  let hasMargin = false;
+  let hasNormal = false;
+  for (const line of lines) {
+    const parts = splitMovementMoney(line);
+    ttc += parts.ttc;
+    ht += parts.ht;
+    if (lineScheme(line, settings) === "marge") {
+      hasMargin = true;
+      continue;
+    }
+    hasNormal = true;
+    vatByRate.set(parts.rate, (vatByRate.get(parts.rate) ?? 0) + parts.vat);
+  }
+  const mixed = hasMargin && hasNormal;
+  ttc = cents(ttc);
+  ht = cents(ht);
+  const byRate = hideVat
+    ? []
+    : [...vatByRate.entries()].sort((a, b) => b[0] - a[0]).map(([rate, vat]) => ({ rate, vat: cents(vat) }));
+  // One rate, no margin line: VAT = TTC − HT, exactly as the slip printed it before.
+  if (!mixed && byRate.length === 1) byRate[0].vat = cents(ttc - ht);
+  return { ttc, ht: hideVat || mixed ? null : ht, byRate, mixed, hideVat };
 }
