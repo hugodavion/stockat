@@ -241,7 +241,12 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
         unitCostCents: isSale ? purchaseCents + restorationCents : 0,
         ...settingsSnapshot(settings),
         // A sale freezes the article's own rate and scheme; other movements keep the shop snapshot.
-        ...(isSale ? saleVat(product, settings) : {}),
+        // Correcting a sale of the same article keeps the VAT it was sold with.
+        ...(isSale
+          ? editing && editing.reason === "vente" && editing.productId === productId
+            ? { vatRate: editing.vatRate, vatScheme: editing.vatScheme }
+            : saleVat(product, settings)
+          : {}),
         receiptNumber: isSale ? nextReceiptNumber(allMovements, date) : undefined,
         registerNumber: isPurchase ? nextRegisterNumber(allMovements) : undefined,
         productReference: product.reference,

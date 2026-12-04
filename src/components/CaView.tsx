@@ -8,7 +8,7 @@ import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
 import { formatDate, money, monthKey, qty } from "@/lib/format";
 import { deliveryOf } from "@/lib/settlement";
-import { collectedVat, splitMovementMoney } from "@/lib/vat";
+import { collectedVat, rateLabel, splitMovementMoney } from "@/lib/vat";
 import { addMargins, EMPTY_MARGINS, MARGIN_MODES, marginLabel, marginModeOf, pickMargin, saleMargins } from "@/lib/margin";
 import { deliveryMargins, saleCost, saleRevenue } from "@/lib/stock";
 import { shopSale } from "@/lib/consignment";
@@ -178,7 +178,7 @@ export function CaView() {
           <strong>{money(totals.ht)}</strong>
           <em>
             {totals.rates.length === 1
-              ? `TVA collectée ${totals.rates[0]} %`
+              ? `TVA collectée ${rateLabel(totals.rates[0])}`
               : totals.rates.length > 1
                 ? "TVA collectée (taux multiples)"
                 : "TVA collectée"}{" "}

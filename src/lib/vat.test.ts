@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectedVat, lineScheme, parseVatChoice, productPriceSettings, saleVat, splitMoney, splitMovementMoney, vatChoiceLabel, vatChoiceOf, vatFieldsOf } from "@/lib/vat";
+import { collectedVat, lineScheme, rateLabel, parseVatChoice, productPriceSettings, saleVat, splitMoney, splitMovementMoney, vatChoiceLabel, vatChoiceOf, vatFieldsOf } from "@/lib/vat";
 import { withSettings } from "@/lib/settings";
 import type { Movement } from "@/lib/types";
 
@@ -74,5 +74,10 @@ describe("TVA par article", () => {
     expect(collectedVat({ ...base, vatRate: 10, vatScheme: "normale" } as Movement, { vatMarginScheme: true })).toEqual({ vat: 10, rate: 10 });
     expect(collectedVat({ ...base, unitPrice: 120, unitPriceCents: 12_000, vatRate: 20 } as Movement, {})).toEqual({ vat: 20, rate: 20 });
     expect(collectedVat({ ...base, vatRate: 20 } as Movement, { vatMarginScheme: true })).toEqual({ vat: 0, rate: null });
+  });
+
+  it("écrit les taux avec une virgule", () => {
+    expect(rateLabel(5.5)).toBe("5,5 %");
+    expect(rateLabel(20)).toBe("20 %");
   });
 });

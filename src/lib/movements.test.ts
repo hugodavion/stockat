@@ -172,4 +172,30 @@ describe("journees cloturees", () => {
     expect(buy?.vatRate).toBe(20);
     expect(buy?.vatScheme).toBeUndefined();
   });
+
+  it("garde la TVA figée quand on corrige une vente", async () => {
+    const id = await saveMovement({
+      productId: product.id,
+      type: "sortie",
+      reason: "vente",
+      quantity: 1,
+      unitPrice: 120,
+      date: "2026-09-17T12:00:00.000Z",
+      party: "",
+      note: "",
+    });
+    await db.products.update(product.id, { vatScheme: "normale", vatRate: 10 });
+    const fixedId = await saveMovement({
+      editingId: id,
+      productId: product.id,
+      type: "sortie",
+      reason: "vente",
+      quantity: 1,
+      unitPrice: 130,
+      date: "2026-09-17T12:00:00.000Z",
+      party: "",
+      note: "",
+    });
+    expect(await db.movements.get(fixedId)).toMatchObject({ vatRate: 20, vatScheme: "normale", unitPrice: 130 });
+  });
 });
