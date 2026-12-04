@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CLOTHING_CATEGORIES,
   categoriesOf,
+  filterByRayon,
   moveCategory,
   rayonList,
   rayonOf,
@@ -47,5 +48,15 @@ describe("rayons", () => {
     expect(() => removeRayon(settings, "Dressing")).toThrow("Ce rayon contient encore des catégories.");
     settings = withSettings({ rayons: ["Meubles", "Dressing", "Vide"] }, settings);
     expect(withSettings(removeRayon(settings, "Vide"), settings).rayons).toEqual(["Meubles", "Dressing"]);
+  });
+});
+
+describe("filtre par rayon", () => {
+  it("ne garde que les articles du rayon choisi", () => {
+    const settings = withSettings(withClothingRayon({}));
+    const items = [{ category: "Robe" }, { category: "Table" }, { category: "Pull" }];
+    expect(filterByRayon(items, "Vêtements", settings)).toEqual([{ category: "Robe" }]);
+    expect(filterByRayon(items, "Meubles", settings)).toEqual([{ category: "Table" }, { category: "Pull" }]);
+    expect(filterByRayon(items, "tous", settings)).toHaveLength(3);
   });
 });

@@ -11,7 +11,7 @@ import { bumpInventory, db } from "@/lib/db";
 import { compressImage } from "@/lib/image";
 import { formatDate, fromDateInput, newId, nowIso, parseAmount, parseQty } from "@/lib/format";
 import { lastReference, nextReference, normalizeReference, referenceOwner } from "@/lib/reference";
-import { rayonOf } from "@/lib/rayons";
+import { categoriesOf, rayonList, rayonOf } from "@/lib/rayons";
 import { nextRegisterNumber } from "@/lib/purchaseRegister";
 import { useInventory } from "@/hooks/useInventory";
 import { buildRows, movementsOf } from "@/lib/stock";
@@ -86,8 +86,10 @@ function ProductFormInner({
   const [form, setForm] = useState(() => formFrom(existing));
   // New article: the reference is suggested from the category until the shop types one.
   const [referenceTouched, setReferenceTouched] = useState(Boolean(existing));
+  // Rayon chosen first when the shop has several; it narrows the categories.
+  const rayons = rayonList(settings);
+  const [rayon, setRayon] = useState(() => rayonOf(form.category, settings));
   // The suggestion follows the shop's own numbering in the article's rayon ("M245" -> "M246").
-  const rayon = rayonOf(form.category, settings);
   const suggestedReference = nextReference(products, rayon, form.category, settings);
   const referenceValue = referenceTouched ? form.reference : suggestedReference;
   const lastInRayon = existing ? null : lastReference(products, rayon, settings);
@@ -329,9 +331,33 @@ function ProductFormInner({
             />
           </Field>
           <div className="two-col">
+            {rayons.length > 1 ? (
+              <Field label="Rayon">
+                <select
+                  value={rayon}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setRayon(next);
+                    // Keep the category when it belongs to the new rayon, else take its first one.
+                    const choices = categoriesOf(next, settings, products);
+                    setForm((current) => ({
+                      ...current,
+                      category: choices.includes(current.category) ? current.category : (choices[0] ?? current.category),
+                    }));
+                  }}
+                >
+                  {rayons.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            ) : null}
             <Field label="Catégorie">
               <CategorySelect
                 value={form.category}
+                rayon={rayons.length > 1 ? rayon : undefined}
                 onChange={(category) => setForm((current) => ({ ...current, category }))}
               />
             </Field>
