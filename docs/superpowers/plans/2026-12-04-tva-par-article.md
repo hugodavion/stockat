@@ -148,7 +148,7 @@
 
 **Files:**
 - Modify: `src/lib/backup.ts` (product, movement, sale validation)
-- Modify: `src/lib/excel.ts` (article sheet: column « TVA » after « Prix de vente »), `src/lib/importExcel.ts` (key `"tva"` → `parseVatChoice`)
+- Modify: `src/lib/excel.ts` (article sheet: column « TVA » as the last column, so existing columns keep their position), `src/lib/importExcel.ts` (key `"tva"` → `parseVatChoice`)
 - Modify: `CHANGELOG.md` (1.5.0 paragraph)
 - Test: `src/lib/backup.test.ts`, `src/lib/excel.test.ts` (create), `src/lib/importExcel.test.ts` (create)
 
