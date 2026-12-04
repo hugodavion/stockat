@@ -1,4 +1,4 @@
-import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
+import { PAYMENT_LABEL, REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
 import { STATUS_LABEL } from "@/lib/status";
 import { formatDate } from "@/lib/format";
 import { paymentsText } from "@/lib/payments";
@@ -43,7 +43,12 @@ function sheet(name: string, rows: string[]): string {
 /** Payment column: the method as before, or the detail of a sale paid with several methods. */
 function salePaymentCell(sale: Sale | undefined): string {
   if (!sale) return "";
-  return sale.payments?.length ? paymentsText(sale.payments, " + ") : sale.paymentMethod;
+  return sale.payments?.length ? paymentsText(sale.payments, " + ") : paymentCell(sale.paymentMethod);
+}
+
+/** A payment method in words, like the statuses ("Carte bancaire"); empty when not given. */
+function paymentCell(method: string | undefined): string {
+  return method ? (PAYMENT_LABEL[method] ?? method) : "";
 }
 
 export function buildWorkbookXml(
@@ -247,7 +252,7 @@ export function buildWorkbookXml(
       cell(extra.parties?.find((party) => party.id === reservation.partyId)?.name ?? reservation.partyId),
       cell(reservation.quantity, "Number"), cell(formatDate(reservation.createdAt)),
       cell(formatDate(reservation.expiresAt)), cell(reservation.depositCents / 100, "Number"),
-      cell(reservation.depositPaymentMethod), cell(reservation.status),
+      cell(paymentCell(reservation.depositPaymentMethod)), cell(reservation.status),
     ])),
   ];
 
