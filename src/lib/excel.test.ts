@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildWorkbookXml } from "@/lib/excel";
 import { buildRows, buildStats } from "@/lib/stock";
-import type { Product } from "@/lib/types";
+import type { Product, Settings } from "@/lib/types";
 
 const base: Product = {
   id: "p1",
@@ -31,5 +31,36 @@ describe("export Excel des articles", () => {
     expect(header.trimEnd().endsWith('<Data ss:Type="String">TVA</Data></Cell>')).toBe(true);
     expect(articles).toContain(">Boutique<");
     expect(articles).toContain(">5,5 %<");
+  });
+});
+
+describe("classeur Excel exporté", () => {
+  const products: Product[] = [
+    { ...base, name: 'Table "Louis" & <fils>', extra: { f1: "Noyer" } },
+    { ...base, id: "p2", reference: "CHS-001", name: "Chaise", status: "vendu", purchasePrice: 12.5, salePrice: 40 },
+  ];
+  const settings = { customFields: [{ id: "f1", label: "Essence" }] } as unknown as Settings;
+  const rows = buildRows(products, []);
+  const xml = buildWorkbookXml(rows, [], buildStats(products, rows, []), settings);
+
+  it("contient les six feuilles", () => {
+    for (const name of ["Articles", "Mouvements", "Ventes", "Réservations", "Restauration", "Tableau de bord"]) {
+      expect(xml).toContain(`<Worksheet ss:Name="${name}">`);
+    }
+  });
+
+  it("échappe les caractères spéciaux du XML", () => {
+    expect(xml).toContain("Table &quot;Louis&quot; &amp; &lt;fils&gt;");
+    expect(new DOMParser().parseFromString(xml, "text/xml").getElementsByTagName("parsererror")).toHaveLength(0);
+  });
+
+  it("écrit les prix en nombres et les statuts en toutes lettres", () => {
+    expect(xml).toContain('<Data ss:Type="Number">12.5</Data>');
+    expect(xml).toContain(">Vendu<");
+  });
+
+  it("ajoute une colonne par champ personnalisé", () => {
+    expect(xml).toContain(">Essence<");
+    expect(xml).toContain(">Noyer<");
   });
 });
