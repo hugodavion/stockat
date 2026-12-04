@@ -129,7 +129,8 @@ function SaleFormInner({
 
   /** Typing one line price ends the global price: the split prices are kept as typed prices. */
   function editLinePrice(key: string, unitPrice: number) {
-    setLines(pricedLines.map((item) => (item.key === key ? { ...item, unitPrice } : item)));
+    // Rounded to cents as saveSale stores it, so the amount due shown here is the one saved.
+    setLines(pricedLines.map((item) => (item.key === key ? { ...item, unitPrice: Math.round(unitPrice * 100) / 100 } : item)));
     setGlobalPrice(null);
   }
 
@@ -151,8 +152,10 @@ function SaleFormInner({
       const row = rows.find((item) => item.id === line.productId);
       return row ? splitMoney(line.quantity * line.unitPrice, productPriceSettings(row, settings)).ttc : price(line.quantity * line.unitPrice);
     };
-    const goodsCents = Math.round(pricedLines.reduce((sum, line) => sum + linePrice(line), 0) * 100);
-    const deliveryCents = Math.round(price(Math.max(0, parseAmount(deliveryFee))) * 100);
+    // Each line rounded on its own and the fee taken in whole cents, as saveSale
+    // does: the split's "rest" must be the amount the sale will record.
+    const goodsCents = pricedLines.reduce((sum, line) => sum + Math.round(linePrice(line) * 100), 0);
+    const deliveryCents = Math.round(price(Math.max(0, Math.round(parseAmount(deliveryFee) * 100)) / 100) * 100);
     const depositCents = reservations.find((item) => item.id === reservationId)?.depositCents ?? 0;
     return settlementOf(goodsCents + deliveryCents, depositCents);
   }, [pricedLines, deliveryFee, reservationId, reservations, rows, settings]);

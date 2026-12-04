@@ -47,7 +47,7 @@ export function SplitPaymentFields({
       {rows.map((row, index) => {
         const last = index === rows.length - 1;
         return (
-          <div key={row.key} className="three-col">
+          <div key={row.key} className="three-col split-payment-row">
             <Field label={`Moyen ${index + 1}`}>
               <select value={row.method} onChange={(e) => update(row.key, { method: e.target.value as PaymentMethod })}>
                 <option value="especes">Espèces</option>
@@ -77,7 +77,11 @@ export function SplitPaymentFields({
               <Field label={row.method === "cheque" ? "N° du chèque" : "Référence du virement"}>
                 <input value={row.reference} onChange={(e) => update(row.key, { reference: e.target.value })} />
               </Field>
-            ) : rows.length > 2 ? (
+            ) : (
+              // Empty cell, so "Retirer" stays in the same column on every row.
+              <div />
+            )}
+            {rows.length > 2 ? (
               <div className="split-payment-remove">
                 <button type="button" className="text-btn" onClick={() => setRows(rows.filter((item) => item.key !== row.key))}>
                   Retirer
@@ -87,7 +91,12 @@ export function SplitPaymentFields({
           </div>
         );
       })}
-      {restCents <= 0 ? (
+      {/* Nothing due (e.g. a deposit now covers everything): say so rather than blame the amounts. */}
+      {dueCents <= 0 ? (
+        <p className="form-error" role="alert">
+          Il n&apos;y a rien à encaisser : un seul moyen suffit.
+        </p>
+      ) : restCents <= 0 ? (
         <p className="form-error" role="alert">
           Les montants dépassent le total à encaisser.
         </p>

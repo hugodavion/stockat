@@ -3175,6 +3175,11 @@ tr.is-late td {
   gap: 8px;
 }
 
+/* Method, amount, reference, then "Retirer" in its own narrow column. */
+.split-payment-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+}
+
 .split-payment-remove {
   display: flex;
   align-items: flex-end;
