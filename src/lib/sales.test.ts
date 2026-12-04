@@ -195,4 +195,67 @@ describe("journees cloturees", () => {
     const date = closedAgo(20);
     expect((await db.sales.get(await sell(date)))?.date).toBe(date);
   });
+
+  describe("TVA par article", () => {
+    const sell = (productId: string, reservationId?: string) =>
+      saveSale({
+        lines: [{ productId, quantity: 1, unitPrice: 110 }],
+        date: new Date().toISOString(),
+        partyId: client.id,
+        reservationId,
+        paymentMethod: "carte",
+        deliveryStatus: "non_requise",
+      });
+
+    it("fige le taux et le régime de chaque article", async () => {
+      await saveSettings({ vatRate: 20, vatMarginScheme: true });
+      await db.products.update(product.id, { vatScheme: "normale", vatRate: 10 });
+      const saleId = await saveSale({
+        lines: [
+          { productId: product.id, quantity: 1, unitPrice: 110 },
+          { productId: chair.id, quantity: 1, unitPrice: 80 },
+        ],
+        date: new Date().toISOString(),
+        partyId: client.id,
+        paymentMethod: "carte",
+        deliveryStatus: "a_planifier",
+        deliveryFee: 12,
+      });
+      const lines = await db.movements.where("saleId").equals(saleId).toArray();
+      expect(lines.find((line) => line.productId === product.id)).toMatchObject({ vatRate: 10, vatScheme: "normale" });
+      expect(lines.find((line) => line.productId === chair.id)).toMatchObject({ vatRate: 20, vatScheme: "marge" });
+      expect((await db.sales.get(saleId))?.deliveryVatRate).toBe(20);
+      await db.products.update(product.id, { vatRate: 5.5 });
+      expect((await db.movements.where("saleId").equals(saleId).toArray()).find((line) => line.productId === product.id)?.vatRate).toBe(10);
+    });
+
+    it("ignore le taux de l'article pour une pièce en dépôt-vente", async () => {
+      await saveSettings({ vatRate: 20, vatMarginScheme: true });
+      await db.products.update(product.id, {
+        vatScheme: "normale",
+        vatRate: 10,
+        consignment: { partyId: "d1", depositId: "dep1", commissionPercent: 30 },
+      });
+      const saleId = await sell(product.id);
+      const [line] = await db.movements.where("saleId").equals(saleId).toArray();
+      expect(line).toMatchObject({ vatRate: 20, vatScheme: "marge" });
+    });
+
+    it("lit le taux au moment où la réservation devient une vente", async () => {
+      const future = new Date();
+      future.setDate(future.getDate() + 7);
+      const reservationId = await saveReservation({
+        productId: product.id,
+        partyId: client.id,
+        quantity: 1,
+        expiresAt: future.toISOString(),
+        deposit: 0,
+        depositPaymentMethod: "especes",
+      });
+      await db.products.update(product.id, { vatScheme: "normale", vatRate: 10 });
+      const saleId = await sell(product.id, reservationId);
+      const [line] = await db.movements.where("saleId").equals(saleId).toArray();
+      expect(line).toMatchObject({ vatRate: 10, vatScheme: "normale" });
+    });
+  });
 });

@@ -5,6 +5,7 @@ import { nextRegisterNumber } from "@/lib/purchaseRegister";
 import { nextReceiptNumber } from "@/lib/receipts";
 import { asStatus, nextStatus } from "@/lib/status";
 import { stockOf } from "@/lib/stock";
+import { saleVat } from "@/lib/vat";
 import type {
   Movement,
   MovementReason,
@@ -239,6 +240,8 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
         unitCost: isSale ? (purchaseCents + restorationCents) / 100 : 0,
         unitCostCents: isSale ? purchaseCents + restorationCents : 0,
         ...settingsSnapshot(settings),
+        // A sale freezes the article's own rate and scheme; other movements keep the shop snapshot.
+        ...(isSale ? saleVat(product, settings) : {}),
         receiptNumber: isSale ? nextReceiptNumber(allMovements, date) : undefined,
         registerNumber: isPurchase ? nextRegisterNumber(allMovements) : undefined,
         productReference: product.reference,
