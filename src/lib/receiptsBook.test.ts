@@ -179,6 +179,16 @@ describe("livre des recettes", () => {
       expect(bookTotals(book).byPayment).toMatchObject({ especes: 20_000, carte: 30_000 });
     });
 
+    it("garde l'ordre des moyens au-delà de neuf", () => {
+      const ten = Array.from({ length: 10 }, () => ({ method: "especes" as const, amountCents: 1_000 }));
+      const book = buildReceiptsBook({
+        ...none,
+        sales: [sale("1", { payments: ten, paymentMethod: "especes" })],
+        movements: [line("a", 10_000, { saleId: "1" })],
+      });
+      expect(book.map((item) => item.id)).toEqual(Array.from({ length: 10 }, (_, index) => `vente:1:${index + 1}`));
+    });
+
     it("annule chaque moyen", () => {
       const book = buildReceiptsBook({
         ...none,

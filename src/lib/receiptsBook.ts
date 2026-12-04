@@ -158,8 +158,30 @@ export function buildReceiptsBook(data: {
 
   return lines.sort(
     (a, b) =>
-      a.date.localeCompare(b.date) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.id.localeCompare(b.id),
+      a.date.localeCompare(b.date) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || compareIds(a.id, b.id),
   );
+}
+
+/** Part number of a line of a sale paid with several methods (`vente:<saleId>:<n>`), 0 otherwise. */
+function partOf(id: string): number {
+  const match = /^(vente|annulation):[^:]+:(\d+)$/.exec(id);
+  return match ? Number(match[2]) : 0;
+}
+
+/**
+ * Same order as a plain text compare for every line without a part, so the
+ * first and last lines of frozen days never change; the parts of one sale
+ * compare by number, otherwise part 10 would come between parts 1 and 2.
+ */
+function compareIds(a: string, b: string): number {
+  const partA = partOf(a);
+  const partB = partOf(b);
+  if (partA && partB) {
+    const baseA = a.slice(0, a.lastIndexOf(":"));
+    const baseB = b.slice(0, b.lastIndexOf(":"));
+    if (baseA === baseB) return partA - partB;
+  }
+  return a.localeCompare(b);
 }
 
 /** Number of lines, total and total per payment method. */
