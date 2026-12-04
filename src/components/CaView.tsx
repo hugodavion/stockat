@@ -55,7 +55,7 @@ export function CaView() {
         : move.unitPrice * move.quantity;
       const moveCost = saleCost(move, byId);
       cost += moveCost;
-      margins = addMargins(margins, saleMargins(sold, moveCost));
+      margins = addMargins(margins, saleMargins(sold, moveCost, settings));
       // HT + collected VAT + VAT due on the margin = TTC; no VAT collected on margin-scheme lines.
       const parts = revenueParts(sold, moveCost, settings);
       ht += parts.ht;
@@ -290,7 +290,7 @@ export function CaView() {
               <tbody>
                 {sales.map((move) => {
                   const product = byId.get(move.productId);
-                  const margin = pickMargin(saleMargins(move, saleCost(move, byId)), settings?.marginMode);
+                  const margin = pickMargin(saleMargins(move, saleCost(move, byId), settings), settings?.marginMode);
                   const ttc = splitMovementMoney(move).ttc;
                   return (
                     <tr key={move.id}>

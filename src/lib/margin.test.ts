@@ -142,8 +142,10 @@ describe("calcul du stock en un passage", () => {
     it("garde la marge d'une vente passée quand la boutique change de régime", () => {
       // Sold in a margin-scheme shop, read after it left the scheme: unchanged.
       expect(saleMargins(normalLine(true), 130).ht).toBe(90);
-      // Sold in a normal shop, read after it joined the margin scheme: unchanged.
-      expect(saleMargins(normalLine(), 130).ht).toBe(70);
+      // Sold in a normal shop, read after it joined the margin scheme: same HT margin,
+      // and no VAT due on the margin of a line sold with normal VAT.
+      const m = saleMargins(normalLine(), 130, { vatMarginScheme: true });
+      expect([m.ht, m.vatDueOnMargin, m.vatOnMargin]).toEqual([70, 0, 70]);
     });
 
     it("garde le calcul sur la marge pour une ligne au régime de la marge", () => {
