@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lineScheme, parseVatChoice, productPriceSettings, saleVat, splitMoney, splitMovementMoney, vatChoiceLabel, vatChoiceOf, vatFieldsOf } from "@/lib/vat";
+import { collectedVat, lineScheme, parseVatChoice, productPriceSettings, saleVat, splitMoney, splitMovementMoney, vatChoiceLabel, vatChoiceOf, vatFieldsOf } from "@/lib/vat";
 import { withSettings } from "@/lib/settings";
 import type { Movement } from "@/lib/types";
 
@@ -66,5 +66,13 @@ describe("TVA par article", () => {
     expect(parseVatChoice(" Marge ")).toEqual({ vatScheme: "marge" });
     expect(parseVatChoice("boutique")).toEqual({});
     expect(parseVatChoice("abc")).toBeUndefined();
+  });
+
+  it("ne compte comme TVA collectée que les lignes à TVA normale", () => {
+    const base = { quantity: 1, unitPrice: 110, unitPriceCents: 11_000, pricesAreTtc: 1 as const };
+    expect(collectedVat({ ...base, vatRate: 20, vatScheme: "marge" } as Movement, { vatMarginScheme: true })).toEqual({ vat: 0, rate: null });
+    expect(collectedVat({ ...base, vatRate: 10, vatScheme: "normale" } as Movement, { vatMarginScheme: true })).toEqual({ vat: 10, rate: 10 });
+    expect(collectedVat({ ...base, unitPrice: 120, unitPriceCents: 12_000, vatRate: 20 } as Movement, {})).toEqual({ vat: 20, rate: 20 });
+    expect(collectedVat({ ...base, vatRate: 20 } as Movement, { vatMarginScheme: true })).toEqual({ vat: 0, rate: null });
   });
 });
