@@ -2,7 +2,9 @@ import { dateForSale } from "@/lib/closures";
 import { commissionCents, paidTtcCents } from "@/lib/consignment";
 import { bumpInventory, db } from "@/lib/db";
 import { newId, nowIso } from "@/lib/format";
+import { mainMethod, resolvePayments, type PaymentPartInput } from "@/lib/payments";
 import { nextReceiptNumber } from "@/lib/receipts";
+import { deliveryOf } from "@/lib/settlement";
 import { stockOf } from "@/lib/stock";
 import { saleVat, vatRateOf } from "@/lib/vat";
 import type { DeliveryStatus, Movement, Party, PaymentMethod, Sale } from "@/lib/types";
@@ -22,6 +24,8 @@ export type SaveSaleInput = {
   customerName?: string;
   paymentMethod: PaymentMethod;
   paymentReference?: string;
+  /** Several methods the same day; absent or empty = the single paymentMethod above. */
+  payments?: PaymentPartInput[];
   deliveryStatus: DeliveryStatus;
   deliveryPlannedAt?: string;
   deliveryAddress?: string;
@@ -144,6 +148,9 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
         updatedAt: stamp,
       };
       await db.sales.add(sale);
+      // What the customer pays for the lines (full price, consigned pieces included).
+      let goodsCents = 0;
+      let firstLine: Movement | undefined;
       for (const line of merged.values()) {
         const product = products.find((item) => item?.id === line.productId)!;
         const restorationTotalCents = (await db.restorationCosts.where("productId").equals(product.id).toArray())
@@ -193,6 +200,8 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
         // Commission on what the customer pays, TTC (a line may be typed HT).
         if (terms) movement.consignmentCommissionCents = commissionCents(terms, paidTtcCents(movement));
         await db.movements.add(movement);
+        goodsCents += paidTtcCents(movement);
+        firstLine ??= movement;
         const after = stockOf(product, [...allMovements, movement]).available;
         const stillReserved = reservations.some(
           (item) => item.productId === product.id && item.id !== converted?.id && item.expiresAt > stamp,
@@ -201,6 +210,14 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
           status: after <= 0 ? "vendu" : stillReserved ? "reserve" : product.status === "restauration" ? "restauration" : "en_stock",
           updatedAt: stamp,
         });
+      }
+      if (input.payments?.length) {
+        // Split between several methods: the parts cover what is collected at the
+        // counter. Throwing here rolls the whole sale back.
+        // The first line tells whether the delivery fee was typed HT, as on the receipt.
+        const dueCents = goodsCents + Math.round(deliveryOf(sale, firstLine).ttc * 100) - (sale.depositCents ?? 0);
+        const payments = resolvePayments(input.payments, dueCents);
+        await db.sales.update(saleId, { payments, paymentMethod: mainMethod(payments), paymentReference: "" });
       }
       if (converted) {
         await db.reservations.update(converted.id, {

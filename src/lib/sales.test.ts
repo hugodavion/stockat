@@ -258,4 +258,76 @@ describe("journees cloturees", () => {
       expect(line).toMatchObject({ vatRate: 10, vatScheme: "normale" });
     });
   });
+
+  describe("paiement avec plusieurs moyens", () => {
+    const base = {
+      lines: [
+        { productId: product.id, quantity: 1, unitPrice: 300 },
+        { productId: chair.id, quantity: 1, unitPrice: 200 },
+      ],
+      date: new Date().toISOString(),
+      partyId: client.id,
+      paymentMethod: "non_renseigne" as const,
+      deliveryStatus: "a_planifier" as const,
+      deliveryFee: 12,
+    };
+
+    it("enregistre les parts, la dernière prenant le reste", async () => {
+      const saleId = await saveSale({ ...base, payments: [{ method: "especes", amountCents: 20_000 }, { method: "carte" }] });
+      expect(await db.sales.get(saleId)).toMatchObject({
+        payments: [
+          { method: "especes", amountCents: 20_000 },
+          { method: "carte", amountCents: 31_200 },
+        ],
+        paymentMethod: "carte",
+        paymentReference: "",
+      });
+    });
+
+    it("ne répartit que le reste après l'acompte", async () => {
+      const future = new Date();
+      future.setDate(future.getDate() + 7);
+      const reservationId = await saveReservation({
+        productId: product.id,
+        partyId: client.id,
+        quantity: 1,
+        expiresAt: future.toISOString(),
+        deposit: 50,
+        depositPaymentMethod: "especes",
+      });
+      const saleId = await saveSale({
+        ...base,
+        reservationId,
+        payments: [{ method: "especes", amountCents: 20_000 }, { method: "carte" }],
+      });
+      expect((await db.sales.get(saleId))?.payments?.[1].amountCents).toBe(26_200);
+    });
+
+    it("refuse des montants trop élevés sans rien enregistrer", async () => {
+      await expect(saveSale({ ...base, payments: [{ method: "especes", amountCents: 60_000 }, { method: "carte" }] })).rejects.toThrow(
+        "dépassent",
+      );
+      expect(await db.sales.count()).toBe(0);
+      expect(await db.movements.count()).toBe(0);
+    });
+
+    it("compte la livraison TTC dans une boutique aux prix HT", async () => {
+      await saveSettings({ pricesAreTtc: 0, vatRate: 20 });
+      const saleId = await saveSale({
+        ...base,
+        lines: [{ productId: product.id, quantity: 1, unitPrice: 100 }],
+        deliveryFee: 10,
+        payments: [{ method: "especes", amountCents: 2_000 }, { method: "carte" }],
+      });
+      // 100 HT + 10 HT of delivery = 132 TTC.
+      expect((await db.sales.get(saleId))?.payments?.[1].amountCents).toBe(11_200);
+    });
+
+    it("ne change rien à une vente payée d'un seul moyen", async () => {
+      const saleId = await saveSale({ ...base, paymentMethod: "carte" });
+      const sale = await db.sales.get(saleId);
+      expect(sale?.paymentMethod).toBe("carte");
+      expect(sale?.payments).toBeUndefined();
+    });
+  });
 });
