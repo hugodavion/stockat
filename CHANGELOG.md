@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 1.5.2
+
+- Mise à jour automatique plus fiable : le téléchargement est retenté s'il est coupé, et une recherche lancée à la main n'interrompt plus un téléchargement en cours.
+- Réglages › Mises à jour indique la vraie raison quand une mise à jour n'aboutit pas.
+
 ## 1.5.1
 
 - Tableau de bord : la question sur la TVA et l'en-tête « Derniers mouvements » sont mieux mis en page.
