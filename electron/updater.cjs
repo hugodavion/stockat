@@ -127,7 +127,9 @@ async function download(url, file, expectedSha512, expectedSize, onProgress) {
 }
 
 async function check() {
-  if (!updatesSupported() || state.status === "downloading" || state.status === "ready") return state;
+  // One check at a time: a second one (button in Réglages) used to write the same
+  // installer file and break the download in progress.
+  if (!updatesSupported() || ["checking", "downloading", "ready"].includes(state.status)) return state;
   const base = feedUrl().replace(/\/+$/, "");
   try {
     setState({ status: "checking", error: null });
@@ -142,9 +144,18 @@ async function check() {
     const folder = downloadFolder();
     fs.mkdirSync(folder, { recursive: true });
     const file = path.join(folder, latest.path);
-    await download(`${base}/${encodeURIComponent(latest.path)}`, file, latest.sha512, latest.size, (progress) =>
-      setState({ progress }),
-    );
+    // A 100 MB download can be cut by a network hiccup: up to 3 tries before giving up.
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await download(`${base}/${encodeURIComponent(latest.path)}`, file, latest.sha512, latest.size, (progress) =>
+          setState({ progress }),
+        );
+        break;
+      } catch (error) {
+        if (attempt >= 3) throw error;
+        await new Promise((resolve) => setTimeout(resolve, attempt * 5000));
+      }
+    }
     installerPath = file;
     // Older installers are useless once a newer one is verified: free the space, keep this one.
     cleanOldInstallers(folder, file);

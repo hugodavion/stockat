@@ -59,7 +59,8 @@ export function updateStatusText(state: UpdateState | null): string {
     case "ready":
       return `Version${version} prête : elle s'installera à la fermeture de Stockat.`;
     case "error":
-      return "Impossible de vérifier pour l'instant (pas de connexion ?). Stockat réessaiera tout seul.";
+      // The real cause, so a shop with a working connection can report it.
+      return `La mise à jour n'a pas abouti${state.error ? ` (${state.error})` : ""}. Stockat réessaiera tout seul, ou cliquez sur « Rechercher une mise à jour ».`;
     default:
       return "Vérification automatique au démarrage.";
   }

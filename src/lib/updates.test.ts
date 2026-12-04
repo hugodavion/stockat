@@ -33,4 +33,9 @@ describe("bandeau de mise a jour", () => {
     expect(updateStatusText({ status: "downloading", version: "1.2.2", error: null, progress: 7 })).toContain("7 %");
     expect(updateStatusText({ status: "up-to-date", version: "1.2.1", error: null, progress: null })).toBe("Stockat est à jour.");
   });
+
+  it("donne la vraie cause d'une mise à jour qui n'aboutit pas", () => {
+    const text = updateStatusText({ status: "error", version: "1.5.2", error: "Telechargement impossible (404).", progress: null });
+    expect(text).toContain("(Telechargement impossible (404).)");
+  });
 });
