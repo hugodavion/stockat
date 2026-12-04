@@ -24,6 +24,10 @@ TVA par article
 - Le chiffre « TVA » de la page Chiffre d'affaires et du tableau de bord devient la TVA réellement encaissée (articles à TVA normale et livraison). Au régime de la marge, il était auparavant calculé à tort sur tout le prix de vente ; la « TVA due sur la marge » ne change pas.
 - L'export Excel des articles a une nouvelle dernière colonne « TVA », que l'import sait relire.
 
+Paiement avec plusieurs moyens
+- Nouveau : dans la fenêtre Vendre, « Payer avec plusieurs moyens » répartit l'encaissement entre 2 à 10 moyens (par exemple une partie en espèces, le reste par carte). La dernière ligne prend automatiquement le reste. Rien ne change si vous gardez un seul moyen.
+- Le bon de vente détaille chaque moyen et son montant. Le livre des recettes inscrit une ligne par moyen, donc les totaux par mode de paiement sont justes. L'export Excel et les sauvegardes gardent le détail.
+
 Corrections
 - Une sauvegarde contenant un achat enregistré depuis la fiche article (case « Enregistrer l'achat ») pouvait être refusée à la restauration. Elle se restaure maintenant normalement.
 
