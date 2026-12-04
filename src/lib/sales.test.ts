@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db, ensureSettings, saveSettings } from "@/lib/db";
 import { saveReservation } from "@/lib/reservations";
+import { buildReceiptsBook } from "@/lib/receiptsBook";
 import { addRestorationCost } from "@/lib/restoration";
 import { saveSale, voidSale } from "@/lib/sales";
 import { stockOf } from "@/lib/stock";
@@ -321,6 +322,89 @@ describe("journees cloturees", () => {
       });
       // 100 HT + 10 HT of delivery = 132 TTC.
       expect((await db.sales.get(saleId))?.payments?.[1].amountCents).toBe(11_200);
+    });
+
+    it("répartit le TTC figé d'un article à son propre taux dans une boutique aux prix HT", async () => {
+      await saveSettings({ pricesAreTtc: 0, vatRate: 20 });
+      await db.products.update(product.id, { vatScheme: "normale", vatRate: 10 });
+      const saleId = await saveSale({
+        ...base,
+        lines: [
+          { productId: product.id, quantity: 1, unitPrice: 100 },
+          { productId: chair.id, quantity: 1, unitPrice: 100 },
+        ],
+        deliveryFee: 10,
+        payments: [{ method: "especes", amountCents: 4_200 }, { method: "carte" }],
+      });
+      // 100 HT at 10 % + 100 HT at 20 % + 10 HT of delivery at the shop's 20 % = 110 + 120 + 12.
+      expect((await db.sales.get(saleId))?.payments?.[1].amountCents).toBe(20_000);
+    });
+
+    describe("pièce en dépôt-vente vendue après un acompte", () => {
+      /** Consigned table reserved with a 50 € deposit, then sold 300 € paid in cash and card. */
+      async function sellConsigned() {
+        await db.products.update(product.id, { consignment: { partyId: "d1", depositId: "dep1", commissionPercent: 30 } });
+        const future = new Date();
+        future.setDate(future.getDate() + 7);
+        const reservationId = await saveReservation({
+          productId: product.id,
+          partyId: client.id,
+          quantity: 1,
+          expiresAt: future.toISOString(),
+          deposit: 50,
+          depositPaymentMethod: "especes",
+        });
+        return saveSale({
+          ...base,
+          lines: [{ productId: product.id, quantity: 1, unitPrice: 300 }],
+          deliveryFee: 0,
+          reservationId,
+          payments: [{ method: "especes", amountCents: 10_000 }, { method: "carte" }],
+        });
+      }
+
+      /** Receipts book built from the database, and the amount the sale books without its split. */
+      async function books(saleId: string) {
+        const data = {
+          sales: await db.sales.toArray(),
+          movements: await db.movements.toArray(),
+          reservations: await db.reservations.toArray(),
+          products: await db.products.toArray(),
+        };
+        const single = buildReceiptsBook({
+          ...data,
+          sales: data.sales.map((sale) => (sale.id === saleId ? { ...sale, payments: undefined } : sale)),
+        });
+        return { book: buildReceiptsBook(data), single };
+      }
+
+      it("partage le reste au comptoir et inscrit la seule part de la boutique", async () => {
+        const saleId = await sellConsigned();
+        expect((await db.sales.get(saleId))?.payments).toEqual([
+          { method: "especes", amountCents: 10_000 },
+          { method: "carte", amountCents: 15_000 },
+        ]);
+        const { book, single } = await books(saleId);
+        const parts = book.filter((line) => line.kind === "vente");
+        const shopPart = single.find((line) => line.id === `vente:${saleId}`)?.amountCents;
+        expect(parts.map((line) => line.payment)).toEqual(["especes", "carte"]);
+        expect(parts.reduce((sum, line) => sum + line.amountCents, 0)).toBe(shopPart);
+        // The deposit stays its own line, booked when it was paid.
+        expect(book.filter((line) => line.kind === "acompte").map((line) => line.amountCents)).toEqual([5_000]);
+      });
+
+      it("annule chaque moyen pour le montant inscrit", async () => {
+        const saleId = await sellConsigned();
+        await voidSale(saleId);
+        const { book, single } = await books(saleId);
+        const voids = book.filter((line) => line.kind === "annulation");
+        const sold = book.filter((line) => line.kind === "vente");
+        expect(voids.map((line) => line.payment)).toEqual(["especes", "carte"]);
+        expect(voids.map((line) => line.amountCents)).toEqual(sold.map((line) => -line.amountCents));
+        expect(voids.reduce((sum, line) => sum + line.amountCents, 0)).toBe(
+          single.find((line) => line.id === `annulation:${saleId}`)?.amountCents,
+        );
+      });
     });
 
     it("ne change rien à une vente payée d'un seul moyen", async () => {
