@@ -5,6 +5,7 @@ import { bumpInventory, db } from "@/lib/db";
 import { formatReceiptNumber } from "@/lib/receipts";
 import { numberUnnumberedPurchases } from "@/lib/purchaseRegister";
 import { withSettings } from "@/lib/settings";
+import { saleDueCents } from "@/lib/settlement";
 import { newId } from "@/lib/format";
 import { asStatus } from "@/lib/status";
 import type {
@@ -302,6 +303,16 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       if (isObject(value) && value.saleId != null && (!validText(value.saleId, 200) || !saleIds.has(value.saleId))) {
         throw new Error("Un mouvement référence une vente absente.");
       }
+    }
+  }
+  // A sale split between methods: the parts must add up to what was collected,
+  // or the receipt would print amounts that do not match the sale.
+  for (const value of sales) {
+    if (!Array.isArray(value.payments)) continue;
+    const lines = data.movements.filter((move) => isObject(move) && move.saleId === value.id) as Movement[];
+    const partsCents = value.payments.reduce((sum: number, part: { amountCents: number }) => sum + part.amountCents, 0);
+    if (!lines.length || partsCents !== saleDueCents(value, lines)) {
+      throw new Error("Une vente de la sauvegarde est invalide.");
     }
   }
   const reservationIds = new Set<string>();

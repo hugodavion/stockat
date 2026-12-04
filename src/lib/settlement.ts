@@ -1,3 +1,4 @@
+import { paidTtcCents } from "@/lib/consignment";
 import { withSettings } from "@/lib/settings";
 import type { Movement, Sale } from "@/lib/types";
 import { splitMoney } from "@/lib/vat";
@@ -28,4 +29,20 @@ export function deliveryOf(
     }),
   );
   return { entered: sale.deliveryFeeCents / 100, ...parts };
+}
+
+/**
+ * What the customer pays at the counter for a sale, in cents: every line at its
+ * frozen TTC price (consigned lines included), plus the delivery, minus the
+ * reservation deposit. The parts of a sale paid with several methods add up
+ * to this amount. A voided sale keeps the amount it had when it was made.
+ */
+export function saleDueCents(
+  sale: Pick<Sale, "deliveryFeeCents" | "deliveryVatRate" | "depositCents">,
+  lines: Movement[],
+): number {
+  const goodsCents = lines.reduce((sum, line) => sum + paidTtcCents(line), 0);
+  // The first line tells whether the delivery fee was typed HT, as on the receipt.
+  const deliveryCents = Math.round(deliveryOf({ ...sale, status: "active" }, lines[0]).ttc * 100);
+  return goodsCents + deliveryCents - (sale.depositCents ?? 0);
 }
