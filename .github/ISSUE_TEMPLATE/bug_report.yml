@@ -1,0 +1,29 @@
+name: Signaler un bug
+description: Signaler un comportement inattendu dans Stockat
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version de Stockat
+      placeholder: ex. 1.5.2
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Description du problème
+      description: Que s'est-il passé et quel comportement attendiez-vous ?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes pour reproduire
+      placeholder: |
+        1. Ouvrir ...
+        2. Cliquer sur ...
+        3. Observer ...
+    validations:
+      required: true
