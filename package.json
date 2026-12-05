@@ -4,7 +4,7 @@
   "version": "1.5.2",
   "type": "module",
   "private": true,
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "author": "Hugo Davion",
   "description": "Stock, journal et chiffre d'affaires pour l'achat-revente de meubles.",
   "main": "electron/main.cjs",

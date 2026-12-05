@@ -2,7 +2,7 @@
 
 [![Contrôles](https://github.com/hugodavion/stockat/actions/workflows/ci.yml/badge.svg)](https://github.com/hugodavion/stockat/actions/workflows/ci.yml)
 [![Releases](https://img.shields.io/github/v/release/hugodavion/stockat-releases?label=Windows%20Setup)](https://github.com/hugodavion/stockat-releases/releases/latest)
-[![Licence MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Licence GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 
 Logiciel Windows **100 % local** pour le suivi d'une petite activité d'achat-revente (meubles, brocante, dépôt-vente, boutique). Il gère le catalogue, le stock, les achats, les ventes, le livre des recettes, les clients, les fournisseurs et la marge — **sans aucun cloud ni abonnement**.
 
@@ -66,4 +66,4 @@ Voir [RELEASE.md](RELEASE.md) et [CHANGELOG.md](CHANGELOG.md) pour la procédure
 
 - Confidentialité & modèle local-first : voir [SECURITY.md](SECURITY.md).
 - Contribuer au projet : voir [CONTRIBUTING.md](CONTRIBUTING.md).
-- Licence : [MIT](LICENSE) — © 2026 Hugo Davion.
+- Licence : [GNU GPL-3.0](LICENSE) — © 2026 Hugo Davion.
