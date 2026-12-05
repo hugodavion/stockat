@@ -1,3 +1,8 @@
+; Registry key of the installs made before the appId changed from fr.dariohd.comptoir
+; (UUID v5 of that appId, as electron-builder computes it). Per-user installs only.
+!define STOCKAT_OLD_GUID "929933bc-03b3-58be-bbe6-fb552bfcbab4"
+!define STOCKAT_OLD_UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${STOCKAT_OLD_GUID}"
+
 !ifndef BUILD_UNINSTALLER
 Var DesktopShortcutCheckbox
 Var CreateDesktopShortcut
@@ -37,6 +42,10 @@ Var StockatInstalled
     ReadRegStr $StockatInstalled HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}" "DisplayVersion"
     ${If} $StockatInstalled == ""
       ReadRegStr $StockatInstalled HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}" "DisplayVersion"
+    ${EndIf}
+    ; An install made under the old appId is an update too.
+    ${If} $StockatInstalled == ""
+      ReadRegStr $StockatInstalled HKCU "${STOCKAT_OLD_UNINSTALL_KEY}" "DisplayVersion"
     ${EndIf}
 
     ${If} $StockatInstalled == ""
@@ -88,9 +97,25 @@ Var StockatInstalled
 
 !macro customInit
   StrCpy $CreateDesktopShortcut "1"
+  !ifndef BUILD_UNINSTALLER
+    ; First update after the appId change: the new registry key has no folder yet,
+    ; so reuse the folder of the old install instead of installing a second copy.
+    ReadRegStr $0 HKCU "Software\${APP_GUID}" InstallLocation
+    ${If} $0 == ""
+      ReadRegStr $1 HKCU "Software\${STOCKAT_OLD_GUID}" InstallLocation
+      ${If} $1 != ""
+      ${AndIf} ${FileExists} "$1\*.*"
+        StrCpy $INSTDIR $1
+      ${EndIf}
+    ${EndIf}
+  !endif
 !macroend
 
 !macro customInstall
+  ; The old "Stockat" entry in Windows > Apps points to the uninstaller just replaced:
+  ; removing the app from there would uninstall this version. Drop the old keys (data untouched).
+  DeleteRegKey HKCU "${STOCKAT_OLD_UNINSTALL_KEY}"
+  DeleteRegKey HKCU "Software\${STOCKAT_OLD_GUID}"
   ${If} $CreateDesktopShortcut == "0"
     Delete "$newDesktopLink"
     System::Call 'Shell32::SHChangeNotify(i 0x8000000, i 0, i 0, i 0)'
