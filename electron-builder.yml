@@ -1,7 +1,7 @@
 # Identifiant Windows conservé pour les mises à jour.
 appId: fr.dariohd.comptoir
 productName: Stockat
-copyright: dariohd
+copyright: Hugo Davion
 directories:
   output: dist-exe
   buildResources: build

@@ -1,27 +1,43 @@
 # Stockat
 
-Logiciel Windows local pour une petite activité d'achat-revente. Il tient le catalogue, le stock, les achats, les ventes, les clients, les fournisseurs et la marge. Rien n'est envoyé en ligne.
+[![Contrôles](https://github.com/hugodavion/stockat/actions/workflows/ci.yml/badge.svg)](https://github.com/hugodavion/stockat/actions/workflows/ci.yml)
+[![Releases](https://img.shields.io/github/v/release/hugodavion/stockat-releases?label=Windows%20Setup)](https://github.com/hugodavion/stockat-releases/releases/latest)
+[![Licence MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Les données restent sur l'ordinateur. Une copie JSON est écrite automatiquement dans `Documents\Stockat\sauvegardes`. Une mise à jour du logiciel n'efface pas le registre.
+Logiciel Windows **100 % local** pour le suivi d'une petite activité d'achat-revente (meubles, brocante, dépôt-vente, boutique). Il gère le catalogue, le stock, les achats, les ventes, le livre des recettes, les clients, les fournisseurs et la marge — **sans aucun cloud ni abonnement**.
 
-## Ce que fait le logiciel
+> **Télécharger l'installateur Windows (x64)** : [Dernière version sur stockat-releases](https://github.com/hugodavion/stockat-releases/releases/latest)
 
-- Catalogue d'articles avec référence, photo, catégorie, description et prix
-- Photo envoyée depuis le téléphone, sur le même Wi-Fi, pendant que Stockat est ouvert
-- Stock d'ouverture, entrées, ventes, corrections et alertes
-- Blocage des sorties quand le stock est insuffisant
-- Journal des mouvements, annulation traçable, bons de vente numérotés
-- Carnet de clients et fournisseurs
-- Chiffre d'affaires HT/TTC, TVA et marge historique
-- Saisie en langage naturel, relue avant enregistrement
-- Import CSV ou Excel, export Excel, sauvegarde et restauration JSON
-- Nom de l'entreprise, coordonnées et thèmes de couleurs
+---
 
-Ce n'est pas un logiciel de facturation certifié, ni une caisse, ni une comptabilité, ni un outil cloud multiutilisateur.
+## Fonctionnalités principales
 
-## Développement
+- **Catalogue & rayons** : articles avec référence, rayon, photo, description, prix d'achat et de vente.
+- **Photo depuis le téléphone** : envoi direct sur le Wi-Fi local (QR code), sans câble ni service tiers.
+- **Stock & mouvements** : stock d'ouverture, achats/ventes à l'unité ou en lot, dépôt-vente, blocage des sorties sur stock insuffisant, annulation traçable.
+- **Documents & suivi financier** : bons de vente numérotés, bons de dépôt, livre des recettes, registre des achats, paiement multi-moyens, CA HT/TTC, TVA (y compris TVA sur la marge et franchise en base) et SIREN/SIRET.
+- **Saisie rapide** : saisie en langage naturel relue avant enregistrement.
+- **Données & sauvegardes** : import CSV/Excel, export Excel, sauvegarde automatique JSON dans `Documents\Stockat\sauvegardes` et copie sur clé USB.
+- **Personnalisation** : identité de la boutique, coordonnées et thèmes de couleurs.
 
-Prérequis : Node.js 20 ou supérieur, npm 10 ou supérieur.
+*Stockat est un outil de suivi interne local : ce n'est pas un logiciel de caisse certifié, ni un logiciel de facturation électronique ou de comptabilité.*
+
+---
+
+## Architecture & Stack
+
+| Couche | Technologies |
+|---|---|
+| **Interface** | Next.js 16 (export statique), React 19, TypeScript, Tailwind CSS v4 |
+| **Desktop** | Electron 44 (`electron-builder`, `@electron/fuses`, mises à jour auto) |
+| **Base locale** | IndexedDB via Dexie 4 + copies JSON automatiques sur disque |
+| **Qualité** | ESLint 9, TypeScript strict, Vitest + Testing Library + smoke test packagé |
+
+---
+
+## Développement local
+
+Prérequis : **Node.js 20+** et **npm 10+**. Aucune variable d'environnement n'est requise (voir `.env.example`).
 
 ```powershell
 npm ci
@@ -30,43 +46,24 @@ npm run check
 
 Commandes utiles :
 
-- `npm run dev` : interface dans le navigateur
+- `npm run dev` : interface web en développement (`http://localhost:3000`)
 - `npm run dev:desktop` : fenêtre Electron en développement
-- `npm run dist` : installateur Windows x64
+- `npm run test` : suite de tests unitaires Vitest
+- `npm run check` : lint + lint Electron + typecheck + tests + build + `npm audit`
+- `npm run dist` : génère l'installateur Windows x64 dans `dist-exe/`
 
-Aucune variable d'environnement n'est requise. Voir `.env.example`.
+---
 
-## Livraison Windows
+## Livraison & mises à jour Windows
 
-```powershell
-npm ci
-npm run check
-npm run dist
-```
+Les installateurs signables (`Stockat-<version>-Setup-x64.exe`) et les métadonnées de mise à jour automatique sont publiés sur [hugodavion/stockat-releases](https://github.com/hugodavion/stockat-releases/releases). Une mise à jour conserve intégralement les données locales.
 
-Les fichiers sortent dans `dist-exe` :
+Voir [RELEASE.md](RELEASE.md) et [CHANGELOG.md](CHANGELOG.md) pour la procédure de publication et l'historique des versions.
 
-- `Stockat-<version>-Setup-x64.exe` : installation Windows x64 (seul fichier publié depuis la 1.4.0 : la version portable ne se mettait pas à jour toute seule)
+---
 
-Le numéro vient de `package.json`. On l’augmente à chaque livraison : un correctif change le dernier chiffre, une fonction nouvelle change le chiffre du milieu.
+## Sécurité & contribution
 
-Sur GitHub, le job « Installateur Windows » publie ces fichiers dans [Releases](https://github.com/dariohd/stockat/releases), sous le tag de cette version. Si Stockat est déjà installé, le Setup le dit dès le premier écran et propose la mise à jour.
-
-Une mise à jour n'écrase pas le registre : les données restent dans le profil Windows. Pour en garder une copie sur une clé USB, utilisez la copie externe des réglages.
-
-La procédure complète est dans `RELEASE.md`.
-
-## Compatibilité des données
-
-Certains identifiants internes restent volontairement ceux de l'ancienne appellation, pour ne pas ouvrir un registre vide après une mise à jour :
-
-- base IndexedDB `comptoir-atelier`
-- identifiant d'application `fr.dariohd.comptoir`
-- profil Windows `%AppData%\Le Comptoir`
-- anciens bons de vente `LC-AAAA-000001`
-
-Les nouveaux bons utilisent le préfixe neutre `INV-`. Les numéros `LC-` déjà attribués sont conservés. Les anciennes sauvegardes restent lisibles, les nouvelles copies vont dans `Documents\Stockat\sauvegardes`.
-
-## Licence
-
-MIT. Voir `LICENSE`.
+- Confidentialité & modèle local-first : voir [SECURITY.md](SECURITY.md).
+- Contribuer au projet : voir [CONTRIBUTING.md](CONTRIBUTING.md).
+- Licence : [MIT](LICENSE) — © 2026 Hugo Davion.

@@ -5,7 +5,7 @@
   "type": "module",
   "private": true,
   "license": "MIT",
-  "author": "dariohd",
+  "author": "Hugo Davion",
   "description": "Stock, journal et chiffre d'affaires pour l'achat-revente de meubles.",
   "main": "electron/main.cjs",
   "updateFeed": "https://github.com/hugodavion/stockat-releases/releases/latest/download",

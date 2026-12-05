@@ -1,0 +1,19 @@
+name: Proposer une amélioration
+description: Suggérer une fonctionnalité ou une amélioration ergonomique
+title: "[Idée]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Besoin métier
+      description: Quel problème concret cette évolution résoudrait-elle ?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposition
+      description: Comment imaginez-vous cette fonctionnalité dans Stockat ?
+    validations:
+      required: false
