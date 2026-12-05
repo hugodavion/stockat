@@ -6,7 +6,7 @@ Stockat est conçu selon une approche **100 % locale** :
 
 - Toutes les données métier restent sur l'ordinateur de l'utilisateur (IndexedDB + sauvegardes JSON dans `Documents\Stockat\sauvegardes`).
 - Aucune donnée métier n'est transmise vers un serveur distant.
-- Les seuls appels réseau concernent la vérification et le téléchargement des mises à jour officielles depuis `github.com/hugodavion/stockat-releases`, ainsi que le serveur HTTP éphémère sur le réseau Wi-Fi local lorsque l'utilisateur active l'envoi de photo depuis son téléphone.
+- Les seuls appels réseau concernent la vérification et le téléchargement des mises à jour officielles depuis `github.com/hugodavion/stockat` (Releases), ainsi que le serveur HTTP éphémère sur le réseau Wi-Fi local lorsque l'utilisateur active l'envoi de photo depuis son téléphone.
 - Le packaging Electron applique les verrous de sécurité (`@electron/fuses`) et le CI exécute `npm audit --omit=dev --audit-level=high`.
 
 ## Signaler une vulnérabilité

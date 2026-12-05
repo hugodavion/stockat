@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 1.5.3
+
+- Mise à jour depuis la 1.5.2 ou avant : Stockat reste dans le même dossier, et l'ancienne entrée « Stockat » disparaît de Paramètres Windows › Applications (elle aurait désinstallé la nouvelle version). Les données ne bougent pas.
+
 ## 1.5.2
 
 - Mise à jour automatique plus fiable : le téléchargement est retenté s'il est coupé, et une recherche lancée à la main n'interrompt plus un téléchargement en cours.

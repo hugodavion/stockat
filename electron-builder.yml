@@ -25,7 +25,7 @@ afterPack: scripts/after-pack.cjs
 publish:
   provider: github
   owner: hugodavion
-  repo: stockat-releases
+  repo: stockat
   releaseType: release
 compression: maximum
 electronLanguages:
