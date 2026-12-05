@@ -4,6 +4,8 @@
 [![Releases](https://img.shields.io/github/v/release/hugodavion/stockat?label=Windows%20Setup)](https://github.com/hugodavion/stockat/releases/latest)
 [![Licence GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 
+![Interface de Stockat](docs/screenshot.png)
+
 Logiciel Windows **100 % local** pour le suivi d'une petite activité d'achat-revente (meubles, brocante, dépôt-vente, boutique). Il gère le catalogue, le stock, les achats, les ventes, le livre des recettes, les clients, les fournisseurs et la marge — **sans aucun cloud ni abonnement**.
 
 > **Télécharger l'installateur Windows (x64)** : [Dernière version dans GitHub Releases](https://github.com/hugodavion/stockat/releases/latest)
