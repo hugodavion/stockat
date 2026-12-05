@@ -860,7 +860,7 @@ ipcMain.handle("file:save", async (event, filename, content) => {
 // Conservé pour retrouver le profil et le registre des versions précédentes.
 app.setPath("userData", path.join(app.getPath("appData"), "Le Comptoir"));
 app.setName("Stockat");
-app.setAppUserModelId("fr.dariohd.comptoir");
+app.setAppUserModelId("fr.hugodavion.stockat");
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
