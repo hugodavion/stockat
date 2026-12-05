@@ -43,9 +43,12 @@ Var StockatInstalled
     ${If} $StockatInstalled == ""
       ReadRegStr $StockatInstalled HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}" "DisplayVersion"
     ${EndIf}
-    ; An install made under the old appId is an update too.
+    ; An install made under the old appId is an update too (per-user or per-machine).
     ${If} $StockatInstalled == ""
       ReadRegStr $StockatInstalled HKCU "${STOCKAT_OLD_UNINSTALL_KEY}" "DisplayVersion"
+    ${EndIf}
+    ${If} $StockatInstalled == ""
+      ReadRegStr $StockatInstalled HKLM "${STOCKAT_OLD_UNINSTALL_KEY}" "DisplayVersion"
     ${EndIf}
 
     ${If} $StockatInstalled == ""
@@ -102,7 +105,13 @@ Var StockatInstalled
     ; so reuse the folder of the old install instead of installing a second copy.
     ReadRegStr $0 HKCU "Software\${APP_GUID}" InstallLocation
     ${If} $0 == ""
+      ReadRegStr $0 HKLM "Software\${APP_GUID}" InstallLocation
+    ${EndIf}
+    ${If} $0 == ""
       ReadRegStr $1 HKCU "Software\${STOCKAT_OLD_GUID}" InstallLocation
+      ${If} $1 == ""
+        ReadRegStr $1 HKLM "Software\${STOCKAT_OLD_GUID}" InstallLocation
+      ${EndIf}
       ${If} $1 != ""
       ${AndIf} ${FileExists} "$1\*.*"
         StrCpy $INSTDIR $1
@@ -116,6 +125,8 @@ Var StockatInstalled
   ; removing the app from there would uninstall this version. Drop the old keys (data untouched).
   DeleteRegKey HKCU "${STOCKAT_OLD_UNINSTALL_KEY}"
   DeleteRegKey HKCU "Software\${STOCKAT_OLD_GUID}"
+  DeleteRegKey HKLM "${STOCKAT_OLD_UNINSTALL_KEY}"
+  DeleteRegKey HKLM "Software\${STOCKAT_OLD_GUID}"
   ${If} $CreateDesktopShortcut == "0"
     Delete "$newDesktopLink"
     System::Call 'Shell32::SHChangeNotify(i 0x8000000, i 0, i 0, i 0)'
