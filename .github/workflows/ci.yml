@@ -66,6 +66,7 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             dist-exe/Stockat-*-Setup-x64.exe
+            dist-exe/latest.yml
             dist-exe/SHA256SUMS.txt
           body: |
             Version ${{ steps.appversion.outputs.value }}.

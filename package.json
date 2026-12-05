@@ -8,7 +8,7 @@
   "author": "Hugo Davion",
   "description": "Stock, journal et chiffre d'affaires pour l'achat-revente de meubles.",
   "main": "electron/main.cjs",
-  "updateFeed": "https://github.com/hugodavion/stockat-releases/releases/latest/download",
+  "updateFeed": "https://github.com/hugodavion/stockat/releases/latest/download",
   "packageManager": "npm@11.13.0",
   "engines": {
     "node": ">=20",
