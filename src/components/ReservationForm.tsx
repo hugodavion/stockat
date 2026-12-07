@@ -16,6 +16,27 @@ function defaultExpiry() {
 export function ReservationForm() {
   const { reservationProductId, closeReservation, rows, parties } = useInventoryContext();
   const row = rows.find((item) => item.id === reservationProductId);
+  if (!reservationProductId || !row) return null;
+  // Keyed on the product so state and busy flag reset cleanly on every opening.
+  return (
+    <ReservationFormBody
+      key={reservationProductId}
+      row={row}
+      parties={parties}
+      closeReservation={closeReservation}
+    />
+  );
+}
+
+function ReservationFormBody({
+  row,
+  parties,
+  closeReservation,
+}: {
+  row: NonNullable<ReturnType<typeof useInventoryContext>["rows"][number]>;
+  parties: ReturnType<typeof useInventoryContext>["parties"];
+  closeReservation: () => void;
+}) {
   const [partyId, setPartyId] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [expiresAt, setExpiresAt] = useState(defaultExpiry);
@@ -25,14 +46,13 @@ export function ReservationForm() {
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  if (!reservationProductId || !row) return null;
 
   async function submit() {
     setBusy(true);
     setError("");
     try {
       await saveReservation({
-        productId: row!.id,
+        productId: row.id,
         partyId,
         quantity: parseQty(quantity),
         expiresAt: new Date(`${expiresAt}T23:59:59`).toISOString(),
@@ -41,6 +61,7 @@ export function ReservationForm() {
         depositReference,
         note,
       });
+      setBusy(false);
       closeReservation();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Impossible d’enregistrer la réservation.");

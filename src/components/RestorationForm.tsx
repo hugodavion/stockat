@@ -19,13 +19,33 @@ const KIND_LABEL: Record<RestorationCost["kind"], string> = {
 export function RestorationForm() {
   const { restorationProductId, closeRestoration, rows, restorationCosts } = useInventoryContext();
   const row = rows.find((item) => item.id === restorationProductId);
+  if (!restorationProductId || !row) return null;
+  // Keyed on the product so form inputs do not leak across articles.
+  return (
+    <RestorationFormBody
+      key={restorationProductId}
+      row={row}
+      restorationCosts={restorationCosts}
+      closeRestoration={closeRestoration}
+    />
+  );
+}
+
+function RestorationFormBody({
+  row,
+  restorationCosts,
+  closeRestoration,
+}: {
+  row: NonNullable<ReturnType<typeof useInventoryContext>["rows"][number]>;
+  restorationCosts: ReturnType<typeof useInventoryContext>["restorationCosts"];
+  closeRestoration: () => void;
+}) {
   const [kind, setKind] = useState<RestorationCost["kind"]>("materiaux");
   const [date, setDate] = useState(() => toDateInput(new Date().toISOString()));
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  if (!restorationProductId || !row) return null;
 
   const costs = restorationCosts
     .filter((item) => item.productId === row.id)
@@ -36,7 +56,7 @@ export function RestorationForm() {
     setError("");
     try {
       await addRestorationCost({
-        productId: row!.id,
+        productId: row.id,
         kind,
         date: `${date}T12:00:00`,
         description,

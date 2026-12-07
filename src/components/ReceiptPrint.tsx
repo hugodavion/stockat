@@ -16,7 +16,13 @@ export function ReceiptPrint() {
   const { receiptId, closeReceipt, movements, products, parties, settings, sales } = useInventoryContext();
   const sale = sales.find((item) => item.id === receiptId);
   const move = movements.find((item) => item.id === receiptId) ?? movements.find((item) => item.saleId === receiptId);
-  const lines = sale ? movements.filter((item) => item.saleId === sale.id && !item.voidedAt) : move ? [move] : [];
+  const isVoided = Boolean(sale ? sale.status === "voided" : move?.voidedAt);
+  // Show the original lines of a voided sale (marked "Annulé") instead of an empty 0 € slip.
+  const lines = sale
+    ? movements.filter((item) => item.saleId === sale.id && (isVoided || !item.voidedAt))
+    : move
+      ? [move]
+      : [];
   const dialog = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +62,9 @@ export function ReceiptPrint() {
 
   if (!receiptId || !move) return null;
   const party = parties.find((item) => item.id === (sale?.partyId ?? move.partyId));
-  const delivery = sale ? deliveryOf(sale, move) : { ht: 0, vat: 0, ttc: 0, entered: 0 };
+  const delivery = sale
+    ? deliveryOf(isVoided ? { ...sale, status: "active" } : sale, move, settings)
+    : { ht: 0, vat: 0, ttc: 0, entered: 0 };
   const deliveryRate = sale?.deliveryVatRate ?? move.vatRate ?? 20;
   const totals = receiptTotals(settings, lines, { ...delivery, rate: deliveryRate });
   const vatRows = totals.byRate.map((item) => (
@@ -113,7 +121,7 @@ export function ReceiptPrint() {
             {sale?.businessPhone || move.businessPhone || settings?.phone ? <span>{sale?.businessPhone || move.businessPhone || settings?.phone}</span> : null}
             {sale?.businessSiret || move.businessSiret || settings?.siret ? <span>{legalIdLine(sale?.businessSiret || move.businessSiret || settings?.siret)}</span> : null}
           </header>
-          <h1>Bon de vente</h1>
+          <h1>{isVoided ? "Bon de vente (Annulé)" : "Bon de vente"}</h1>
           <p className="receipt-meta">
             {formatDate(sale?.date ?? move.date)}
             {` · N° ${sale?.receiptNumber ?? move.receiptNumber ?? move.id.slice(0, 8).toUpperCase()}`}
@@ -181,7 +189,7 @@ export function ReceiptPrint() {
             ) : null}
             {totals.mixed ? null : vatRows}
             <div className="total">
-              <dt>{receipt.hideVat ? "Total" : "Total TTC"}</dt>
+              <dt>{totals.hideVat ? "Total" : "Total TTC"}</dt>
               <dd>{money(totals.ttc)}</dd>
             </div>
             {/* Mixed slip: "of which VAT" under the total, margin lines carry none. */}
@@ -201,7 +209,10 @@ export function ReceiptPrint() {
           </dl>
           {sale ? (
             <p className="receipt-meta">
-              Paiement : {sale.payments?.length ? paymentsText(sale.payments) : paymentLabel(sale.paymentMethod)}
+              Paiement :{" "}
+              {sale.payments?.length
+                ? paymentsText(sale.payments)
+                : `${paymentLabel(sale.paymentMethod)}${sale.paymentReference ? ` (${sale.paymentReference})` : ""}`}
               {sale.deliveryStatus !== "non_requise" ? ` · Livraison : ${DELIVERY_LABEL[sale.deliveryStatus] ?? sale.deliveryStatus}` : ""}
             </p>
           ) : null}
