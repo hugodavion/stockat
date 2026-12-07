@@ -59,8 +59,8 @@ export function splitUnitPrices(
   const single = lines.findIndex((line) => line.quantity === 1);
   if (single >= 0) {
     const adjusted = unitCents[single] + Math.round(totalCents) - placed();
-    // Never a negative price: the gap is then left for the shop to settle.
-    if (adjusted >= 0) unitCents[single] = adjusted;
+    // Never drop below the minimum unit price (floor): leave any remaining gap for the user.
+    if (adjusted >= floor) unitCents[single] = adjusted;
   }
   return { unitCents, gapCents: Math.round(totalCents) - placed() };
 }

@@ -114,5 +114,21 @@ describe("totaux du bon avec TVA par article", () => {
     const twoRates = [line(110, { vatScheme: "normale", vatRate: 10 }), line(120, { vatScheme: "normale" })];
     expect(receiptTotals(undefined, twoRates, noDelivery).lineRates).toBe(true);
     expect(receiptTotals(undefined, [line(120, { vatScheme: "normale" })], noDelivery).lineRates).toBe(false);
+    expect(
+      receiptTotals(undefined, [line(110, { vatScheme: "normale", vatRate: 10 })], { ht: 50, vat: 10, ttc: 60, rate: 20 })
+        .lineRates,
+    ).toBe(true);
+  });
+
+  it("affiche la TVA normale sur la livraison même si tous les articles sont au régime de la marge", () => {
+    const lines = [line(120, { vatScheme: "marge" })];
+    const totals = receiptTotals({ vatMarginScheme: true }, lines, { ht: 50, vat: 10, ttc: 60, rate: 20 });
+    expect(totals).toMatchObject({
+      ttc: 180,
+      ht: null,
+      hideVat: false,
+      mixed: true,
+      byRate: [{ rate: 20, vat: 10 }],
+    });
   });
 });

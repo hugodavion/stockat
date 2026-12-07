@@ -34,5 +34,8 @@ describe("repartition du prix d'un lot", () => {
     expect(splitUnitPrices(10000, lines, 1)).toEqual({ unitCents: [9998, 1], gapCents: 0 });
     // Without the minimum, a purchase may hold a free object.
     expect(splitUnitPrices(10000, lines).unitCents).toEqual([10000, 0]);
+    // Must never drop a line back to 0 when adjusting the rounding gap.
+    const floorCase = splitUnitPrices(99, [{ weightCents: 0, quantity: 1 }, { weightCents: 10000, quantity: 3 }], 1);
+    expect(floorCase.unitCents[0]).toBeGreaterThanOrEqual(1);
   });
 });

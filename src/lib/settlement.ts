@@ -1,6 +1,6 @@
 import { paidTtcCents } from "@/lib/consignment";
 import { withSettings } from "@/lib/settings";
-import type { Movement, Sale } from "@/lib/types";
+import type { Movement, Sale, Settings } from "@/lib/types";
 import { splitMoney } from "@/lib/vat";
 
 export function settlementOf(dueCents: number, depositCents = 0) {
@@ -12,6 +12,7 @@ export function settlementOf(dueCents: number, depositCents = 0) {
 export function deliveryOf(
   sale: Pick<Sale, "deliveryFeeCents" | "status" | "deliveryVatRate">,
   sample?: Pick<Movement, "vatRate" | "pricesAreTtc">,
+  settings?: Pick<Settings, "vatExempt"> | null,
 ) {
   if (sale.status === "voided" || !sale.deliveryFeeCents) {
     return { entered: 0, ht: 0, vat: 0, ttc: 0 };
@@ -19,12 +20,14 @@ export function deliveryOf(
   const parts = splitMoney(
     sale.deliveryFeeCents / 100,
     withSettings({
-      // The rate frozen on the sale; older sales used their first line's rate.
-      vatRate: Number.isFinite(sale.deliveryVatRate)
-        ? sale.deliveryVatRate!
-        : Number.isFinite(sample?.vatRate)
-          ? sample?.vatRate ?? 20
-          : 20,
+      // Franchise overrides delivery VAT; otherwise keep the rate frozen on the sale.
+      vatRate: settings?.vatExempt
+        ? 0
+        : Number.isFinite(sale.deliveryVatRate)
+          ? sale.deliveryVatRate!
+          : Number.isFinite(sample?.vatRate)
+            ? sample?.vatRate ?? 20
+            : 20,
       pricesAreTtc: sample?.pricesAreTtc === 0 ? 0 : 1,
     }),
   );

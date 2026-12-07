@@ -194,7 +194,20 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
       if (input.type === "sortie" && quantity > available) {
         throw new Error(`Stock insuffisant : ${available} disponible${available > 1 ? "s" : ""}.`);
       }
+      // Prevent editing an entry down below already-recorded exits (which would yield negative stock).
+      if (input.type === "entree" && available + quantity < 0) {
+        throw new Error("Cette correction rendrait le stock négatif au vu des sorties existantes.");
+      }
+      if (editing && editing.productId !== productId) {
+        const oldProduct = await db.products.get(editing.productId);
+        if (oldProduct && stockOf(oldProduct, activeMovements).available < 0) {
+          throw new Error("Impossible de déplacer ce mouvement : le stock de l’ancien article deviendrait négatif.");
+        }
+      }
       const isSale = input.type === "sortie" && input.reason === "vente";
+      if (isSale && product.consignment) {
+        throw new Error("Cet article est en dépôt-vente : utilisez le bouton Vendre pour calculer la commission.");
+      }
       if (isSale) {
         const reserved = (await db.reservations.where("status").equals("active").toArray())
           .filter((item) => item.productId === product.id && item.expiresAt > nowIso())
@@ -281,7 +294,20 @@ export async function voidMovement(id: string) {
     const movement = await db.movements.get(id);
     if (!movement) throw new Error("Mouvement introuvable.");
     if (isConsignmentMove(movement)) throw new Error(CONSIGNMENT_MOVE_ERROR);
+    if (movement.saleId) throw new Error("Annulez cette vente depuis la fiche du bon de vente.");
     if (movement.voidedAt) return;
+    const product = await db.products.get(movement.productId);
+    if (movement.reason === "vente" && product?.consignment?.paidAt) {
+      throw new Error("Le reversement au déposant est déjà enregistré : cette vente ne peut plus être annulée.");
+    }
+    if (movement.type === "entree" && product) {
+      const remaining = (await db.movements.where("productId").equals(movement.productId).toArray()).filter(
+        (item) => !item.voidedAt && item.id !== id,
+      );
+      if (stockOf(product, remaining).available < 0) {
+        throw new Error("Impossible d’annuler cette entrée : des sorties dépendent déjà de ce stock.");
+      }
+    }
     const now = nowIso();
     await db.movements.update(id, { voidedAt: now, updatedAt: now });
     await refreshStatus(movement.productId);
