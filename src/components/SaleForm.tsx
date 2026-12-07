@@ -261,7 +261,20 @@ function SaleFormInner({
                   <input aria-label={`Prix ${row?.name}`} type="number" min="0.01" step="0.01" value={line.unitPrice}
                     onChange={(e) => editLinePrice(line.key, parseAmount(e.target.value))} />
                   <strong>{money(line.quantity * line.unitPrice)}</strong>
-                  <button type="button" className="text-btn" onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))}>Retirer</button>
+                  <button
+                    type="button"
+                    className="text-btn"
+                    onClick={() =>
+                      setLines((current) => {
+                        const next = current.filter((item) => item.key !== line.key);
+                        // Global price UI disappears below 2 lines: clear it so it does not stay secretly active.
+                        if (next.length < 2) setGlobalPrice(null);
+                        return next;
+                      })
+                    }
+                  >
+                    Retirer
+                  </button>
                   {warning ? <small className="form-error sale-line-note">{warning}</small> : null}
                 </div>
               );
@@ -306,7 +319,13 @@ function SaleFormInner({
                 setCustomerName(value);
                 const key = value.trim().toLocaleLowerCase("fr");
                 const known = clients.find((client) => client.name.trim().toLocaleLowerCase("fr") === key);
-                setPartyId(known?.id ?? "");
+                const nextPartyId = known?.id ?? "";
+                setPartyId(nextPartyId);
+                // Clear a selected reservation when the customer no longer matches its owner.
+                if (reservationId) {
+                  const selected = reservations.find((item) => item.id === reservationId);
+                  if (selected && selected.partyId !== nextPartyId) setReservationId("");
+                }
               }}
             />
             <datalist id="sale-clients">
@@ -347,7 +366,14 @@ function SaleFormInner({
           <Field label="Date" hint={closedNotice}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           {splitRows ? null : (
           <Field label="Paiement">
-            <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
+            <select
+              value={paymentMethod}
+              onChange={(e) => {
+                const next = e.target.value as PaymentMethod;
+                setPaymentMethod(next);
+                if (next !== "cheque" && next !== "virement") setPaymentReference("");
+              }}
+            >
               <option value="non_renseigne">Non renseigné</option><option value="especes">Espèces</option>
               <option value="carte">Carte</option><option value="virement">Virement</option>
               <option value="cheque">Chèque</option><option value="autre">Autre</option>

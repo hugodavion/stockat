@@ -402,4 +402,54 @@ describe("rayons et préférences dans les sauvegardes", () => {
     expect((await db.products.get(product.id))?.category).toBe(product.category);
     expect((await db.settings.get("main"))?.rayons).toBeUndefined();
   });
+
+  it("conserve pricesAreTtc=1 sur une vente passée même si la boutique est en HT", async () => {
+    await saveSettings({ pricesAreTtc: 1 });
+    await saveSale({
+      lines: [{ productId: product.id, quantity: 1, unitPrice: 120 }],
+      date: "2026-09-17T12:00:00.000Z",
+      paymentMethod: "carte",
+      deliveryStatus: "non_requise",
+    });
+    await saveSettings({ pricesAreTtc: 0 });
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    await importBackup(backup);
+    const [move] = await db.movements.toArray();
+    expect(move?.pricesAreTtc).toBe(1);
+  });
+
+  it("accepte un ancien écart d'inventaire sans vatRate et une réservation close dont le client a été supprimé", async () => {
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    backup.movements.push({
+      id: "inv-exit-1",
+      productId: product.id,
+      type: "sortie",
+      reason: "inventaire",
+      quantity: 1,
+      unitPrice: 0,
+      unitPriceCents: 0,
+      unitCost: 0,
+      unitCostCents: 0,
+      date: "2026-09-17T12:00:00.000Z",
+      party: "",
+      note: "Inventaire",
+      createdAt: "2026-09-17T12:00:00.000Z",
+      updatedAt: "2026-09-17T12:00:00.000Z",
+    });
+    backup.reservations.push({
+      id: "res-closed-1",
+      productId: product.id,
+      partyId: "deleted-client-id",
+      quantity: 1,
+      depositCents: 0,
+      status: "cancelled",
+      expiresAt: "2026-09-20T23:59:59.000Z",
+      note: "",
+      createdAt: "2026-09-15T12:00:00.000Z",
+      updatedAt: "2026-09-16T12:00:00.000Z",
+    });
+    await importBackup(backup);
+    expect((await db.movements.get("inv-exit-1"))?.vatRate).toBe(20);
+    expect((await db.reservations.get("res-closed-1"))?.status).toBe("cancelled");
+  });
 });

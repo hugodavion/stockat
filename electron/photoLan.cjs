@@ -84,6 +84,10 @@ function readBody(req, limit) {
       settled = true;
       resolve(Buffer.concat(chunks));
     });
+    req.on("aborted", () => fail(new Error("Envoi interrompu.")));
+    req.on("close", () => {
+      if (!settled) fail(new Error("Connexion fermée."));
+    });
     req.on("error", fail);
   });
 }
@@ -110,6 +114,7 @@ function createPhotoLan(options) {
   let code = "";
   let port = 0;
   let uploads = [];
+  let authFailures = [];
 
   function snapshot() {
     const addresses = [...new Set(getAddresses())]
@@ -123,12 +128,24 @@ function createPhotoLan(options) {
     };
   }
 
+  function isAuthLocked() {
+    const now = Date.now();
+    authFailures = authFailures.filter((stamp) => now - stamp < 60_000);
+    return authFailures.length >= 10;
+  }
+
   function authorized(req) {
     if (!code) return false;
     return sameSecret(req.headers["x-stockat-code"] || "", code);
   }
 
-  function allowUpload() {
+  function isUploadLimited() {
+    const now = Date.now();
+    uploads = uploads.filter((stamp) => now - stamp < 60_000);
+    return uploads.length >= maxUploads;
+  }
+
+  function recordUpload() {
     const now = Date.now();
     uploads = uploads.filter((stamp) => now - stamp < 60_000);
     if (uploads.length >= maxUploads) return false;
@@ -143,7 +160,12 @@ function createPhotoLan(options) {
         send(res, 200, options.html || "", "text/html; charset=utf-8");
         return;
       }
+      if (isAuthLocked()) {
+        send(res, 429, JSON.stringify({ error: "Trop d'essais de code. Réessayez dans une minute." }), "application/json; charset=utf-8");
+        return;
+      }
       if (!authorized(req)) {
+        authFailures.push(Date.now());
         send(res, 401, JSON.stringify({ error: "Code refusé." }), "application/json; charset=utf-8");
         return;
       }
@@ -186,8 +208,13 @@ function createPhotoLan(options) {
         return;
       }
       if (req.method === "POST") {
+        // Reject rate-limited callers before buffering up to 12 MiB in memory.
+        if (isUploadLimited()) {
+          send(res, 429, JSON.stringify({ error: "Trop de photos envoyées. Réessayez dans une minute." }), "application/json; charset=utf-8");
+          return;
+        }
         const body = await readBody(req, maxBytes);
-        if (!allowUpload()) {
+        if (!recordUpload()) {
           send(res, 429, JSON.stringify({ error: "Trop de photos envoyées. Réessayez dans une minute." }), "application/json; charset=utf-8");
           return;
         }
@@ -219,8 +246,11 @@ function createPhotoLan(options) {
           JSON.stringify({ error: error instanceof Error ? error.message : "Erreur." }),
           "application/json; charset=utf-8",
         );
+        // Let the error response flush before tearing down the socket (avoids truncated 413 on phones).
+        res.once("finish", () => req.destroy());
+      } else {
+        req.destroy();
       }
-      req.destroy();
     }
   }
 
@@ -272,8 +302,13 @@ function createPhotoLan(options) {
       code = "";
       port = 0;
       uploads = [];
+      authFailures = [];
       if (!current) return Promise.resolve();
-      return new Promise((resolve) => current.close(() => resolve()));
+      return new Promise((resolve) => {
+        current.close(() => resolve());
+        // Drop idle HTTP/1.1 keep-alive connections so the dialog closes immediately.
+        if (typeof current.closeAllConnections === "function") current.closeAllConnections();
+      });
     },
     info() {
       return server ? snapshot() : null;

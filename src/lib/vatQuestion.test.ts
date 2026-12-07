@@ -13,7 +13,7 @@ describe("question TVA posée une fois", () => {
   it("règle la TVA comme l'écran des réglages", () => {
     expect(vatAnswerSettings("franchise")).toEqual({ vatExempt: true, vatRate: 0, vatMarginScheme: false, vatAsked: 1 });
     expect(vatAnswerSettings("normale")).toEqual({ vatExempt: false, vatMarginScheme: false, vatAsked: 1 });
-    expect(vatAnswerSettings("marge")).toEqual({ vatExempt: false, vatMarginScheme: true, vatAsked: 1 });
+    expect(vatAnswerSettings("marge")).toEqual({ vatExempt: false, vatMarginScheme: true, marginMode: "tva-marge", vatAsked: 1 });
     expect(VAT_ANSWERS.map((item) => item.label)).toEqual([
       "Non, TVA non applicable (franchise)",
       "Oui, TVA normale",

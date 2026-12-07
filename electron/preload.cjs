@@ -25,7 +25,12 @@ function checkedFilename(filename) {
 }
 
 const api = Object.freeze({
-  saveBackup: (json) => ipcRenderer.invoke("backup:save", checkedText(json, "La sauvegarde")),
+  saveBackup: (json, options) =>
+    ipcRenderer.invoke(
+      "backup:save",
+      checkedText(json, "La sauvegarde"),
+      options && typeof options === "object" ? { closing: Boolean(options.closing) } : undefined,
+    ),
   chooseBackupDir: () => ipcRenderer.invoke("backup:chooseDir"),
   clearExtraDir: () => ipcRenderer.invoke("backup:clearExtra"),
   getBackupInfo: () => ipcRenderer.invoke("backup:info"),

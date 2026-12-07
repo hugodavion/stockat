@@ -29,7 +29,7 @@ export function PurchaseBlock({
               {parties.filter((party) => party.kind === "fournisseur").map((party) => <option key={party.id} value={party.id}>{party.name}</option>)}
             </select>
           </Field>
-          <Field label="Date d’achat"><input type="date" value={form.purchaseDate} onChange={(e) => setForm({ ...form, purchaseDate: e.target.value })} /></Field>
+          <Field label="Date d’achat"><input type="date" required value={form.purchaseDate} onChange={(e) => setForm({ ...form, purchaseDate: e.target.value })} /></Field>
         </div>
       ) : null}
     </section>

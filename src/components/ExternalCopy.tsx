@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button, Modal } from "@/components/ui";
-import { exportBackup } from "@/lib/backup";
+import { exportBackup, syncDesktopPhotos } from "@/lib/backup";
 import type { ExternalDrive } from "@/lib/desktop";
 import { externalCopyDue, snoozeUntil } from "@/lib/externalCopy";
 
@@ -54,6 +54,8 @@ export function ExternalCopyDialog({
     try {
       const copy = window.stockat?.copyToExternalDrive;
       if (!copy) throw new Error("La copie sur clé n'est possible que dans l'application Stockat.");
+      // Ensure newly added photos are synced to the local backup folder before copying to USB.
+      await syncDesktopPhotos();
       const data = await exportBackup({ photos: false });
       const result = await copy(drive.letter, JSON.stringify(data));
       setStep("done");

@@ -61,7 +61,7 @@ export function DashboardView() {
       (sum, sale) => {
         if (sale.status === "voided" || !predicate(sale.date)) return sum;
         const sample = sales.find((move) => move.saleId === sale.id && !move.voidedAt);
-        const part = deliveryOf(sale, sample);
+        const part = deliveryOf(sale, sample, settings);
         return { ht: sum.ht + part.ht, vat: sum.vat + part.vat, ttc: sum.ttc + part.ttc };
       },
       { ht: 0, vat: 0, ttc: 0 },
@@ -189,17 +189,19 @@ export function DashboardView() {
             {stats.monthSales} vente{stats.monthSales > 1 ? "s" : ""} · HT {money(month.ht)}
           </em>
         </article>
-        <article className="stat-card">
-          <span>{marginLabel(marginMode)} du mois</span>
-          <strong>{money(stats.monthMargin)}</strong>
-          {stats.margins ? (
-            <em>
-              {MARGIN_MODES.filter((item) => item.id !== marginMode)
-                .map((item) => `${item.short} ${money(pickMargin(stats.margins!.month, item.id))}`)
-                .join(" · ")}
-            </em>
-          ) : null}
-        </article>
+        {settings?.hidePurchasePrices ? null : (
+          <article className="stat-card">
+            <span>{marginLabel(marginMode)} du mois</span>
+            <strong>{money(stats.monthMargin)}</strong>
+            {stats.margins ? (
+              <em>
+                {MARGIN_MODES.filter((item) => item.id !== marginMode)
+                  .map((item) => `${item.short} ${money(pickMargin(stats.margins!.month, item.id))}`)
+                  .join(" · ")}
+              </em>
+            ) : null}
+          </article>
+        )}
         <article className="stat-card">
           <span>CA de l'année</span>
           <strong>{money(year.ttc)}</strong>
@@ -255,6 +257,34 @@ export function DashboardView() {
             </section>
           ) : null}
 
+          {dormant.length ? (
+            <section className="panel">
+              <div className="panel-head">
+                <h2>En stock depuis longtemps</h2>
+                <Link href="/articles?dormants=1">
+                  {dormant.length} pièce{dormant.length > 1 ? "s" : ""} depuis plus de {formatAge(dormantDays)}
+                </Link>
+              </div>
+              <ul className="alert-list">
+                {dormant.slice(0, 6).map((item) => (
+                  <li key={item.id}>
+                    <button type="button" onClick={() => openProduct(item.id)}>
+                      <span>
+                        <strong>{item.reference}</strong>
+                        {item.name}
+                      </span>
+                      <em>
+                        {formatAge(daysSince(item.inStockSince))} · {money(item.salePrice)}
+                      </em>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="dash-split">
         <section className="panel">
           <div className="panel-head">
@@ -308,34 +338,6 @@ export function DashboardView() {
         </section>
       </div>
 
-          {dormant.length ? (
-            <section className="panel">
-              <div className="panel-head">
-                <h2>En stock depuis longtemps</h2>
-                <Link href="/articles?dormants=1">
-                  {dormant.length} pièce{dormant.length > 1 ? "s" : ""} depuis plus de {formatAge(dormantDays)}
-                </Link>
-              </div>
-              <ul className="alert-list">
-                {dormant.slice(0, 6).map((item) => (
-                  <li key={item.id}>
-                    <button type="button" onClick={() => openProduct(item.id)}>
-                      <span>
-                        <strong>{item.reference}</strong>
-                        {item.name}
-                      </span>
-                      <em>
-                        {formatAge(daysSince(item.inStockSince))} · {money(item.salePrice)}
-                      </em>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-        </div>
-      ) : null}
-
       <section className="panel">
         <div className="panel-head">
           <h2>Derniers mouvements</h2>
@@ -374,7 +376,11 @@ export function DashboardView() {
                       {move.type === "entree" ? "+" : "-"}
                       {qty(move.quantity)}
                     </td>
-                    <td>{money(move.unitPrice * move.quantity)}</td>
+                    <td>
+                      {settings?.hidePurchasePrices && move.type === "entree"
+                        ? "—"
+                        : money(move.unitPrice * move.quantity)}
+                    </td>
                   </tr>
                 );
               })}

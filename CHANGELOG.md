@@ -1,5 +1,28 @@
 # Historique des versions
 
+## 1.5.4
+
+Sauvegardes et fiabilité
+- Une sauvegarde effectuée après un inventaire guidé ou après la suppression d'un client ayant d'anciennes réservations se restaure désormais normalement.
+- Les ventes enregistrées TTC gardent leurs montants d'origine à la restauration même si la boutique passe ensuite en saisie HT.
+- Si un dossier de copie externe (clé USB) est débranché, la copie locale des photos, du registre des achats et du livre des recettes continue de s'enregistrer normalement.
+- Fermer la fenêtre par un double clic sur la croix n'interrompt plus la sauvegarde de fermeture.
+- La restauration manuelle accepte les sauvegardes jusqu'à 100 Mo (comme l'application bureau) et vérifie le fichier avant de toucher aux données.
+- Réimporter un classeur Excel exporté par Stockat ou un fichier CSV partiel conserve la description et les champs non présents dans le fichier.
+- Fiche article : impossible d'effacer par erreur les photos existantes en enregistrant avant la fin de leur chargement ; la date d'achat est contrôlée à l'enregistrement.
+
+Interface, ventes et TVA
+- Tableau de bord : les blocs « CA sur 12 mois » et « Alertes stock » s'affichent toujours, même sans client à prévenir ni article dormant.
+- L'option « Masquer les prix d'achat et les marges » masque aussi la carte de marge du mois et les montants d'achat dans les derniers mouvements du tableau de bord.
+- La fenêtre Réserver se réinitialise correctement et peut être utilisée plusieurs fois de suite sans redémarrer Stockat.
+- Les mouvements de dépôt-vente et de restitution affichent leur vrai libellé (« Dépôt-vente », « Rendu au déposant »).
+- Page Chiffre d'affaires : dans le détail des ventes, le « CA TTC » d'une pièce en dépôt-vente correspond désormais à la commission (comme le total en bas du tableau).
+- Bon de vente : la TVA normale sur la livraison reste affichée sur un bon au régime de la marge, la livraison passe à 0 % de TVA en franchise, la référence chèque/virement apparaît sur le bon et un bon annulé reste lisible avec la mention « Annulé ».
+- Fenêtre Vendre : retirer des articles sous deux lignes désactive bien le prix global, changer de client retire une réservation qui ne lui appartient plus, et changer de moyen de paiement efface la référence cachée.
+- Inventaire guidé : les lignes laissées vides ne remettent plus le stock à zéro ; l'écart est calculé sur le stock réel au moment de la validation et met à jour l'état de l'article.
+- Photo depuis le téléphone : un nouveau QR code remplace automatiquement l'ancien code mémorisé, la fermeture de la liaison est immédiate et les essais de code erronés sont limités.
+- Copie sur clé USB : les noms de clés avec accents s'affichent correctement, l'espace libre prend en compte le registre et le livre des recettes, et les nouvelles photos sont synchronisées avant la copie.
+
 ## 1.5.3
 
 - Mise à jour depuis la 1.5.2 ou avant : Stockat reste dans le même dossier, et l'ancienne entrée « Stockat » disparaît de Paramètres Windows › Applications (elle aurait désinstallé la nouvelle version). Les données ne bougent pas.

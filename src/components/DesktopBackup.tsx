@@ -1,24 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { exportBackup, listPhotoIds } from "@/lib/backup";
-import { db, inventoryBus } from "@/lib/db";
+import { exportBackup, syncDesktopPhotos } from "@/lib/backup";
+import { inventoryBus } from "@/lib/db";
 import { closePastDays } from "@/lib/closuresStore";
 import { archiveReceipts } from "@/lib/receiptsArchiveStore";
 import { archiveRegister } from "@/lib/registerArchiveStore";
 import type { Settings } from "@/lib/types";
-
-/** Copie dans le dossier de sauvegarde les photos qui n'y sont pas encore. */
-async function syncPhotos() {
-  const desktop = window.stockat;
-  if (!desktop?.backupPhotoIndex || !desktop.backupPhoto) return;
-  const saved = new Set(await desktop.backupPhotoIndex());
-  for (const id of await listPhotoIds()) {
-    if (saved.has(id)) continue;
-    const photo = await db.photos.get(id);
-    if (photo) await desktop.backupPhoto(id, photo.dataUrl);
-  }
-}
 
 export function DesktopBackup({ settings, ready }: { settings?: Settings; ready: boolean }) {
   const [error, setError] = useState("");
@@ -50,8 +38,8 @@ export function DesktopBackup({ settings, ready }: { settings?: Settings; ready:
           // Close the old days first so the backup carries them (optional setting).
           await closePastDays().catch((error: unknown) => console.error(error));
           const data = await exportBackup({ photos: false });
-          await window.stockat?.saveBackup(JSON.stringify(data));
-          await syncPhotos();
+          const saved = await window.stockat?.saveBackup(JSON.stringify(data));
+          await syncDesktopPhotos();
           // The backup itself is done: a failing archive copy below gets its own
           // message instead of claiming that the backup failed.
           const archiveErrors: string[] = [];
@@ -69,7 +57,7 @@ export function DesktopBackup({ settings, ready }: { settings?: Settings; ready:
             setError(
               archiveErrors.length
                 ? `Sauvegarde faite, mais la copie du ${archiveErrors.join(" et du ")} n’a pas pu être enregistrée.`
-                : "",
+                : saved?.extraError ?? "",
             );
           }
         } catch (saveError) {
@@ -100,9 +88,9 @@ export function DesktopBackup({ settings, ready }: { settings?: Settings; ready:
         // copied one by one as files next to it, and the restore reads them back
         // from there. With them inside, this file grew past the 100 MB limit for a
         // shop with many photos and every close failed.
-        await syncPhotos();
+        await syncDesktopPhotos();
         const data = await exportBackup({ photos: false });
-        await window.stockat?.saveBackup(JSON.stringify(data));
+        await window.stockat?.saveBackup(JSON.stringify(data), { closing: true });
       } catch (saveError) {
         const message = saveError instanceof Error ? saveError.message : "Erreur inconnue";
         await window.stockat?.reportCloseBackupFailure(message);

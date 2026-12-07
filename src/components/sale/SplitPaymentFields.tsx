@@ -49,7 +49,16 @@ export function SplitPaymentFields({
         return (
           <div key={row.key} className="three-col split-payment-row">
             <Field label={`Moyen ${index + 1}`}>
-              <select value={row.method} onChange={(e) => update(row.key, { method: e.target.value as PaymentMethod })}>
+              <select
+                value={row.method}
+                onChange={(e) => {
+                  const method = e.target.value as PaymentMethod;
+                  update(row.key, {
+                    method,
+                    reference: method === "cheque" || method === "virement" ? row.reference : "",
+                  });
+                }}
+              >
                 <option value="especes">Espèces</option>
                 <option value="carte">Carte</option>
                 <option value="virement">Virement</option>

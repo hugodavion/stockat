@@ -22,5 +22,8 @@ describe("règlement d’une vente", () => {
   it("taxe la livraison au taux figé sur la vente", () => {
     expect(deliveryOf({ deliveryFeeCents: 1_200, status: "active", deliveryVatRate: 20 }, { vatRate: 10, pricesAreTtc: 1 }).vat).toBe(2);
     expect(deliveryOf({ deliveryFeeCents: 1_100, status: "active" }, { vatRate: 10, pricesAreTtc: 1 }).vat).toBe(1);
+    expect(
+      deliveryOf({ deliveryFeeCents: 1_200, status: "active", deliveryVatRate: 20 }, { vatRate: 20, pricesAreTtc: 1 }, { vatExempt: true }),
+    ).toMatchObject({ ht: 12, vat: 0, ttc: 12 });
   });
 });

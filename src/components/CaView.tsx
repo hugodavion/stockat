@@ -8,10 +8,10 @@ import { useInventoryContext } from "@/components/InventoryProvider";
 import { useInventory } from "@/hooks/useInventory";
 import { formatDate, money, monthKey, qty } from "@/lib/format";
 import { deliveryOf } from "@/lib/settlement";
-import { collectedVat, rateLabel, splitMovementMoney } from "@/lib/vat";
+import { collectedVat, rateLabel } from "@/lib/vat";
 import { addMargins, EMPTY_MARGINS, MARGIN_MODES, marginLabel, marginModeOf, pickMargin, revenueParts, saleMargins } from "@/lib/margin";
 import { deliveryLine, deliveryMargins, saleCost, saleRevenue } from "@/lib/stock";
-import { shopSale } from "@/lib/consignment";
+import { shopMoney, shopSale } from "@/lib/consignment";
 
 type Period = "mois" | "annee" | "tout";
 
@@ -73,7 +73,7 @@ export function CaView() {
         || (period === "mois" && d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth());
       if (!inPeriod) continue;
       const sample = sales.find((move) => move.saleId === sale.id && !move.voidedAt);
-      const part = deliveryOf(sale, sample);
+      const part = deliveryOf(sale, sample, settings);
       margins = addMargins(margins, deliveryMargins(part));
       revenue += part.entered;
       ht += part.ht;
@@ -291,7 +291,8 @@ export function CaView() {
                 {sales.map((move) => {
                   const product = byId.get(move.productId);
                   const margin = pickMargin(saleMargins(move, saleCost(move, byId), settings), settings?.marginMode);
-                  const ttc = splitMovementMoney(move).ttc;
+                  // Consigned pieces count only for the shop's commission, matching the footer total.
+                  const ttc = shopMoney(move).ttc;
                   return (
                     <tr key={move.id}>
                       <td>{formatDate(move.date)}</td>
@@ -314,7 +315,7 @@ export function CaView() {
                   );
                 })}
                 {saleDocs.filter((sale) => sale.status !== "voided" && sale.deliveryFeeCents > 0 && sales.some((move) => move.saleId === sale.id)).map((sale) => {
-                  const line = deliveryLine(sale, sales.find((move) => move.saleId === sale.id), settings?.marginMode);
+                  const line = deliveryLine(sale, sales.find((move) => move.saleId === sale.id), settings?.marginMode, settings);
                   return (
                     <tr key={`${sale.id}-livraison`}>
                       <td>{formatDate(sale.date)}</td>

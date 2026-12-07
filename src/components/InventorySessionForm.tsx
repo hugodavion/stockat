@@ -82,7 +82,9 @@ function InventorySessionInner({
     setError("");
     try {
       for (const count of counts) {
-        const value = values[count.productId];
+        const value = (values[count.productId] ?? "").trim();
+        // Reject blank inputs explicitly: Number("") is 0 and would wipe uncounted stock.
+        if (!value) throw new Error("Saisissez un comptage entier pour chaque article.");
         const parsed = Number(value);
         if (!Number.isSafeInteger(parsed) || parsed < 0) throw new Error("Saisissez un comptage entier pour chaque article.");
         await recordInventoryCount(draft.id, count.productId, parsed);

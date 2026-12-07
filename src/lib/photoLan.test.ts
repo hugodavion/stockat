@@ -64,6 +64,12 @@ describe("photo LAN", () => {
       body: jpeg(),
     });
     expect(posted.status).toBe(401);
+    // Lock out after 10 bad codes in a minute (anti brute-force).
+    for (let i = 0; i < 8; i += 1) {
+      await request(info.port, "/api/items", { code: "000000" });
+    }
+    const locked = await request(info.port, "/api/items", { code: info.code });
+    expect(locked.status).toBe(429);
     expect(saved).toBe(0);
   });
 

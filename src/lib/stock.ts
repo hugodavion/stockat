@@ -168,8 +168,9 @@ export function deliveryLine(
   sale: Parameters<typeof deliveryOf>[0],
   sample: Parameters<typeof deliveryOf>[1],
   mode: MarginMode | undefined,
+  settings?: Parameters<typeof deliveryOf>[2],
 ): { entered: number; ttc: number; margin: number } {
-  const part = deliveryOf(sale, sample);
+  const part = deliveryOf(sale, sample, settings);
   return { entered: part.entered, ttc: part.ttc, margin: pickMargin(deliveryMargins(part), mode) };
 }
 
@@ -232,16 +233,19 @@ export function buildStats(
 
   const firstLineOfSale = new Map<string, Movement>();
   for (const move of movements) {
+    // Remember the first active sale line even when commission is 0 €, so HT delivery keeps pricesAreTtc.
+    if (!move.voidedAt && move.type === "sortie" && move.reason === "vente" && move.saleId && !firstLineOfSale.has(move.saleId)) {
+      firstLineOfSale.set(move.saleId, move);
+    }
     const revenue = saleRevenue(move);
     if (!revenue) continue;
-    if (move.saleId && !firstLineOfSale.has(move.saleId)) firstLineOfSale.set(move.saleId, move);
     const cost = saleCost(move, productsById);
     add(move.date, revenue, cost, saleMargins(move, cost, vatSettings), true);
   }
 
   for (const sale of sales) {
     if (sale.status === "voided" || !sale.deliveryFeeCents) continue;
-    const delivery = deliveryOf(sale, firstLineOfSale.get(sale.id));
+    const delivery = deliveryOf(sale, firstLineOfSale.get(sale.id), vatSettings);
     add(sale.date, sale.deliveryFeeCents / 100, 0, deliveryMargins(delivery), false);
   }
 

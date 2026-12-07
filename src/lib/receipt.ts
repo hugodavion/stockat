@@ -85,11 +85,12 @@ export function receiptTotals(
   /** Print each normal-VAT line's rate under its name (mixed slip, or several rates). */
   lineRates: boolean;
 } {
-  const { hideVat } = receiptNotes(settings, lines);
+  const notes = receiptNotes(settings, lines);
+  const deliveryHasVat = !notes.vatExempt && delivery.ttc > 0 && delivery.vat > 0;
   let ttc = delivery.ttc;
   let ht = delivery.ht;
   const vatByRate = new Map<number, number>();
-  if (delivery.ttc) vatByRate.set(delivery.rate, delivery.vat);
+  if (delivery.ttc && !notes.vatExempt) vatByRate.set(delivery.rate, delivery.vat);
   let hasMargin = false;
   let hasNormal = false;
   const lineRateSet = new Set<number>();
@@ -105,7 +106,9 @@ export function receiptTotals(
     lineRateSet.add(parts.rate);
     vatByRate.set(parts.rate, (vatByRate.get(parts.rate) ?? 0) + parts.vat);
   }
-  const mixed = hasMargin && hasNormal;
+  // A margin-scheme slip with taxable delivery still carries normal VAT on delivery.
+  const hideVat = notes.hideVat && !deliveryHasVat;
+  const mixed = hasMargin && (hasNormal || deliveryHasVat);
   ttc = cents(ttc);
   ht = cents(ht);
   const byRate = hideVat
@@ -113,6 +116,7 @@ export function receiptTotals(
     : [...vatByRate.entries()].sort((a, b) => b[0] - a[0]).map(([rate, vat]) => ({ rate, vat: cents(vat) }));
   // One rate, no margin line: VAT = TTC − HT, exactly as the slip printed it before.
   if (!mixed && byRate.length === 1) byRate[0].vat = cents(ttc - ht);
-  const lineRates = !hideVat && (mixed || lineRateSet.size > 1);
+  const hasDifferentDeliveryRate = deliveryHasVat && lineRateSet.size > 0 && !lineRateSet.has(delivery.rate);
+  const lineRates = !hideVat && (mixed || lineRateSet.size > 1 || hasDifferentDeliveryRate);
   return { ttc, ht: hideVat || mixed ? null : ht, byRate, mixed, hideVat, lineRates };
 }

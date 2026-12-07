@@ -101,7 +101,12 @@
     </main>
     <script>
       const params = new URLSearchParams(location.search);
-      let code = sessionStorage.getItem("stockat-photo-code") || params.get("c") || "";
+      const urlCode = params.get("c");
+      // Prefer a fresh ?c= code from a newly scanned QR over a stale sessionStorage code.
+      let code = urlCode || sessionStorage.getItem("stockat-photo-code") || "";
+      if (urlCode && typeof history !== "undefined" && history.replaceState) {
+        history.replaceState(null, "", location.pathname);
+      }
       let items = [];
       const thumbUrls = new Map();
       const thumbObserver = "IntersectionObserver" in window

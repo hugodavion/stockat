@@ -198,4 +198,49 @@ describe("journees cloturees", () => {
     });
     expect(await db.movements.get(fixedId)).toMatchObject({ vatRate: 20, vatScheme: "normale", unitPrice: 130 });
   });
+
+  it("refuse de vendre un article en dépôt-vente par saveMovement et d'annuler une entrée qui rendrait le stock négatif", async () => {
+    await db.products.update(product.id, {
+      consignment: {
+        partyId: "dep-1",
+        depositId: "d-1",
+        commissionPercent: 30,
+      },
+    });
+    await expect(
+      saveMovement({
+        productId: product.id,
+        type: "sortie",
+        reason: "vente",
+        quantity: 1,
+        unitPrice: 200,
+        date: "2026-09-17T12:00:00.000Z",
+        party: "",
+        note: "",
+      }),
+    ).rejects.toThrow("dépôt-vente");
+
+    await db.products.update(product.id, { consignment: undefined, initialStock: 0 });
+    const entryId = await saveMovement({
+      productId: product.id,
+      type: "entree",
+      reason: "achat",
+      quantity: 2,
+      unitPrice: 50,
+      date: "2026-09-10T12:00:00.000Z",
+      party: "",
+      note: "",
+    });
+    await saveMovement({
+      productId: product.id,
+      type: "sortie",
+      reason: "vente",
+      quantity: 2,
+      unitPrice: 100,
+      date: "2026-09-17T12:00:00.000Z",
+      party: "",
+      note: "",
+    });
+    await expect(voidMovement(entryId)).rejects.toThrow("dépendent déjà de ce stock");
+  });
 });

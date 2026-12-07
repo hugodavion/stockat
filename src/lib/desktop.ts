@@ -17,7 +17,7 @@ export type UpdateState = {
 };
 
 type StockatDesktop = {
-  saveBackup: (json: string) => Promise<{ path: string; dir: string }>;
+  saveBackup: (json: string, options?: { closing?: boolean }) => Promise<{ path: string; dir: string; extraError?: string }>;
   chooseBackupDir: () => Promise<string | null>;
   clearExtraDir: () => Promise<void>;
   getBackupInfo: () => Promise<BackupInfo>;

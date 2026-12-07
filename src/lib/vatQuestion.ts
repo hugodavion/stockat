@@ -17,7 +17,7 @@ export const VAT_ANSWERS: { id: VatAnswer; label: string }[] = [
 /** Settings for an answer; the franchise is set exactly as the settings screen does. */
 export function vatAnswerSettings(answer: VatAnswer): Partial<Settings> {
   if (answer === "franchise") return { vatExempt: true, vatRate: 0, vatMarginScheme: false, vatAsked: 1 };
-  if (answer === "marge") return { vatExempt: false, vatMarginScheme: true, vatAsked: 1 };
+  if (answer === "marge") return { vatExempt: false, vatMarginScheme: true, marginMode: "tva-marge", vatAsked: 1 };
   return { vatExempt: false, vatMarginScheme: false, vatAsked: 1 };
 }
 
