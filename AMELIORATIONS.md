@@ -14,10 +14,9 @@ Liste des chantiers repérés mais pas encore faits, du plus important au moins 
 
 ## Fonctions pour les boutiques d'occasion
 
-### Paiement en plusieurs moyens
-- **Le besoin** : régler une vente en partie en espèces et en partie par carte, ou en plusieurs fois.
-- **À faire** : une vente peut avoir plusieurs règlements (moyen, montant, date). Le bon de vente les détaille, la page Chiffre d'affaires fait les totaux par moyen de paiement (utile pour le comptage de la caisse) et affiche le reste à payer.
-- **Attention** : les ventes déjà enregistrées n'ont qu'un seul moyen de paiement. Il faudra une nouvelle version de la base qui les transforme en un seul règlement, sans rien perdre.
+### Paiement en plusieurs fois (échelonné)
+- **Le besoin** : encaisser une vente en plusieurs fois à des dates différentes, avec suivi du reste à payer. (Le paiement en plusieurs moyens le jour de la vente est déjà disponible depuis la 1.5.0.)
+- **À faire** : associer une date à chaque règlement, suivre le solde restant dû sur la vente et inscrire chaque encaissement au livre des recettes à sa date réelle.
 
 ## Distribution et mises à jour
 
@@ -29,16 +28,15 @@ Liste des chantiers repérés mais pas encore faits, du plus important au moins 
 - **Le problème** : la mise à jour automatique vérifie l'empreinte annoncée dans `latest.yml`, mais ce fichier vient du même dépôt GitHub que l'installateur. Si le compte GitHub était piraté, une fausse mise à jour serait acceptée.
 - **À faire** : une fois un vrai certificat en place, vérifier avant l'installation que l'installateur est signé par le même éditeur que le Stockat installé (signature Authenticode). En attendant, protéger le compte GitHub par la double authentification.
 
-### Dépôt des versions public
-- Le dépôt `stockat-releases` est public : n'importe qui peut télécharger l'installateur. Ce n'est pas un risque pour les données des clientes. À rendre privé seulement si la mise à jour passe un jour par un serveur avec authentification.
+### Fin de transition du miroir `stockat-releases`
+- Depuis la 1.5.3, le dépôt `hugodavion/stockat` est public et héberge directement les releases et `latest.yml`. Le miroir `hugodavion/stockat-releases` ne sert plus qu'à faire passer en 1.5.3 les installations ≤ 1.5.2.
+- **À faire** : une fois toutes les boutiques passées en 1.5.3 ou plus, retirer l'étape miroir dans `.github/workflows/ci.yml` puis supprimer `stockat-releases`.
 
 ## Autres pistes
 
-- **Rappel de copie externe** : proposer régulièrement de choisir une clé USB ou un dossier synchronisé, tant qu'aucune copie externe n'est réglée (aujourd'hui les sauvegardes restent sur le même disque).
 - **Remontée des problèmes** : un bouton « Envoyer un rapport » qui prépare un courriel avec la version et la dernière erreur, pour savoir quand une cliente a un souci.
 - **Changement d'ordinateur** : un assistant « Transférer Stockat vers un nouveau PC » (sauvegarde complète avec photos, puis restauration guidée).
-- **TVA par article** : sous le régime de la marge, permettre qu'un article acheté neuf à un professionnel soit vendu avec la TVA normale.
-- **Code** : découper `SettingsView.tsx` et `ProductForm.tsx`, sortir le calcul des totaux du bon de vente dans `src/lib/`, tester l'import et l'export Excel.
+- **Code** : continuer à alléger les fichiers les plus longs (`electron/main.cjs`, `src/lib/backup.ts`, `src/components/ProductForm.tsx`).
 
 ## Écarté
 
