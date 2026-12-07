@@ -18,7 +18,6 @@ Logiciel Windows **100 % local** pour le suivi d'une petite activité d'achat-re
 - **Photo depuis le téléphone** : envoi direct sur le Wi-Fi local (QR code), sans câble ni service tiers.
 - **Stock & mouvements** : stock d'ouverture, achats/ventes à l'unité ou en lot, dépôt-vente, blocage des sorties sur stock insuffisant, annulation traçable.
 - **Documents & suivi financier** : bons de vente numérotés, bons de dépôt, livre des recettes, registre des achats, paiement multi-moyens, CA HT/TTC, TVA (y compris TVA sur la marge et franchise en base) et SIREN/SIRET.
-- **Saisie rapide** : saisie en langage naturel relue avant enregistrement.
 - **Données & sauvegardes** : import CSV/Excel, export Excel, sauvegarde automatique JSON dans `Documents\Stockat\sauvegardes` et copie sur clé USB.
 - **Personnalisation** : identité de la boutique, coordonnées et thèmes de couleurs.
 
