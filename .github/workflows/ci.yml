@@ -56,11 +56,14 @@ jobs:
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Version inattendue: $version" }
           Add-Content -Path $env:GITHUB_OUTPUT -Value "value=$version" -Encoding ascii
       - name: Publier la version Windows
+        # Seulement depuis main : une pull request ne doit pas écraser la release
+        # ni déclencher la mise à jour automatique chez les utilisateurs.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.appversion.outputs.value }}
           name: Stockat ${{ steps.appversion.outputs.value }}
-          target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
+          target_commitish: ${{ github.sha }}
           prerelease: false
           make_latest: true
           fail_on_unmatched_files: true
