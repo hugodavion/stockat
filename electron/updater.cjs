@@ -33,10 +33,13 @@ function downloadFolder() {
 }
 
 function feedUrl() {
-  if (process.env.STOCKAT_UPDATE_FEED) return process.env.STOCKAT_UPDATE_FEED;
+  // Allow overriding the update feed only in unpackaged dev builds.
+  if (!app.isPackaged && process.env.STOCKAT_UPDATE_FEED) return process.env.STOCKAT_UPDATE_FEED;
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(app.getAppPath(), "package.json"), "utf8"));
-    return typeof pkg.updateFeed === "string" ? pkg.updateFeed : "";
+    const url = typeof pkg.updateFeed === "string" ? pkg.updateFeed : "";
+    if (app.isPackaged && url && !/^https:\/\//i.test(url)) return "";
+    return url;
   } catch {
     return "";
   }
@@ -85,7 +88,7 @@ function updatesSupported() {
 }
 
 async function download(url, file, expectedSha512, expectedSize, onProgress) {
-  const response = await net.fetch(url, { cache: "no-store" });
+  const response = await net.fetch(url, { cache: "no-store", signal: AbortSignal.timeout(180_000) });
   if (!response.ok || !response.body) throw new Error(`Telechargement impossible (${response.status}).`);
   // Taille totale pour le pourcentage : en-tete HTTP, sinon celle annoncee par latest.yml.
   const total = Number(response.headers.get("content-length")) || Number(expectedSize) || 0;
@@ -93,10 +96,15 @@ async function download(url, file, expectedSha512, expectedSize, onProgress) {
   const hash = crypto.createHash("sha512");
   const temp = `${file}.part`;
   const out = fs.createWriteStream(temp);
+  let writeError = null;
+  out.on("error", (err) => {
+    writeError = err;
+  });
   let size = 0;
   try {
     const reader = response.body.getReader();
     for (;;) {
+      if (writeError) throw writeError;
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
@@ -111,16 +119,42 @@ async function download(url, file, expectedSha512, expectedSize, onProgress) {
           onProgress(percent);
         }
       }
-      if (!out.write(Buffer.from(value))) await new Promise((resolve) => out.once("drain", resolve));
+      if (!out.write(Buffer.from(value))) {
+        await new Promise((resolve, reject) => {
+          if (writeError) {
+            reject(writeError);
+            return;
+          }
+          const onDrain = () => {
+            out.off("error", onErr);
+            resolve();
+          };
+          const onErr = (err) => {
+            out.off("drain", onDrain);
+            reject(err);
+          };
+          out.once("drain", onDrain);
+          out.once("error", onErr);
+        });
+      }
     }
+    if (writeError) throw writeError;
     await new Promise((resolve, reject) => out.end((error) => (error ? reject(error) : resolve())));
   } catch (error) {
     out.destroy();
-    fs.rmSync(temp, { force: true });
+    try {
+      fs.rmSync(temp, { force: true });
+    } catch {
+      // On Windows the handle may take a tick to close; the next attempt overwrites .part.
+    }
     throw error;
   }
   if (hash.digest("base64") !== expectedSha512) {
-    fs.rmSync(temp, { force: true });
+    try {
+      fs.rmSync(temp, { force: true });
+    } catch {
+      /* ignore cleanup error */
+    }
     throw new Error("Empreinte de l'installateur incorrecte : mise a jour ignoree.");
   }
   fs.renameSync(temp, file);
@@ -133,7 +167,7 @@ async function check() {
   const base = feedUrl().replace(/\/+$/, "");
   try {
     setState({ status: "checking", error: null });
-    const response = await net.fetch(`${base}/latest.yml`, { cache: "no-store" });
+    const response = await net.fetch(`${base}/latest.yml`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`Serveur de mise a jour indisponible (${response.status}).`);
     const latest = parseLatestYml(await response.text());
     if (!isNewer(latest.version, app.getVersion())) {
@@ -192,6 +226,8 @@ function installIfReady(relaunch) {
     detached: true,
     stdio: "ignore",
   });
+  // Guard against unhandled error events (e.g. antivirus blocking the installer during will-quit).
+  child.on("error", () => {});
   child.unref();
   installerPath = null;
   return true;

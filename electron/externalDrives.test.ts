@@ -112,7 +112,9 @@ describe("copie sur le lecteur externe", { timeout: 30_000 }, () => {
     put(path.join(ext, "registre", "registre-des-achats.csv"), "ancien");
 
     const json = '{"version":6,"products":[],"movements":[]}';
-    expect(await drives.neededBytes(json, source, ext)).toBe(json.length * 2 + "photo-b".length + "photo-d".length);
+    expect(await drives.neededBytes(json, source, ext)).toBe(
+      json.length * 2 + "photo-b".length + "photo-d".length + "nouveau".length + "clotures".length,
+    );
 
     const written: string[] = [];
     const target = await drives.copyToExternal(drive, json, source, (dir, data) => {

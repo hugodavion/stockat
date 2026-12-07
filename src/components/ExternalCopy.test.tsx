@@ -2,7 +2,10 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ExternalCopyDialog } from "@/components/ExternalCopy";
 
-vi.mock("@/lib/backup", () => ({ exportBackup: async () => ({ version: 6, products: [], movements: [] }) }));
+vi.mock("@/lib/backup", () => ({
+  exportBackup: async () => ({ version: 6, products: [], movements: [] }),
+  syncDesktopPhotos: async () => undefined,
+}));
 
 const key = { letter: "E", label: "KINGSTON", type: 2, free: 1e9, fresh: true };
 let found: (typeof key)[] = [];

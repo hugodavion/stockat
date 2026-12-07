@@ -76,7 +76,7 @@ function fallbackCandidates(letters, initialLetters) {
 /** Lists the logical disks through PowerShell (wmic is gone from recent Windows); null on failure. */
 function queryDisks() {
   const command =
-    "Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,VolumeName,DriveType,FreeSpace | ConvertTo-Json -Compress";
+    "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,VolumeName,DriveType,FreeSpace | ConvertTo-Json -Compress";
   return new Promise((resolve) => {
     execFile(
       "powershell.exe",
@@ -114,10 +114,13 @@ async function photosToCopy(sourceDir, targetDir) {
   return [...source].filter(([name, size]) => target.get(name) !== size);
 }
 
-/** Bytes the copy will add: two copies of the data file plus the photos to copy. */
+/** Bytes the copy will add: two copies of the data file, photos to copy, and legal archives. */
 async function neededBytes(json, sourceDir, targetDir) {
   let bytes = Buffer.byteLength(json, "utf8") * 2;
   for (const [, size] of await photosToCopy(sourceDir, targetDir)) bytes += size;
+  for (const folder of ["registre", "recettes"]) {
+    for (const [, size] of await filesOf(path.join(sourceDir, folder))) bytes += size;
+  }
   return bytes;
 }
 
@@ -127,14 +130,19 @@ async function neededBytes(json, sourceDir, targetDir) {
  */
 async function copyWhole(from, to) {
   const temp = `${to}.${process.pid}.tmp`;
-  await fs.promises.copyFile(from, temp);
-  const handle = await fs.promises.open(temp, "r+");
   try {
-    await handle.sync();
-  } finally {
-    await handle.close();
+    await fs.promises.copyFile(from, temp);
+    const handle = await fs.promises.open(temp, "r+");
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await fs.promises.rename(temp, to);
+  } catch (error) {
+    await fs.promises.rm(temp, { force: true }).catch(() => {});
+    throw error;
   }
-  await fs.promises.rename(temp, to);
 }
 
 /**

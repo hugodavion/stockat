@@ -13,7 +13,7 @@ const external = require("./externalDrives.cjs");
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 const MAX_EXPORT_BYTES = 100 * 1024 * 1024;
 const MAX_FILENAME_LENGTH = 128;
-const CLOSE_BACKUP_TIMEOUT_MS = 4_000;
+const CLOSE_BACKUP_TIMEOUT_MS = 10_000;
 const LOCAL_ORIGIN = "stockat://app";
 const CSP = [
   "default-src 'self'",
@@ -259,16 +259,16 @@ function registerAppProtocol() {
 function allowedRendererUrl(rawUrl) {
   try {
     const url = new URL(rawUrl);
-    if (app.isPackaged) {
-      return (
-        `${url.protocol}//${url.hostname}` === LOCAL_ORIGIN &&
-        !url.username &&
-        !url.password &&
-        !url.port
-      );
+    const devUrl = !app.isPackaged ? process.env.STOCKAT_DEV_URL : "";
+    if (devUrl) {
+      return url.origin === new URL(devUrl).origin;
     }
-    const devUrl = process.env.STOCKAT_DEV_URL;
-    return Boolean(devUrl) && url.origin === new URL(devUrl).origin;
+    return (
+      `${url.protocol}//${url.hostname}` === LOCAL_ORIGIN &&
+      !url.username &&
+      !url.password &&
+      !url.port
+    );
   } catch {
     return false;
   }
@@ -306,7 +306,13 @@ function writeCachedBackupAtClose() {
   const store = readStore();
   const dir = backupDirFrom(store);
   const dated = writeBackupFiles(dir, latestBackupJson);
-  if (store.extraDir) writeBackupFiles(store.extraDir, latestBackupJson);
+  if (store.extraDir) {
+    try {
+      writeBackupFiles(store.extraDir, latestBackupJson);
+    } catch {
+      // Unplugged external drive: the local backup succeeded, do not block metadata update.
+    }
+  }
   store.lastPath = dated;
   store.lastAt = new Date().toISOString();
   store.backupDir = dir;
@@ -364,8 +370,10 @@ function createWindow(url) {
     dialog.showErrorBox("Stockat", `La fenetre n'a pas pu s'ouvrir.\n${desc}\n${failedUrl || ""} (${code})`);
   });
   mainWindow.on("close", (event) => {
-    if (closeAllowed || closeRequested) return;
+    if (closeAllowed) return;
+    // Always prevent closing while the final backup is running (even on a double click on X).
     event.preventDefault();
+    if (closeRequested) return;
     closeRequested = true;
     requestFinalBackup();
   });
@@ -437,9 +445,10 @@ ipcMain.handle("receipts:archive", async (event, bookCsv, closuresCsv, reason) =
   return true;
 });
 
-ipcMain.handle("backup:save", async (event, json) => {
+ipcMain.handle("backup:save", async (event, json, options) => {
   assertTrustedIpc(event);
   validateBackupJson(json);
+  const closing = Boolean(options && typeof options === "object" && options.closing);
   const store = readStore();
   const dir = backupDirFrom(store);
   const dated = writeBackupFiles(dir, json);
@@ -448,18 +457,18 @@ ipcMain.handle("backup:save", async (event, json) => {
   store.lastAt = new Date().toISOString();
   store.backupDir = dir;
   writeStore(store);
+  let extraError;
   if (store.extraDir) {
     try {
       writeBackupFiles(store.extraDir, json);
     } catch (error) {
-      if (closeRequested) setImmediate(finishClose);
-      throw new Error(
-        `La sauvegarde locale a reussi, mais la copie externe a echoue : ${asErrorMessage(error)}`,
-      );
+      // Do not throw after a successful local save so photo sync and CSV archives still run.
+      extraError = `La sauvegarde locale a réussi, mais la copie externe a échoué : ${asErrorMessage(error)}`;
     }
   }
-  if (closeRequested) setImmediate(finishClose);
-  return { path: dated, dir };
+  // Only the dedicated close save may trigger finishClose, not an earlier in-flight auto-save.
+  if (closeRequested && closing) setImmediate(finishClose);
+  return extraError ? { path: dated, dir, extraError } : { path: dated, dir };
 });
 
 ipcMain.handle("backup:chooseDir", async (event) => {
@@ -569,9 +578,9 @@ ipcMain.handle("external:copy", async (event, letter, json) => {
   try {
     // Free space asked again now: another key may have taken the same letter since the scan.
     const now = (await external.queryDisks())?.find((item) => item.letter === letter);
-    const free = now ? now.free : disk.free;
+    const knownFree = now ? now.free : disk.free > 0 ? disk.free : null;
     const needed = await external.neededBytes(json, sourceDir, path.join(root, external.EXTERNAL_FOLDER));
-    if (free && free < needed + 5 * 1024 * 1024) {
+    if (knownFree !== null && knownFree < needed + 5 * 1024 * 1024) {
       throw new Error("Il n'y a pas assez de place sur cette clé. Libérez de la place ou prenez une autre clé.");
     }
     dir = await external.copyToExternal(root, json, sourceDir, writeBackupFiles);
@@ -618,6 +627,7 @@ ipcMain.handle("backup:close-failed", async (event, message) => {
     finishClose();
   } else {
     closeRequested = false;
+    restartForUpdate = false;
   }
 });
 
@@ -774,7 +784,9 @@ ipcMain.handle("backup:savePhoto", async (event, id, dataUrl) => {
 // checking every drive letter for each photo of a restore would be slow.
 let externalPhotoCache = { at: 0, dirs: [] };
 function externalPhotoDirsCached() {
-  if (Date.now() - externalPhotoCache.at > 60_000) {
+  // Refresh after 60 s, or after 2 s when no USB backup folder was found (e.g. drive plugged in just before restore).
+  const ttl = externalPhotoCache.dirs.length ? 60_000 : 2_000;
+  if (Date.now() - externalPhotoCache.at > ttl) {
     externalPhotoCache = { at: Date.now(), dirs: external.externalPhotoDirs(external.presentLetters()) };
   }
   return externalPhotoCache.dirs;
