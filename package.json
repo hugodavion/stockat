@@ -1,7 +1,7 @@
 {
   "name": "stockat",
   "productName": "Stockat",
-  "version": "1.5.3",
+  "version": "1.5.4",
   "type": "module",
   "private": true,
   "license": "GPL-3.0-only",
