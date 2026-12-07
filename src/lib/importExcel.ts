@@ -15,6 +15,8 @@ export type ImportedArticle = {
   description?: string;
   /** Own VAT read from a "TVA" column; undefined = column absent, empty or unreadable (left as is). */
   vat?: Pick<Product, "vatRate" | "vatScheme">;
+  /** Columns actually present in the imported file, so omitted columns do not overwrite existing fields. */
+  presentFields?: (keyof ImportedArticle)[];
 };
 
 function headerKey(raw: string): string {
@@ -42,7 +44,9 @@ function mapHeader(header: string): keyof ImportedArticle | null {
 }
 
 function parseCsv(text: string): string[][] {
-  const sep = (text.match(/;/g) || []).length >= (text.match(/,/g) || []).length ? ";" : ",";
+  // Detect delimiter from the header line so commas inside French numbers or descriptions do not win.
+  const firstLine = text.split(/\r?\n/, 1)[0] ?? "";
+  const sep = (firstLine.match(/;/g) || []).length >= (firstLine.match(/,/g) || []).length ? ";" : ",";
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -114,19 +118,20 @@ function sheetRows(xml: Document, name: string): string[][] {
 function rowsToArticles(table: string[][]): ImportedArticle[] {
   if (table.length < 2) return [];
   const headers = table[0].map(mapHeader);
+  const presentFields = headers.filter((key): key is keyof ImportedArticle => key !== null);
   const articles: ImportedArticle[] = [];
   for (const line of table.slice(1)) {
     const raw: Record<string, string> = {};
     headers.forEach((key, index) => {
       if (key) raw[key] = line[index] ?? "";
     });
-    const reference = (raw.reference ?? "").trim().toUpperCase();
+    const reference = (raw.reference ?? "").trim().replace(/\s+/g, " ").toUpperCase();
     const name = (raw.name ?? "").trim();
     if (!reference || !name) continue;
     articles.push({
       reference,
       name,
-      description: (raw.description ?? "").trim(),
+      description: "description" in raw ? raw.description.trim() : undefined,
       category: (raw.category ?? "Autre").trim() || "Autre",
       initialStock: parseQty(raw.initialStock ?? "0"),
       alertThreshold: parseQty(raw.alertThreshold ?? "0"),
@@ -134,6 +139,7 @@ function rowsToArticles(table: string[][]): ImportedArticle[] {
       salePrice: parseAmount(raw.salePrice ?? "0"),
       status: parseStatusCell(raw.status ?? ""),
       vat: raw.vat?.trim() ? parseVatChoice(raw.vat) : undefined,
+      presentFields,
     });
   }
   return articles;
@@ -163,14 +169,14 @@ export function parseArticleFile(text: string): ImportedArticle[] {
 
 export async function importArticles(articles: ImportedArticle[]) {
   const existing = await db.products.toArray();
-  const byRef = new Map(existing.map((item) => [item.reference.trim().toLocaleUpperCase("fr"), item]));
+  const byRef = new Map(existing.map((item) => [item.reference.trim().replace(/\s+/g, " ").toLocaleUpperCase("fr"), item]));
   const importedReferences = new Set<string>();
   let created = 0;
   let updated = 0;
   const stamp = nowIso();
   await db.transaction("rw", db.products, async () => {
     for (const item of articles) {
-      const reference = item.reference.trim().toLocaleUpperCase("fr");
+      const reference = item.reference.trim().replace(/\s+/g, " ").toLocaleUpperCase("fr");
       if (importedReferences.has(reference)) {
         throw new Error(`La référence ${reference} apparaît plusieurs fois dans le fichier.`);
       }
@@ -190,14 +196,15 @@ export async function importArticles(articles: ImportedArticle[]) {
       }
       const current = byRef.get(reference);
       if (current) {
+        const has = (field: keyof ImportedArticle) => !item.presentFields || item.presentFields.includes(field);
         const next: Product = {
           ...current,
           name: item.name,
-          description: item.description ?? current.description,
-          category: item.category,
-          alertThreshold: item.alertThreshold,
-          purchasePrice: item.purchasePrice,
-          salePrice: item.salePrice,
+          description: item.description !== undefined ? item.description : current.description,
+          category: has("category") ? item.category : current.category,
+          alertThreshold: has("alertThreshold") ? item.alertThreshold : current.alertThreshold,
+          purchasePrice: has("purchasePrice") ? item.purchasePrice : current.purchasePrice,
+          salePrice: has("salePrice") ? item.salePrice : current.salePrice,
           status: item.status ?? current.status,
           updatedAt: stamp,
         };

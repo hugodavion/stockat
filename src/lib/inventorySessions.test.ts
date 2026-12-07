@@ -1,5 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { db, ensureSettings } from "@/lib/db";
+import { exportBackup, importBackup } from "@/lib/backup";
+import { bumpInventory, db, ensureSettings } from "@/lib/db";
+import { saveMovement } from "@/lib/movements";
 import {
   cancelInventorySession,
   completeInventorySession,
@@ -66,5 +68,32 @@ describe("inventaire guidé", () => {
     await cancelInventorySession(sessionId);
     expect(await db.movements.count()).toBe(0);
     expect((await db.inventorySessions.get(sessionId))?.status).toBe("cancelled");
+  });
+
+  it("produit un mouvement restaurable, calcule l'écart sur le stock réel et met à jour le statut", async () => {
+    const sessionId = await startInventorySession({
+      label: "Boutique",
+      productIds: [product.id],
+    });
+    // One unit sold while the session was still in draft: live stock is now 1, not 2.
+    await saveMovement({
+      productId: product.id,
+      type: "sortie",
+      reason: "vente",
+      quantity: 1,
+      unitPrice: 250,
+      date: "2026-09-17T12:00:00.000Z",
+      party: "",
+      note: "",
+    });
+    await recordInventoryCount(sessionId, product.id, 0);
+    await completeInventorySession(sessionId);
+    const movements = await db.movements.toArray();
+    expect(stockOf(product, movements).available).toBe(0);
+    expect((await db.products.get(product.id))?.status).toBe("vendu");
+    const backup = JSON.parse(JSON.stringify(await exportBackup()));
+    await importBackup(backup);
+    expect(bumpInventory).toBeTypeOf("function");
+    expect(await db.movements.count()).toBe(2);
   });
 });

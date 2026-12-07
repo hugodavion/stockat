@@ -96,6 +96,8 @@ function ProductFormInner({
   // Said while typing; the save still refuses a duplicate.
   const referenceTakenBy = referenceOwner(products, referenceValue, existing?.id);
   const [photos, setPhotos] = useState<FormPhoto[]>([]);
+  // Block saving until existing photos finish loading, otherwise writePhotos would wipe them.
+  const [photosLoaded, setPhotosLoaded] = useState(() => !existing);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -105,14 +107,18 @@ function ProductFormInner({
     if (!existing) return;
     let alive = true;
     const ids = photoIdsOf(existing);
-    void Promise.all(ids.map((id) => loadPhoto(id).then((dataUrl) => ({ id, dataUrl })))).then((loaded) => {
-      if (!alive) return;
-      const list: FormPhoto[] = loaded
-        .filter((item): item is { id: string; dataUrl: string } => Boolean(item.dataUrl))
-        .map((item) => ({ ...item, isNew: false }));
-      if (!ids.length && existing.photo) list.push({ id: newId(), dataUrl: existing.photo, isNew: true });
-      setPhotos(list);
-    });
+    void Promise.all(ids.map((id) => loadPhoto(id).then((dataUrl) => ({ id, dataUrl }))))
+      .then((loaded) => {
+        if (!alive) return;
+        const list: FormPhoto[] = loaded
+          .filter((item): item is { id: string; dataUrl: string } => Boolean(item.dataUrl))
+          .map((item) => ({ ...item, isNew: false }));
+        if (!ids.length && existing.photo) list.push({ id: newId(), dataUrl: existing.photo, isNew: true });
+        setPhotos(list);
+      })
+      .finally(() => {
+        if (alive) setPhotosLoaded(true);
+      });
     return () => {
       alive = false;
     };
@@ -156,6 +162,7 @@ function ProductFormInner({
   }
 
   async function save() {
+    if (!photosLoaded) return;
     const name = form.name.trim();
     if (!name) {
       setError("Le nom est obligatoire.");
@@ -233,6 +240,10 @@ function ProductFormInner({
       if (!existing && form.recordPurchase) {
         const quantity = parseQty(form.purchaseQuantity);
         if (quantity <= 0) throw new Error("La quantité achetée doit être supérieure à zéro.");
+        const purchaseDate = fromDateInput(form.purchaseDate);
+        if (!purchaseDate || Number.isNaN(new Date(purchaseDate).getTime())) {
+          throw new Error("Indiquez une date d’achat valide.");
+        }
         const supplier = form.supplierId ? parties.find((item) => item.id === form.supplierId) : undefined;
         const movement: Movement = {
           id: newId(),
@@ -244,7 +255,7 @@ function ProductFormInner({
           unitPriceCents: Math.round(purchasePrice * 100),
           unitCost: purchasePrice,
           unitCostCents: Math.round(purchasePrice * 100),
-          date: fromDateInput(form.purchaseDate),
+          date: purchaseDate,
           party: supplier?.name ?? "",
           partyId: supplier?.id,
           partyAddress: supplier?.address ?? "",
@@ -513,7 +524,7 @@ function ProductFormInner({
           ) : (
             <span />
           )}
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" disabled={busy || !photosLoaded}>
             Enregistrer
           </Button>
         </footer>

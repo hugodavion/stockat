@@ -1,5 +1,7 @@
 import { bumpInventory, db } from "@/lib/db";
 import { newId, nowIso } from "@/lib/format";
+import { settingsSnapshot } from "@/lib/movements";
+import { syncProductStatus } from "@/lib/status";
 import { stockOf } from "@/lib/stock";
 import type { InventoryCount, InventorySession, Movement } from "@/lib/types";
 
@@ -55,14 +57,22 @@ export async function recordInventoryCount(sessionId: string, productId: string,
 }
 
 export async function completeInventorySession(sessionId: string) {
-  await db.transaction("rw", db.inventorySessions, db.inventoryCounts, db.movements, db.products, async () => {
+  await db.transaction("rw", [db.inventorySessions, db.inventoryCounts, db.movements, db.products, db.settings], async () => {
     const session = await db.inventorySessions.get(sessionId);
     if (!session || session.status !== "draft") throw new Error("Session d’inventaire introuvable.");
     const counts = await db.inventoryCounts.where("sessionId").equals(sessionId).toArray();
     if (counts.some((item) => item.countedQuantity == null)) throw new Error("Toutes les lignes doivent être comptées.");
+    const settings = await db.settings.get("main");
+    const snapshot = settingsSnapshot(settings);
     const stamp = nowIso();
     for (const count of counts) {
-      const delta = count.countedQuantity! - count.expectedQuantity;
+      const product = await db.products.get(count.productId);
+      if (!product) continue;
+      // Compute the adjustment against current live stock so sales or entries
+      // recorded while the session was in draft cannot push stock negative.
+      const productMoves = await db.movements.where("productId").equals(count.productId).toArray();
+      const liveExpected = stockOf(product, productMoves).available;
+      const delta = count.countedQuantity! - liveExpected;
       if (delta === 0) continue;
       const movement: Movement = {
         id: newId(),
@@ -78,12 +88,18 @@ export async function completeInventorySession(sessionId: string) {
         date: stamp,
         party: "",
         note: `Inventaire : ${session.label}${count.note ? `, ${count.note}` : ""}`,
+        ...snapshot,
         createdAt: stamp,
         updatedAt: stamp,
         migrationQuality: "exact",
       };
       await db.movements.add(movement);
-      await db.inventoryCounts.update(count.id, { movementId: movement.id, updatedAt: stamp });
+      await db.inventoryCounts.update(count.id, {
+        expectedQuantity: liveExpected,
+        movementId: movement.id,
+        updatedAt: stamp,
+      });
+      await syncProductStatus(count.productId);
     }
     await db.inventorySessions.update(sessionId, {
       status: "completed",

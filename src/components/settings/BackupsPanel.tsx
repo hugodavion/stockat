@@ -5,7 +5,7 @@ import { Button } from "@/components/ui";
 import { confirmAction } from "@/components/ConfirmHost";
 import { ExternalCopyDialog } from "@/components/ExternalCopy";
 import { useInventory } from "@/hooks/useInventory";
-import { exportBackup, importBackup, resetAll } from "@/lib/backup";
+import { exportBackup, importBackup, resetAll, syncDesktopPhotos, validateBackup } from "@/lib/backup";
 import { buildWorkbookXml, saveExcelFile, saveTextFile } from "@/lib/excel";
 import { formatDate } from "@/lib/format";
 import { importArticles, parseArticleFile } from "@/lib/importExcel";
@@ -73,6 +73,8 @@ export function BackupsPanel({ desktop, onMessage }: { desktop: boolean; onMessa
   async function safetyBackup(reason: "avant-effacement" | "avant-restauration") {
     await archiveRegister(reason);
     await archiveReceipts(reason);
+    // Sync unsaved photos to disk before exporting a photo-less desktop backup.
+    if (window.stockat?.saveBackup) await syncDesktopPhotos();
     const data = await exportBackup({ photos: !window.stockat?.saveBackup });
     const json = JSON.stringify(data, null, 2);
     if (window.stockat?.saveBackup) {
@@ -86,8 +88,10 @@ export function BackupsPanel({ desktop, onMessage }: { desktop: boolean; onMessa
   async function onImportJson(file: File | undefined) {
     if (!file) return;
     try {
-      if (file.size > 25_000_000) throw new Error("Le fichier dépasse la limite de 25 Mo.");
+      // Align with electron/main.cjs MAX_BACKUP_BYTES (100 MB) so photo-rich manual exports can be restored.
+      if (file.size > 100_000_000) throw new Error("Le fichier dépasse la limite de 100 Mo.");
       const parsed: unknown = JSON.parse(await file.text());
+      validateBackup(parsed);
       if (
         !(await confirmAction({
           title: "Restaurer une sauvegarde",
@@ -113,6 +117,7 @@ export function BackupsPanel({ desktop, onMessage }: { desktop: boolean; onMessa
     try {
       const raw = await window.stockat.readLatestBackup();
       const data: unknown = JSON.parse(raw);
+      validateBackup(data);
       const accepted = await confirmAction({
         title: "Restaurer la dernière sauvegarde automatique",
         text: `Stockat va d’abord conserver une copie des données actuelles, puis restaurer ${backupInfo?.lastAt ? `la sauvegarde du ${formatDate(backupInfo.lastAt)}` : "la dernière copie disponible"}.`,

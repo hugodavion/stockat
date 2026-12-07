@@ -102,11 +102,10 @@ describe("lecture des fichiers d'articles", () => {
     };
     const rows = buildRows([product], []);
     const xml = buildWorkbookXml(rows, [], buildStats([product], rows, []), undefined);
-    expect(parseArticleFile(xml)).toEqual([
+    expect(parseArticleFile(xml)).toMatchObject([
       {
         reference: "TBL-001",
         name: "Table",
-        description: "",
         category: "Table",
         initialStock: 3,
         alertThreshold: 1,
@@ -116,6 +115,18 @@ describe("lecture des fichiers d'articles", () => {
         vat: { vatScheme: "normale", vatRate: 10 },
       },
     ]);
+    expect(parseArticleFile(xml)[0].description).toBeUndefined();
+  });
+
+  it("détecte le point-virgule sur l'en-tête même si les lignes contiennent beaucoup de virgules", () => {
+    const csv = [
+      "Référence;Nom;Prix de vente",
+      "A-1;Table, chêne, vernis, massif;120,50",
+      "A-2;Chaise, paille, patinée, ancienne;45,90",
+    ].join("\n");
+    const parsed = parseArticleFile(csv);
+    expect(parsed).toHaveLength(2);
+    expect(parsed[0]).toMatchObject({ reference: "A-1", salePrice: 120.5 });
   });
 });
 
@@ -138,5 +149,25 @@ describe("import des articles", () => {
   it("refuse un prix négatif sans rien enregistrer", async () => {
     await expect(importArticles([{ ...article, reference: "A-2" }, { ...article, purchasePrice: -1 }])).rejects.toThrow("Valeurs invalides");
     expect(await db.products.count()).toBe(0);
+  });
+
+  it("conserve la description et les colonnes absentes lors d'un réimport", async () => {
+    await importArticles([{ ...article, description: "Chêne massif XIXe" }]);
+    const products = await db.products.toArray();
+    const rows = buildRows(products, []);
+    const xml = buildWorkbookXml(rows, [], buildStats(products, rows, []), undefined);
+    await importArticles(parseArticleFile(xml));
+    const afterXml = await db.products.where("referenceNormalized").equals("a-1").first();
+    expect(afterXml?.description).toBe("Chêne massif XIXe");
+
+    // Partial CSV (price update only) keeps existing category, purchasePrice and description.
+    await importArticles(parseArticleFile("Référence;Nom;Prix de vente\nA-1;Chaise;42"));
+    const afterPartial = await db.products.where("referenceNormalized").equals("a-1").first();
+    expect(afterPartial).toMatchObject({
+      salePrice: 42,
+      purchasePrice: 10,
+      category: "Chaise",
+      description: "Chêne massif XIXe",
+    });
   });
 });

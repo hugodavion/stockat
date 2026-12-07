@@ -203,7 +203,7 @@ function PartyForm({
         identity:
           form.kind !== "client" && Object.values(form.identity).some((value) => value?.trim())
             ? form.identity
-            : party.identity,
+            : undefined,
         updatedAt: nowIso(),
       });
       bumpInventory();
@@ -217,6 +217,10 @@ function PartyForm({
   async function remove() {
     if (activeReservations.length) {
       setError("Annulez ou convertissez les réservations actives avant de supprimer ce client.");
+      return;
+    }
+    if (lockedDepositor) {
+      setError("Ce déposant est lié à des pièces en dépôt-vente et ne peut pas être supprimé.");
       return;
     }
     if (
@@ -345,7 +349,16 @@ function PartyForm({
               {partyReservations.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8).map((reservation) => (
                 <li key={reservation.id}>
                   <span>{formatDate(reservation.createdAt)}</span>
-                  <span>Réservation · {reservation.status}</span>
+                  <span>
+                    Réservation ·{" "}
+                    {reservation.status === "active"
+                      ? "Active"
+                      : reservation.status === "converted"
+                        ? "Vendue"
+                        : reservation.status === "expired"
+                          ? "Expirée"
+                          : "Annulée"}
+                  </span>
                   <span>{money(reservation.depositCents / 100)}</span>
                 </li>
               ))}

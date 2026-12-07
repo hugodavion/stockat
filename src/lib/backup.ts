@@ -92,7 +92,9 @@ function normalizeMovement(
       ? move.unitCostCents
       : Math.round((Number.isFinite(move.unitCost) ? move.unitCost ?? 0 : product?.purchasePrice ?? 0) * 100),
     vatRate: Number.isFinite(move.vatRate) ? move.vatRate : settings?.vatRate ?? 20,
-    pricesAreTtc: move.pricesAreTtc === 0 ? 0 : settings?.pricesAreTtc === 0 ? 0 : 1,
+    // Keep a frozen TTC flag (1) even if the shop later switched to HT (0).
+    pricesAreTtc:
+      move.pricesAreTtc === 0 ? 0 : move.pricesAreTtc === 1 ? 1 : settings?.pricesAreTtc === 0 ? 0 : 1,
     productReference: move.productReference ?? product?.reference ?? "",
     productName: move.productName ?? product?.name ?? "Article archivé",
     businessName: move.businessName ?? settings?.businessName ?? "",
@@ -147,6 +149,25 @@ export async function exportBackup(options: { photos?: boolean } = {}): Promise<
 /** Identifiants de toutes les photos (pour la copie incrementale des sauvegardes). */
 export async function listPhotoIds(): Promise<string[]> {
   return (await db.photos.toCollection().primaryKeys()) as string[];
+}
+
+/** Copies any photo not yet present in the desktop backup folder to disk. */
+export async function syncDesktopPhotos(): Promise<void> {
+  if (typeof window === "undefined") return;
+  const desktop = window.stockat;
+  if (!desktop?.backupPhotoIndex || !desktop.backupPhoto) return;
+  const saved = new Set(await desktop.backupPhotoIndex());
+  for (const id of await listPhotoIds()) {
+    if (saved.has(id)) continue;
+    const photo = await db.photos.get(id);
+    if (photo) await desktop.backupPhoto(id, photo.dataUrl);
+  }
+}
+
+/** Validates a parsed backup before touching local data or safety snapshots. */
+export function validateBackup(input: unknown): BackupFile {
+  assertBackup(input);
+  return input;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -227,7 +248,7 @@ function assertBackup(data: unknown): asserts data is BackupFile {
     ) {
       throw new Error("Une fiche article de la sauvegarde est invalide.");
     }
-    const reference = value.reference.trim().toLocaleLowerCase("fr");
+    const reference = value.reference.trim().replace(/\s+/g, " ").toLocaleLowerCase("fr");
     if (productIds.has(value.id) || references.has(reference)) {
       throw new Error("La sauvegarde contient des articles en double.");
     }
@@ -284,10 +305,11 @@ function assertBackup(data: unknown): asserts data is BackupFile {
       data.version >= 3 &&
       (!validNumber(value.unitPriceCents, { integer: true, min: 0 }) ||
         !validNumber(value.unitCostCents, { integer: true, min: 0 }) ||
-        // Purchases recorded from the article form had no VAT rate until 1.5.0:
-        // a missing rate on an entree is filled from the settings by normalizeMovement.
-        // Sales always had one: a sale without it stays refused.
-        ((value.vatRate !== undefined || value.type !== "entree") && !validNumber(value.vatRate, { min: 0 })) ||
+        // Purchases recorded from the article form had no VAT rate until 1.5.0,
+        // and inventory exit adjustments before 1.5.4 also omitted it: fill from
+        // settings in normalizeMovement. Sales always had one and stay refused.
+        ((value.vatRate !== undefined || (value.type !== "entree" && value.reason !== "inventaire")) &&
+          !validNumber(value.vatRate, { min: 0 })) ||
         // Commission of a consigned sale (negative only for a guaranteed net).
         (value.consignmentCommissionCents !== undefined && !validNumber(value.consignmentCommissionCents, { integer: true })))
     ) {
@@ -335,7 +357,9 @@ function assertBackup(data: unknown): asserts data is BackupFile {
     if (
       !isObject(value) || !validText(value.id, 200) ||
       !validText(value.productId, 200) || !productIds.has(value.productId) ||
-      !validText(value.partyId, 200) || !partyIds.has(value.partyId) ||
+      // Active reservations must reference an existing client; closed ones
+      // retain their historical partyId even if the client card was deleted.
+      !validText(value.partyId, 200) || (value.status === "active" && !partyIds.has(value.partyId)) ||
       !validNumber(value.quantity, { integer: true, min: 1 }) ||
       !validNumber(value.depositCents, { integer: true, min: 0 }) ||
       !["active", "converted", "cancelled", "expired"].includes(String(value.status))
