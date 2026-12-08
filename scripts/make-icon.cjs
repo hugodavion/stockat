@@ -116,3 +116,66 @@ const dir = path.join(__dirname, "..", "build");
 fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, "icon.png"), png);
 console.log("icon.png");
+
+/** Writes an uncompressed 24-bit Windows BMP (bottom-up BGR, 4-byte padded rows) for NSIS MUI. */
+function writeBmp(filePath, width, height, colorAt) {
+  const rowStride = Math.ceil((width * 3) / 4) * 4;
+  const pixelBytes = rowStride * height;
+  const fileSize = 54 + pixelBytes;
+  const buf = Buffer.alloc(fileSize);
+  // BITMAPFILEHEADER (14 bytes)
+  buf.write("BM", 0, "ascii");
+  buf.writeUInt32LE(fileSize, 2);
+  buf.writeUInt32LE(54, 10);
+  // BITMAPINFOHEADER (40 bytes)
+  buf.writeUInt32LE(40, 14);
+  buf.writeInt32LE(width, 18);
+  buf.writeInt32LE(height, 22);
+  buf.writeUInt16LE(1, 26);
+  buf.writeUInt16LE(24, 28);
+  buf.writeUInt32LE(pixelBytes, 34);
+  for (let y = 0; y < height; y += 1) {
+    const rowOffset = 54 + (height - 1 - y) * rowStride;
+    for (let x = 0; x < width; x += 1) {
+      const [r, g, b] = colorAt(x, y);
+      const i = rowOffset + x * 3;
+      buf[i] = b;
+      buf[i + 1] = g;
+      buf[i + 2] = r;
+    }
+  }
+  fs.writeFileSync(filePath, buf);
+}
+
+/** Samples the 256x256 icon pixel buffer scaled cleanly inside a target box. */
+function sampleIcon(x, y, boxLeft, boxTop, boxSize) {
+  const sx = Math.floor(((x - boxLeft) / boxSize) * SIZE);
+  const sy = Math.floor(((y - boxTop) / boxSize) * SIZE);
+  if (sx < 0 || sx >= SIZE || sy < 0 || sy >= SIZE) return null;
+  const i = (sy * SIZE + sx) * 3;
+  return [pixels[i], pixels[i + 1], pixels[i + 2]];
+}
+
+const BURGUNDY = [108, 36, 46];
+const LINEN = [248, 243, 235];
+
+// NSIS MUI_HEADERIMAGE (150 x 57): warm linen bar with a burgundy accent rule and the Stockat emblem on the right.
+writeBmp(path.join(dir, "installerHeader.bmp"), 150, 57, (x, y) => {
+  if (y >= 54) return BURGUNDY;
+  const icon = sampleIcon(x, y, 100, 6, 44);
+  if (icon && inRoundRect(x, y, 100, 6, 144, 50, 8)) return icon;
+  return LINEN;
+});
+console.log("installerHeader.bmp");
+
+// NSIS MUI_WELCOMEFINISHPAGE_BITMAP (164 x 314): deep espresso/burgundy panel with gold trim and centered emblem.
+writeBmp(path.join(dir, "installerSidebar.bmp"), 164, 314, (x, y) => {
+  if (x >= 160) return INK;
+  const icon = sampleIcon(x, y, 30, 52, 104);
+  if (icon && inRoundRect(x, y, 30, 52, 134, 156, 18)) return icon;
+  // Subtle warm burgundy band along the bottom of the sidebar.
+  if (y >= 224 && y < 228) return INK;
+  if (y >= 228) return BURGUNDY;
+  return BG;
+});
+console.log("installerSidebar.bmp");
