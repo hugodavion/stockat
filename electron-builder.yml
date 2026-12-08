@@ -54,4 +54,4 @@ nsis:
   installerLanguages:
     - fr_FR
     - en_US
-  artifactName: Stockat-${version}-Setup-${arch}.${ext}
+  artifactName: Stockat-${version}-Core-${arch}.${ext}

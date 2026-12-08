@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 1.5.7
+
+- Fenêtre d'installation 100 % personnalisée aux couleurs Stockat (plus de fenêtre Windows grise par défaut) : détection automatique de l'installation existante ou d'un doublon, élévation administrateur automatique si nécessaire, fermeture propre de Stockat, barre de progression et vérification réelle de la version installée sur le disque.
+- Nouveau logo Stockat (chat siamois dans son carton, détouré au pixel près) appliqué partout : icône Windows, onglet navigateur, menu latéral, premier lancement, page photo téléphone et installateur.
+
 ## 1.5.6
 
 - Nouveau logo Stockat appliqué partout (icône de l'application Windows, barre des tâches, onglet navigateur, menu latéral, premier lancement et installateur).
