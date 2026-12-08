@@ -44,6 +44,9 @@ nsis:
   allowToChangeInstallationDirectory: true
   allowElevation: true
   include: scripts/installer.nsh
+  installerHeader: build/installerHeader.bmp
+  installerSidebar: build/installerSidebar.bmp
+  uninstallerSidebar: build/installerSidebar.bmp
   shortcutName: Stockat
   uninstallDisplayName: Stockat
   createDesktopShortcut: true

@@ -47,7 +47,11 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           void start();
         }}
       >
-        <p className="eyebrow">Stockat</p>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/favicon.svg" alt="" aria-hidden="true" className="mark" />
+          <p className="eyebrow" style={{ margin: 0 }}>Stockat</p>
+        </div>
         <h1>On commence ici, une seule fois.</h1>
         <p className="lead">
           Stockat sert à noter vos articles (meubles, vêtements…), vos achats et vos ventes. Tout reste sur cet

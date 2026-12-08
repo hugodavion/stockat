@@ -160,6 +160,10 @@ function createPhotoLan(options) {
         send(res, 200, options.html || "", "text/html; charset=utf-8");
         return;
       }
+      if (req.method === "GET" && url.pathname === "/favicon.svg" && options.faviconSvg) {
+        send(res, 200, options.faviconSvg, "image/svg+xml; charset=utf-8");
+        return;
+      }
       if (isAuthLocked()) {
         send(res, 429, JSON.stringify({ error: "Trop d'essais de code. Réessayez dans une minute." }), "application/json; charset=utf-8");
         return;

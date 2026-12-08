@@ -126,7 +126,8 @@ function ShellInner({ children }: { children: ReactNode }) {
       <ExternalCopyReminder ready={ready} hasData={rows.length > 0} />
       <aside className="sider">
         <div className="brand">
-          <span className="mark" aria-hidden="true" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/favicon.svg" alt="" aria-hidden="true" className="mark" />
           <div>
             <strong>Stockat</strong>
             <em>{settings?.businessName || "Stock & ventes"}</em>

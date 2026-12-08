@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 1.5.6
+
+- Nouveau logo Stockat appliqué partout (icône de l'application Windows, barre des tâches, onglet navigateur, menu latéral, premier lancement et installateur).
+- Nouvel installateur personnalisé Stockat :
+  - Détecte automatiquement les anciennes installations (y compris sous l'ancien identifiant 1.2–1.5.2, dans `Program Files` comme dans le profil utilisateur) et supprime l'écran de choix « Pour tous / Uniquement pour moi » qui créait des doublons.
+  - Demande automatiquement l'autorisation administrateur Windows quand Stockat est installé dans `Program Files`, et nettoie automatiquement un éventuel doublon installé par erreur.
+  - Ferme proprement Stockat s'il est encore ouvert (en déclenchant d'abord sa sauvegarde de fermeture), actualise les raccourcis Bureau et Menu Démarrer, libère l'ancien dossier `llm` (jusqu'à 450 Mo sur les installations 1.2/1.3) et vérifie que le nouveau `Stockat.exe` est bien en place. Les données de la boutique ne bougent jamais.
+
 ## 1.5.5
 
 - Mise à jour depuis une version 1.5.2 ou antérieure installée pour tous les utilisateurs (`Program Files`) : l'installateur demande correctement les droits administrateur lors de la mise à jour automatique, remplace bien le programme existant (sans boucle) et nettoie les anciennes entrées du registre Windows. Les données de la boutique ne bougent pas.

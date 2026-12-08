@@ -309,32 +309,12 @@ a {
 }
 
 .mark {
-  width: 36px;
-  height: 36px;
-  position: relative;
+  width: 40px;
+  height: 40px;
   flex: none;
-}
-
-.mark::before,
-.mark::after {
-  content: "";
-  position: absolute;
-}
-
-.mark::before {
-  inset: 1px;
-  background: var(--gold);
-  clip-path: polygon(3% 2%, 29% 19%, 50% 14%, 71% 19%, 97% 2%, 94% 66%, 83% 86%, 64% 97%, 36% 97%, 17% 86%, 6% 66%);
-}
-
-.mark::after {
-  inset: 7px 6px 5px;
-  border-radius: 45% 45% 50% 50%;
-  background:
-    radial-gradient(circle at 32% 48%, var(--gold) 0 1.5px, transparent 2px),
-    radial-gradient(circle at 68% 48%, var(--gold) 0 1.5px, transparent 2px),
-    radial-gradient(ellipse at 50% 68%, var(--gold) 0 1.5px, transparent 2px),
-    var(--wood);
+  display: block;
+  object-fit: contain;
+  image-rendering: pixelated;
 }
 
 .brand strong {
