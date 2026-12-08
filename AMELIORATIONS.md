@@ -28,10 +28,6 @@ Liste des chantiers repérés mais pas encore faits, du plus important au moins 
 - **Le problème** : la mise à jour automatique vérifie l'empreinte annoncée dans `latest.yml`, mais ce fichier vient du même dépôt GitHub que l'installateur. Si le compte GitHub était piraté, une fausse mise à jour serait acceptée.
 - **À faire** : une fois un vrai certificat en place, vérifier avant l'installation que l'installateur est signé par le même éditeur que le Stockat installé (signature Authenticode). En attendant, protéger le compte GitHub par la double authentification.
 
-### Fin de transition du miroir `stockat-releases`
-- Depuis la 1.5.3, le dépôt `hugodavion/stockat` est public et héberge directement les releases et `latest.yml`. Le miroir `hugodavion/stockat-releases` ne sert plus qu'à faire passer en 1.5.3 les installations ≤ 1.5.2.
-- **À faire** : une fois toutes les boutiques passées en 1.5.3 ou plus, retirer l'étape miroir dans `.github/workflows/ci.yml` puis supprimer `stockat-releases`.
-
 ## Autres pistes
 
 - **Remontée des problèmes** : un bouton « Envoyer un rapport » qui prépare un courriel avec la version et la dernière erreur, pour savoir quand une cliente a un souci.

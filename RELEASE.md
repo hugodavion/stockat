@@ -33,7 +33,6 @@ Stockat lit `latest.yml` à l'adresse `updateFeed` de `package.json` :
 `https://github.com/hugodavion/stockat/releases/latest/download` (depuis la 1.5.3, le dépôt `stockat` étant désormais public).
 
 - La CI publie le Setup, `latest.yml` et `SHA256SUMS.txt` directement dans les Releases de `hugodavion/stockat`.
-- Pour la transition des installations antérieures (`≤ 1.5.2`), la 1.5.3 a également été publiée sur le miroir temporaire `hugodavion/stockat-releases` (à supprimer une fois les utilisateurs passés en `≥ 1.5.3`).
 - La version portable n'est plus publiée depuis la 1.4.0 (elle ne se mettait pas à jour toute seule). Une ancienne version portable continue de marcher, sans mise à jour : il suffit d'installer le Setup, qui reprend les mêmes données.
 - L'empreinte SHA-512 de l'installateur est vérifiée avant installation : un fichier modifié est refusé.
 

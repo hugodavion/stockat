@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 1.5.5
+
+- Mise à jour depuis une version 1.5.2 ou antérieure installée pour tous les utilisateurs (`Program Files`) : l'installateur demande correctement les droits administrateur lors de la mise à jour automatique, remplace bien le programme existant (sans boucle) et nettoie les anciennes entrées du registre Windows. Les données de la boutique ne bougent pas.
+
 ## 1.5.4
 
 Sauvegardes et fiabilité
