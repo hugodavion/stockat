@@ -194,14 +194,20 @@ namespace StockatInstaller
             ScanHive(RegistryHive.LocalMachine, out result.MachineDir, out result.MachineVersion);
             if (string.IsNullOrEmpty(result.MachineDir))
             {
-                var fallback = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                    "Stockat"
-                );
-                if (File.Exists(System.IO.Path.Combine(fallback, "Stockat.exe")))
+                foreach (var root in new[]
                 {
-                    result.MachineDir = fallback;
-                    result.MachineVersion = ReadExeVersion(System.IO.Path.Combine(fallback, "Stockat.exe"));
+                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                })
+                {
+                    if (string.IsNullOrEmpty(root)) continue;
+                    var fallback = System.IO.Path.Combine(root, "Stockat");
+                    if (File.Exists(System.IO.Path.Combine(fallback, "Stockat.exe")))
+                    {
+                        result.MachineDir = fallback;
+                        result.MachineVersion = ReadExeVersion(System.IO.Path.Combine(fallback, "Stockat.exe"));
+                        break;
+                    }
                 }
             }
 
@@ -909,14 +915,20 @@ namespace StockatInstaller
             _isBusy = true;
             var createDesktop = _desktopCheckbox == null || _desktopCheckbox.IsChecked != false;
             var targetDir = _targetDir;
+            var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            var pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
             var needsAdmin = _detected.NeedsAdmin ||
-                targetDir.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), StringComparison.OrdinalIgnoreCase);
+                (!string.IsNullOrEmpty(pf) && targetDir.StartsWith(pf, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrEmpty(pf86) && targetDir.StartsWith(pf86, StringComparison.OrdinalIgnoreCase));
 
             ShowProgressView();
 
             string tempCore = null;
             try
             {
+                SetProgress("Fermeture de Stockat si ouvert…");
+                await Task.Run(() => CloseRunningStockat());
+
                 SetProgress("Préparation des fichiers…");
                 tempCore = await Task.Run(() => Program.ExtractEmbeddedCore());
 
@@ -933,7 +945,7 @@ namespace StockatInstaller
 
                 SetProgress(needsAdmin
                     ? "En attente de l'autorisation administrateur Windows…"
-                    : "Fermeture de Stockat et installation en cours…");
+                    : "Installation de Stockat en cours…");
 
                 int exitCode = await Task.Run(() =>
                 {
@@ -957,24 +969,31 @@ namespace StockatInstaller
                     }
                 });
 
-                if (exitCode != 0)
-                {
-                    ShowErrorView("L'installateur s'est arrêté avant la fin (code " + exitCode + "). Fermez Stockat puis réessayez.");
-                    return;
-                }
-
                 SetProgress("Vérification de la version installée…");
                 var after = Program.DetectExisting();
                 var finalDir = !string.IsNullOrEmpty(after.TargetDir) && File.Exists(System.IO.Path.Combine(after.TargetDir, "Stockat.exe"))
                     ? after.TargetDir
                     : targetDir;
                 var exePath = System.IO.Path.Combine(finalDir, "Stockat.exe");
+                var installedVer = Program.ReadExeVersion(exePath);
+
+                // Even if an outer UAC wrapper returned code 2, accept success if the target executable
+                // on disk is confirmed to be the new version.
+                if (exitCode != 0 && !string.Equals(installedVer, Program.AppVersion, StringComparison.OrdinalIgnoreCase))
+                {
+                    var reason = ReadInstallLogReason();
+                    var detail = !string.IsNullOrEmpty(reason)
+                        ? reason
+                        : "L'installateur s'est arrêté avant la fin (code " + exitCode + "). Fermez Stockat puis réessayez.";
+                    ShowErrorView(detail);
+                    return;
+                }
+
                 if (!File.Exists(exePath))
                 {
                     ShowErrorView("Stockat.exe est introuvable dans " + finalDir + " après l'installation. Vérifiez votre antivirus ou réessayez.");
                     return;
                 }
-                var installedVer = Program.ReadExeVersion(exePath);
                 if (!string.IsNullOrEmpty(installedVer) && !string.Equals(installedVer, Program.AppVersion, StringComparison.OrdinalIgnoreCase))
                 {
                     ShowErrorView(string.Format(
@@ -1006,6 +1025,51 @@ namespace StockatInstaller
             {
                 Program.SafeDelete(tempCore);
                 _isBusy = false;
+            }
+        }
+
+        private static void CloseRunningStockat()
+        {
+            try
+            {
+                var running = Process.GetProcessesByName("Stockat");
+                if (running.Length == 0) return;
+                // Ask gracefully first so Stockat runs its final close backup.
+                foreach (var p in running)
+                {
+                    try { p.CloseMainWindow(); } catch { }
+                }
+                var deadline = DateTime.UtcNow.AddSeconds(4);
+                while (DateTime.UtcNow < deadline)
+                {
+                    if (Process.GetProcessesByName("Stockat").Length == 0) return;
+                    System.Threading.Thread.Sleep(250);
+                }
+                foreach (var p in Process.GetProcessesByName("Stockat"))
+                {
+                    try { if (!p.HasExited) p.Kill(); } catch { }
+                }
+                System.Threading.Thread.Sleep(500);
+            }
+            catch { }
+        }
+
+        private static string ReadInstallLogReason()
+        {
+            try
+            {
+                var logPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Stockat-install.log");
+                if (!File.Exists(logPath)) return "";
+                var text = File.ReadAllText(logPath);
+                if (text.IndexOf("stage=app_still_running", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return "Stockat est toujours ouvert en arrière-plan et verrouille ses fichiers. Fermez Stockat (ou redémarrez l'ordinateur) puis relancez l'installateur.";
+                }
+                return "";
+            }
+            catch
+            {
+                return "";
             }
         }
 

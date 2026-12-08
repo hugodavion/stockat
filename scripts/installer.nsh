@@ -106,6 +106,12 @@ Var StockatHadDuplicate
     ${EndIf}
 
     ${If} ${Silent}
+      ClearErrors
+      FileOpen $0 "$TEMP\Stockat-install.log" w
+      ${IfNot} ${Errors}
+        FileWrite $0 "version=${VERSION}$\r$\nstage=app_still_running$\r$\ninstdir=$INSTDIR$\r$\n"
+        FileClose $0
+      ${EndIf}
       Quit
     ${EndIf}
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(STOCKAT_RUNNING_RETRY)" /SD IDCANCEL IDRETRY +2
@@ -205,6 +211,13 @@ Var StockatHadDuplicate
           ${If} $2 == ""
             WriteRegStr HKLM "Software\${APP_GUID}" InstallLocation "$StockatMachineDir"
           ${EndIf}
+          ; Remove any stray HKCU entry pointing to this Program Files folder BEFORE
+          ; electron-builder's uninstallOldVersion HKEY_CURRENT_USER runs the old uninstaller.
+          ReadRegStr $2 HKCU "Software\${APP_GUID}" InstallLocation
+          ${If} $2 == $StockatMachineDir
+            DeleteRegKey HKCU "${UNINSTALL_REGISTRY_KEY}"
+            DeleteRegKey HKCU "Software\${APP_GUID}"
+          ${EndIf}
         ${EndIf}
       ${EndIf}
     ${ElseIf} $StockatHasUser == "1"
@@ -225,6 +238,17 @@ Var StockatHadDuplicate
 
 ; Skips the confusing "All users vs Only for me" radio page:
 ; automatically elevates if a per-machine install exists, otherwise installs per-user cleanly.
+; Never abort the installation with exit code 2 when an old/legacy uninstaller
+; (e.g. v1.2 or a broken per-user entry) returns non-zero: installApplicationFiles
+; and customInstall cleanly overwrite all files and remove legacy registry keys.
+!macro customUnInstallCheck
+  DetailPrint "Old uninstaller returned $R0 (ignored; proceeding with clean overwrite)."
+!macroend
+
+!macro customUnInstallCheckCurrentUser
+  DetailPrint "Old per-user uninstaller returned $R0 (ignored; proceeding with clean overwrite)."
+!macroend
+
 !macro customInstallMode
   !ifndef BUILD_UNINSTALLER
     ${If} $StockatHasMachine == "1"

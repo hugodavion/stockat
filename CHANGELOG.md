@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 1.5.8
+
+- Correctif de l'installateur Windows (erreur « code 2 » lors de la mise à jour depuis une ancienne version 1.2–1.5.4) : un ancien désinstalleur défaillant ou une ancienne clé utilisateur pointant vers `Program Files` ne bloque plus l'installation, et Stockat est fermé proprement avant la copie des fichiers. Les données restent intactes.
+
 ## 1.5.7
 
 - Fenêtre d'installation 100 % personnalisée aux couleurs Stockat (plus de fenêtre Windows grise par défaut) : détection automatique de l'installation existante ou d'un doublon, élévation administrateur automatique si nécessaire, fermeture propre de Stockat, barre de progression et vérification réelle de la version installée sur le disque.
