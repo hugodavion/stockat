@@ -11,7 +11,6 @@ const FAVICON_ICO = path.join(ROOT, "src", "app", "favicon.ico");
 const BG = [36, 28, 22];
 const INK = [196, 165, 116];
 const BURGUNDY = [108, 36, 46];
-const LINEN = [248, 243, 235];
 
 function crc32(buf) {
   let crc = 0xffffffff;
@@ -175,48 +174,14 @@ function buildIco(entries) {
   return Buffer.concat([header, dir, ...entries.map((entry) => entry.png)]);
 }
 
-/** Builds a pixel-exact 32x32 SVG (merged horizontal runs, centered vertically). */
-function buildPixelSvg(img) {
-  const grid = 32;
-  const cellW = img.width / grid;
-  const cellH = img.height / grid;
-  const hex = (r, g, b) => `#${[r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
-  const rows = [];
-  let minY = grid;
-  let maxY = -1;
-  for (let y = 0; y < grid; y += 1) {
-    const sy = Math.floor((y + 0.5) * cellH);
-    const row = [];
-    for (let x = 0; x < grid; x += 1) {
-      const sx = Math.floor((x + 0.5) * cellW);
-      const i = (sy * img.width + sx) * 4;
-      const a = img.data[i + 3];
-      const fill = a > 127 ? hex(img.data[i], img.data[i + 1], img.data[i + 2]) : null;
-      if (fill) {
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-      row.push(fill);
-    }
-    rows.push(row);
-  }
-  const shiftY = Math.floor((grid - (maxY - minY + 1)) / 2) - minY;
-  const rects = [];
-  for (let y = 0; y < grid; y += 1) {
-    let x = 0;
-    while (x < grid) {
-      const fill = rows[y][x];
-      if (!fill) {
-        x += 1;
-        continue;
-      }
-      let end = x + 1;
-      while (end < grid && rows[y][end] === fill) end += 1;
-      rects.push(`  <rect x="${x}" y="${y + shiftY}" width="${end - x}" height="1" fill="${fill}"/>`);
-      x = end;
-    }
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${grid} ${grid}" shape-rendering="crispEdges">\n${rects.join("\n")}\n</svg>\n`;
+/** Wraps a crisp PNG icon inside a tiny SVG so SVG favicons stay small (~10 KB) and pixel-sharp. */
+function buildPixelSvg(pngBuf) {
+  const b64 = pngBuf.toString("base64");
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">\n` +
+    `  <image width="256" height="256" style="image-rendering:pixelated" href="data:image/png;base64,${b64}"/>\n` +
+    `</svg>\n`
+  );
 }
 
 /** Alpha-blends a pixel-art logo over an RGB background inside a target rectangle. */
@@ -272,26 +237,27 @@ const bounds = contentBounds(logo);
 
 fs.mkdirSync(BUILD_DIR, { recursive: true });
 
-// 1. Desktop / electron-builder icon (256x256 RGBA PNG)
+// 1. Desktop / electron-builder icon (256x256 RGBA PNG + multi-size ICO for custom installer)
 const icon256 = encodePng(256, 256, renderSquareRgba(logo, bounds, 256));
 fs.writeFileSync(path.join(BUILD_DIR, "icon.png"), icon256);
-console.log("icon.png");
+const icoEntries = [16, 32, 48, 256].map((size) => ({
+  size,
+  png: encodePng(size, size, renderSquareRgba(logo, bounds, size)),
+}));
+const icoBuf = buildIco(icoEntries);
+fs.writeFileSync(path.join(BUILD_DIR, "icon.ico"), icoBuf);
+console.log("icon.png + icon.ico");
 
 // 2. Web favicon.svg and favicon.ico when --sync-web is passed (keeps predist from dirtying tracked files in CI)
 if (process.argv.includes("--sync-web")) {
-  fs.writeFileSync(FAVICON_SVG, buildPixelSvg(logo), "utf8");
-  const icoEntries = [16, 32, 48, 256].map((size) => ({
-    size,
-    png: encodePng(size, size, renderSquareRgba(logo, bounds, size)),
-  }));
-  fs.writeFileSync(FAVICON_ICO, buildIco(icoEntries));
+  fs.writeFileSync(FAVICON_SVG, buildPixelSvg(icon256), "utf8");
+  fs.writeFileSync(FAVICON_ICO, icoBuf);
   console.log("favicon.svg + favicon.ico");
 }
 
-// 3. NSIS MUI_HEADERIMAGE (150 x 57)
+// 3. NSIS MUI_HEADERIMAGE (150 x 57): pure white background so it blends seamlessly with the header.
 writeBmp(path.join(BUILD_DIR, "installerHeader.bmp"), 150, 57, (x, y) => {
-  if (y >= 54) return BURGUNDY;
-  return blendLogo(LINEN, logo, bounds, x, y, 96, 6, 48, 44);
+  return blendLogo([255, 255, 255], logo, bounds, x, y, 96, 5, 46, 46);
 });
 console.log("installerHeader.bmp");
 
