@@ -24,10 +24,6 @@ jobs:
     name: Installateur Windows
     runs-on: windows-latest
     timeout-minutes: 40
-    env:
-      # Jeton d'un depot PUBLIC de diffusion (hugodavion/stockat-releases).
-      # S'il est absent, la mise a jour automatique n'est simplement pas publiee.
-      RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -77,23 +73,3 @@ jobs:
             Le fichier à utiliser est le Setup. S'il trouve Stockat déjà installé, le premier écran propose la mise à jour. Les articles, les clients, les ventes et les photos restent dans le profil Windows.
 
             Ces fichiers ne sont pas signés. Windows peut afficher SmartScreen. Utilisez Informations complémentaires, puis Exécuter quand même uniquement pour cette version.
-      - name: Publier pour la mise à jour automatique
-        # Seulement depuis main : une pull request de test ne doit pas
-        # declencher la mise a jour automatique chez tous les clients.
-        if: env.RELEASES_TOKEN != '' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          repository: hugodavion/stockat-releases
-          token: ${{ env.RELEASES_TOKEN }}
-          tag_name: v${{ steps.appversion.outputs.value }}
-          name: Stockat ${{ steps.appversion.outputs.value }}
-          prerelease: false
-          make_latest: true
-          fail_on_unmatched_files: true
-          files: |
-            dist-exe/Stockat-*-Setup-x64.exe
-            dist-exe/latest.yml
-          body: |
-            Version ${{ steps.appversion.outputs.value }} de Stockat.
-
-            Les logiciels déjà installés (1.2.0 ou plus) se mettent à jour tout seuls. Pour une première installation, téléchargez le fichier Setup.
