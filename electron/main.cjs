@@ -336,9 +336,19 @@ function requestFinalBackup() {
   }, CLOSE_BACKUP_TIMEOUT_MS);
 }
 
+function windowIconPath() {
+  const candidates = [
+    path.join(rendererRoot(), "logo.png"),
+    path.join(app.getAppPath(), "public", "logo.png"),
+    path.join(app.getAppPath(), "build", "icon.png"),
+  ];
+  return candidates.find((candidate) => fs.existsSync(candidate));
+}
+
 function createWindow(url) {
   mainWindow = new BrowserWindow({
     title: "Stockat",
+    icon: windowIconPath(),
     width: 1320,
     height: 860,
     minWidth: 980,
@@ -674,9 +684,13 @@ ipcMain.handle("photo-lan:start", async (event) => {
   if (photoLan?.info()) return photoLan.info();
   if (photoLanStart) return photoLanStart;
   const html = fs.readFileSync(path.join(__dirname, "phone-photo.html"), "utf8");
+  const faviconPath = [path.join(rendererRoot(), "favicon.svg"), path.join(app.getAppPath(), "public", "favicon.svg")]
+    .find((candidate) => fs.existsSync(candidate));
+  const faviconSvg = faviconPath ? fs.readFileSync(faviconPath, "utf8") : "";
   const session = createPhotoLan({
     port: 47321,
     html,
+    faviconSvg,
     getItems: () => askPhotoRenderer("list", null),
     getPhoto: (id) => askPhotoRenderer("photo", { id }),
     savePhoto: (id, file) =>

@@ -2,6 +2,7 @@
 
 ## 1.5.6
 
+- Nouveau logo Stockat appliqué partout (icône de l'application Windows, barre des tâches, onglet navigateur, menu latéral, premier lancement et installateur).
 - Nouvel installateur personnalisé Stockat :
   - Détecte automatiquement les anciennes installations (y compris sous l'ancien identifiant 1.2–1.5.2, dans `Program Files` comme dans le profil utilisateur) et supprime l'écran de choix « Pour tous / Uniquement pour moi » qui créait des doublons.
   - Demande automatiquement l'autorisation administrateur Windows quand Stockat est installé dans `Program Files`, et nettoie automatiquement un éventuel doublon installé par erreur.
