@@ -118,6 +118,11 @@ Var StockatHadDuplicate
 !macro customInit
   StrCpy $CreateDesktopShortcut "1"
   !ifndef BUILD_UNINSTALLER
+    ${GetParameters} $R0
+    ${GetOptions} $R0 "/NODESKTOP" $R1
+    ${IfNot} ${Errors}
+      StrCpy $CreateDesktopShortcut "0"
+    ${EndIf}
     StrCpy $StockatInstalled ""
     StrCpy $StockatMachineDir ""
     StrCpy $StockatUserDir ""

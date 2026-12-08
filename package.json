@@ -1,7 +1,7 @@
 {
   "name": "stockat",
   "productName": "Stockat",
-  "version": "1.5.6",
+  "version": "1.5.7",
   "type": "module",
   "private": true,
   "license": "GPL-3.0-only",
@@ -19,7 +19,7 @@
     "dev:desktop": "concurrently -k \"next dev\" \"wait-on http://127.0.0.1:3000 && cross-env STOCKAT_DEV_URL=http://127.0.0.1:3000 electron .\"",
     "build": "next build",
     "desktop": "next build && electron .",
-    "dist": "next build && electron-builder --win --publish never",
+    "dist": "next build && electron-builder --win --publish never && node scripts/build-custom-installer.cjs",
     "predist": "npm run icon",
     "icon": "node scripts/make-icon.cjs",
     "lint": "eslint",
