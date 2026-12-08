@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 1.5.9
+
+- Nouvel installateur Windows 100 % autonome (sans moteur NSIS) : supprime définitivement les erreurs opaques « code 2 », affiche une vraie barre de progression de 0 à 100 % et détecte automatiquement si une ancienne version était placée sur le Bureau ou dans OneDrive pour la migrer proprement vers le dossier d'applications local (sans jamais toucher aux articles, clients, ventes, photos ni sauvegardes).
+- Icône de raccourci Bureau et Menu Démarrer versionnée pour afficher immédiatement le nouveau logo chat-carton dès la mise à jour, sans attendre le vidage du cache Windows.
+- En cas d'imprévu (antivirus, espace disque, fichier verrouillé), l'écran d'erreur indique désormais la cause précise, propose d'installer dans le dossier standard en un clic et permet de copier le rapport complet.
+
 ## 1.5.8
 
 - Correctif de l'installateur Windows (erreur « code 2 » lors de la mise à jour depuis une ancienne version 1.2–1.5.4) : un ancien désinstalleur défaillant ou une ancienne clé utilisateur pointant vers `Program Files` ne bloque plus l'installation, et Stockat est fermé proprement avant la copie des fichiers. Les données restent intactes.

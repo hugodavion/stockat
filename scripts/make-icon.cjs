@@ -8,10 +8,6 @@ const BUILD_DIR = path.join(ROOT, "build");
 const FAVICON_SVG = path.join(ROOT, "public", "favicon.svg");
 const FAVICON_ICO = path.join(ROOT, "src", "app", "favicon.ico");
 
-const BG = [36, 28, 22];
-const INK = [196, 165, 116];
-const BURGUNDY = [108, 36, 46];
-
 function crc32(buf) {
   let crc = 0xffffffff;
   for (let i = 0; i < buf.length; i += 1) {
@@ -184,54 +180,6 @@ function buildPixelSvg(pngBuf) {
   );
 }
 
-/** Alpha-blends a pixel-art logo over an RGB background inside a target rectangle. */
-function blendLogo(bg, img, bounds, x, y, boxLeft, boxTop, boxWidth, boxHeight) {
-  const scale = Math.min(boxWidth / bounds.w, boxHeight / bounds.h);
-  const drawW = Math.round(bounds.w * scale);
-  const drawH = Math.round(bounds.h * scale);
-  const left = boxLeft + Math.floor((boxWidth - drawW) / 2);
-  const top = boxTop + Math.floor((boxHeight - drawH) / 2);
-  if (x < left || x >= left + drawW || y < top || y >= top + drawH) return bg;
-  const sx = bounds.x + Math.min(bounds.w - 1, Math.floor(((x - left) / drawW) * bounds.w));
-  const sy = bounds.y + Math.min(bounds.h - 1, Math.floor(((y - top) / drawH) * bounds.h));
-  const i = (sy * img.width + sx) * 4;
-  const a = img.data[i + 3] / 255;
-  if (a <= 0) return bg;
-  return [
-    Math.round(img.data[i] * a + bg[0] * (1 - a)),
-    Math.round(img.data[i + 1] * a + bg[1] * (1 - a)),
-    Math.round(img.data[i + 2] * a + bg[2] * (1 - a)),
-  ];
-}
-
-/** Writes an uncompressed 24-bit Windows BMP (bottom-up BGR, 4-byte padded rows) for NSIS MUI. */
-function writeBmp(filePath, width, height, colorAt) {
-  const rowStride = Math.ceil((width * 3) / 4) * 4;
-  const pixelBytes = rowStride * height;
-  const fileSize = 54 + pixelBytes;
-  const buf = Buffer.alloc(fileSize);
-  buf.write("BM", 0, "ascii");
-  buf.writeUInt32LE(fileSize, 2);
-  buf.writeUInt32LE(54, 10);
-  buf.writeUInt32LE(40, 14);
-  buf.writeInt32LE(width, 18);
-  buf.writeInt32LE(height, 22);
-  buf.writeUInt16LE(1, 26);
-  buf.writeUInt16LE(24, 28);
-  buf.writeUInt32LE(pixelBytes, 34);
-  for (let y = 0; y < height; y += 1) {
-    const rowOffset = 54 + (height - 1 - y) * rowStride;
-    for (let x = 0; x < width; x += 1) {
-      const [r, g, b] = colorAt(x, y);
-      const i = rowOffset + x * 3;
-      buf[i] = b;
-      buf[i + 1] = g;
-      buf[i + 2] = r;
-    }
-  }
-  fs.writeFileSync(filePath, buf);
-}
-
 const logo = decodePng(fs.readFileSync(SOURCE_PNG));
 const bounds = contentBounds(logo);
 
@@ -254,19 +202,3 @@ if (process.argv.includes("--sync-web")) {
   fs.writeFileSync(FAVICON_ICO, icoBuf);
   console.log("favicon.svg + favicon.ico");
 }
-
-// 3. NSIS MUI_HEADERIMAGE (150 x 57): pure white background so it blends seamlessly with the header.
-writeBmp(path.join(BUILD_DIR, "installerHeader.bmp"), 150, 57, (x, y) => {
-  return blendLogo([255, 255, 255], logo, bounds, x, y, 96, 5, 46, 46);
-});
-console.log("installerHeader.bmp");
-
-// 4. NSIS MUI_WELCOMEFINISHPAGE_BITMAP (164 x 314)
-writeBmp(path.join(BUILD_DIR, "installerSidebar.bmp"), 164, 314, (x, y) => {
-  if (x >= 160) return INK;
-  let base = BG;
-  if (y >= 224 && y < 228) base = INK;
-  else if (y >= 228) base = BURGUNDY;
-  return blendLogo(base, logo, bounds, x, y, 18, 48, 124, 124);
-});
-console.log("installerSidebar.bmp");
