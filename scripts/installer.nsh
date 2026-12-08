@@ -102,19 +102,41 @@ Var StockatInstalled
   StrCpy $CreateDesktopShortcut "1"
   !ifndef BUILD_UNINSTALLER
     ; First update after the appId change: the new registry key has no folder yet,
-    ; so reuse the folder of the old install instead of installing a second copy.
-    ReadRegStr $0 HKCU "Software\${APP_GUID}" InstallLocation
+    ; so reuse the folder and install mode (per-user vs per-machine) of the old install.
+    ReadRegStr $0 HKLM "Software\${APP_GUID}" InstallLocation
+    ReadRegStr $2 HKCU "Software\${APP_GUID}" InstallLocation
     ${If} $0 == ""
-      ReadRegStr $0 HKLM "Software\${APP_GUID}" InstallLocation
-    ${EndIf}
-    ${If} $0 == ""
-      ReadRegStr $1 HKCU "Software\${STOCKAT_OLD_GUID}" InstallLocation
-      ${If} $1 == ""
-        ReadRegStr $1 HKLM "Software\${STOCKAT_OLD_GUID}" InstallLocation
-      ${EndIf}
+      ReadRegStr $1 HKLM "Software\${STOCKAT_OLD_GUID}" InstallLocation
+      ; Handle both a fresh <= 1.5.2 per-machine install ($2 == "") and a machine
+      ; where an earlier silent 1.5.3/1.5.4 update wrote HKCU to the same folder ($2 == $1).
       ${If} $1 != ""
       ${AndIf} ${FileExists} "$1\*.*"
-        StrCpy $INSTDIR $1
+        ${If} $2 == ""
+        ${OrIf} $2 == $1
+          ; Tell installer.nsi (silent --updated /S) to elevate via UAC before writing to Program Files.
+          StrCpy $hasPerMachineInstallation "1"
+          StrCpy $hasPerUserInstallation "0"
+          StrCpy $installMode "all"
+          SetShellVarContext all
+          StrCpy $INSTDIR $1
+          ${If} ${Silent}
+          ${AndIf} ${UAC_IsAdmin}
+            ; Keep a non-default per-machine folder when installer.nsi calls setInstallModePerAllUsers.
+            WriteRegStr HKLM "Software\${APP_GUID}" InstallLocation "$1"
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+      ${If} $hasPerMachineInstallation != "1"
+      ${AndIf} $2 == ""
+        ReadRegStr $1 HKCU "Software\${STOCKAT_OLD_GUID}" InstallLocation
+        ${If} $1 != ""
+        ${AndIf} ${FileExists} "$1\*.*"
+          StrCpy $hasPerUserInstallation "1"
+          StrCpy $hasPerMachineInstallation "0"
+          StrCpy $installMode "CurrentUser"
+          SetShellVarContext current
+          StrCpy $INSTDIR $1
+        ${EndIf}
       ${EndIf}
     ${EndIf}
   !endif
@@ -127,6 +149,14 @@ Var StockatInstalled
   DeleteRegKey HKCU "Software\${STOCKAT_OLD_GUID}"
   DeleteRegKey HKLM "${STOCKAT_OLD_UNINSTALL_KEY}"
   DeleteRegKey HKLM "Software\${STOCKAT_OLD_GUID}"
+  ; Remove any stray per-user key pointing to this per-machine folder (left by a non-elevated 1.5.3/1.5.4 attempt).
+  ${If} $installMode == "all"
+    ReadRegStr $0 HKCU "Software\${APP_GUID}" InstallLocation
+    ${If} $0 == $INSTDIR
+      DeleteRegKey HKCU "${UNINSTALL_REGISTRY_KEY}"
+      DeleteRegKey HKCU "Software\${APP_GUID}"
+    ${EndIf}
+  ${EndIf}
   ${If} $CreateDesktopShortcut == "0"
     Delete "$newDesktopLink"
     System::Call 'Shell32::SHChangeNotify(i 0x8000000, i 0, i 0, i 0)'
