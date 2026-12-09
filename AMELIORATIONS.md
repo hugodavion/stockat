@@ -32,7 +32,6 @@ Liste des chantiers repérés mais pas encore faits, du plus important au moins 
 
 - **Remontée des problèmes** : un bouton « Envoyer un rapport » qui prépare un courriel avec la version et la dernière erreur, pour savoir quand une cliente a un souci.
 - **Changement d'ordinateur** : un assistant « Transférer Stockat vers un nouveau PC » (sauvegarde complète avec photos, puis restauration guidée).
-- **Code** : continuer à alléger les fichiers les plus longs (`electron/main.cjs`, `src/lib/backup.ts`, `src/components/ProductForm.tsx`).
 
 ## Écarté
 
