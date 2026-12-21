@@ -16,12 +16,34 @@ Logiciel Windows **100 % local** pour le suivi d'une petite activité d'achat-re
 
 - **Catalogue & rayons** : articles avec référence, rayon, photo, description, prix d'achat et de vente.
 - **Photo depuis le téléphone** : envoi direct sur le Wi-Fi local (QR code), sans câble ni service tiers.
+- **Accès téléphone et tablette (Wi-Fi local)** : interface complète accessible depuis un navigateur sur le réseau local (optionnel, appairage QR code / PIN, session 30 jours révocable), tant que Stockat tourne sur le PC.
+- **Boutique en ligne (optionnel)** : connecteur générique *Stockat Web Sync v1* pour publier des articles et récupérer des réservations/ventes depuis un site externe compatible, chiffré localement.
 - **Stock & mouvements** : stock d'ouverture, achats/ventes à l'unité ou en lot, dépôt-vente, blocage des sorties sur stock insuffisant, annulation traçable.
 - **Documents & suivi financier** : bons de vente numérotés, bons de dépôt, livre des recettes, registre des achats, paiement multi-moyens, CA HT/TTC, TVA (y compris TVA sur la marge et franchise en base) et SIREN/SIRET.
 - **Données & sauvegardes** : import CSV/Excel, export Excel, sauvegarde automatique JSON dans `Documents\Stockat\sauvegardes` et copie sur clé USB.
 - **Personnalisation** : identité de la boutique, coordonnées et thèmes de couleurs.
 
 *Stockat est un outil de suivi interne local : ce n'est pas un logiciel de caisse certifié, ni un logiciel de facturation électronique ou de comptabilité.*
+
+---
+
+## Téléphone et tablette (Wi-Fi local)
+
+Activez l'option dans **Réglages → Téléphone & tablette** (désactivée par défaut, démarrage automatique possible au lancement). Stockat ouvre un serveur HTTP local sur le port `47322` (adresses privées/RFC 1918 et Tailscale uniquement) protégé par appairage **QR code ou code PIN à 6 chiffres**.
+
+- Les données restent **uniquement sur le PC** : les téléphones et tablettes exécutent leurs lectures et écritures via la base unique du PC et reçoivent les mises à jour en direct.
+- Chaque session est stockée sous forme de hachage SHA-256 (30 jours glissants) et **révocable en un clic** depuis le PC.
+- Les opérations sensibles (`Importer une sauvegarde`, `Réinitialiser l'application`) restent réservées au PC.
+
+---
+
+## Boutique en ligne (protocole ouvert)
+
+Stockat inclut un connecteur générique **Stockat Web Sync v1** (désactivé par défaut) permettant de relier un site vitrine ou e-commerce externe sans modifier Stockat :
+
+- Configurez l'URL HTTPS du site et sa clé API dans **Réglages → Boutique en ligne** (clé chiffrée via `safeStorage` côté Electron, jamais exportée dans les sauvegardes).
+- Publiez des articles individuellement ou en masse depuis **Articles**, puis synchronisez stock, photos et commandes web avec gestion des conflits.
+- Spécification complète du protocole pour développeurs : [docs/web-sync-api.md](docs/web-sync-api.md).
 
 ---
 
