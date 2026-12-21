@@ -110,11 +110,7 @@ export function WebSyncBanner() {
               <p className="muted">Aucun conflit restant.</p>
             ) : (
               conflicts.map((order) => (
-                <div
-                  key={order.externalOrderId}
-                  className="panel form-stack padded"
-                  style={{ background: "var(--inset)", border: "1px solid var(--line)", boxShadow: "none" }}
-                >
+                <div key={order.externalOrderId} className="panel panel-inset form-stack padded">
                   <strong>{orderSummary(order)}</strong>
                   <p className="form-error" style={{ margin: 0 }}>{order.errorMessage || "Conflit détecté."}</p>
                   <Field label="Motif si classée (traitée / annulée sur le site)">

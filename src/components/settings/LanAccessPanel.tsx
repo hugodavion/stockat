@@ -229,10 +229,7 @@ export function LanAccessPanel({ onMessage }: { onMessage: (message: string) => 
         {error ? <p className="form-error">{error}</p> : null}
 
         {pairing ? (
-          <div
-            className="panel form-stack padded"
-            style={{ maxWidth: 440, background: "var(--inset)", border: "1px solid var(--line)", boxShadow: "none" }}
-          >
+          <div className="panel panel-inset form-stack padded" style={{ maxWidth: 440 }}>
             <strong>Nouveau code d’appairage ({minutes}:{seconds})</strong>
             <p style={{ fontSize: "2rem", letterSpacing: "0.25em", fontWeight: 700, margin: 0 }}>
               {pairing.pin}
