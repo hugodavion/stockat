@@ -63,6 +63,7 @@ type StockatDesktop = {
   lanStart?: () => Promise<LanAccessState>;
   lanStop?: () => Promise<LanAccessState>;
   lanSetAutoStart?: (autoStart: boolean) => Promise<LanAccessState>;
+  lanSetPreventSleep?: (preventSleep: boolean) => Promise<LanAccessState>;
   lanCreatePairing?: () => Promise<LanPairingInfo>;
   lanRevokeDevice?: (id: string) => Promise<LanAccessState>;
   lanRevokeAll?: () => Promise<LanAccessState>;
@@ -83,8 +84,10 @@ export type LanDeviceInfo = {
 export type LanAccessState = {
   enabled: boolean;
   autoStart: boolean;
+  preventSleep?: boolean;
   running: boolean;
   port: number;
+  portFallback?: boolean;
   addresses: string[];
   urls: string[];
   devices: LanDeviceInfo[];

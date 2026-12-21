@@ -105,6 +105,15 @@ export function LanAccessPanel({ onMessage }: { onMessage: (message: string) => 
     }
   }
 
+  async function togglePreventSleep(checked: boolean) {
+    try {
+      const next = await window.stockat?.lanSetPreventSleep?.(checked);
+      if (next) setState(next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Impossible d’enregistrer cette préférence.");
+    }
+  }
+
   async function startPairing() {
     setBusy(true);
     setError("");
@@ -162,8 +171,8 @@ export function LanAccessPanel({ onMessage }: { onMessage: (message: string) => 
 
       <div className="stack">
         <p className="muted">
-          À activer uniquement sur un Wi-Fi privé protégé par mot de passe (boutique ou maison). Ne pas activer sur un Wi-Fi public.
-          Si le pare-feu Windows le demande, cochez « Réseaux privés ».
+          À activer uniquement sur un Wi-Fi privé protégé par mot de passe (boutique ou maison), ou via Tailscale. Ne pas activer sur un Wi-Fi public.
+          Si le téléphone ne charge pas la page, vérifiez que Windows est en profil « Réseau privé » et autorisez Stockat dans le pare-feu Windows.
         </p>
 
         <div className="row-actions">
@@ -186,10 +195,27 @@ export function LanAccessPanel({ onMessage }: { onMessage: (message: string) => 
           <span>Démarrer automatiquement à l’ouverture de Stockat</span>
         </label>
 
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={Boolean(state?.preventSleep)}
+            onChange={(event) => void togglePreventSleep(event.target.checked)}
+          />
+          <span>Empêcher la mise en veille du PC tant que l’accès mobile est actif</span>
+        </label>
+
         {state?.running ? (
-          <p className="muted">
-            Actif sur le port <strong>{state.port}</strong> · {state.activeConnections} connexion{state.activeConnections > 1 ? "s" : ""} en direct.
-          </p>
+          <>
+            <p className="muted">
+              Actif sur le port <strong>{state.port}</strong> · {state.activeConnections} connexion{state.activeConnections > 1 ? "s" : ""} en direct.
+            </p>
+            {state.portFallback ? (
+              <p className="form-error">
+                Le port par défaut 47322 était déjà occupé : Stockat utilise temporairement le port <strong>{state.port}</strong>.
+                Scannez le nouveau QR code si vos appareils ne se reconnectent plus.
+              </p>
+            ) : null}
+          </>
         ) : (
           <p className="muted">Accès local arrêté (désactivé par défaut).</p>
         )}

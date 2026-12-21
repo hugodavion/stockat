@@ -90,6 +90,9 @@ export function WebSyncProvider({ children }: { children: ReactNode }) {
   const [localConflicts, setLocalConflicts] = useState<WebOrder[]>([]);
   const [lastResult, setLastResult] = useState<WebSyncCycleResult | null>(null);
   const closingRef = useRef(false);
+  const syncActiveRef = useRef(false);
+  const suppressAutoUntilRef = useRef(0);
+  const lastAutoSyncRef = useRef(0);
   const lanMode = isLanClient();
 
   const lanConflicts = useMemo(
@@ -139,6 +142,7 @@ export function WebSyncProvider({ children }: { children: ReactNode }) {
     if (closingRef.current) return null;
     const transport = createIpcTransport();
     if (!transport) return null;
+    syncActiveRef.current = true;
     setLocalSyncing(true);
     try {
       const result = await runWebSyncCycle(transport);
@@ -159,6 +163,9 @@ export function WebSyncProvider({ children }: { children: ReactNode }) {
       await refreshConflicts();
       return null;
     } finally {
+      syncActiveRef.current = false;
+      // Ignore inventoryBus notifications emitted by the sync cycle itself.
+      suppressAutoUntilRef.current = Date.now() + 1_500;
       setLocalSyncing(false);
     }
   }, [refreshConflicts]);
@@ -256,7 +263,7 @@ export function WebSyncProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    // Only the PC host runs the periodic auto-sync timer.
+    // Only the PC host runs the periodic auto-sync timer and change-triggered quick sync.
     if (lanMode || !localConfig?.enabled || localConfig.pausedAfterRestore || closingRef.current) return;
     const startupTimer = window.setTimeout(() => {
       void syncNow();
@@ -268,9 +275,27 @@ export function WebSyncProvider({ children }: { children: ReactNode }) {
             void syncNow();
           }, minutes * 60_000)
         : null;
+    let changeTimer: number | null = null;
+    const onInventoryChange = () => {
+      if (closingRef.current || syncActiveRef.current) return;
+      const now = Date.now();
+      if (now < suppressAutoUntilRef.current) return;
+      if (changeTimer !== null) window.clearTimeout(changeTimer);
+      // Debounce rapid local edits/sales so sold online items are removed from the website within seconds.
+      const waitMs = Math.max(3_000, lastAutoSyncRef.current + 12_000 - now);
+      changeTimer = window.setTimeout(() => {
+        changeTimer = null;
+        if (closingRef.current || syncActiveRef.current) return;
+        lastAutoSyncRef.current = Date.now();
+        void syncNow();
+      }, waitMs);
+    };
+    inventoryBus.addEventListener("change", onInventoryChange);
     return () => {
       window.clearTimeout(startupTimer);
       if (interval != null) window.clearInterval(interval);
+      if (changeTimer !== null) window.clearTimeout(changeTimer);
+      inventoryBus.removeEventListener("change", onInventoryChange);
     };
   }, [lanMode, localConfig?.enabled, localConfig?.pausedAfterRestore, localConfig?.autoSyncMinutes, syncNow]);
 

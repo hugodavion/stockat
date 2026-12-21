@@ -1,4 +1,4 @@
-const { app, ipcMain } = require("electron");
+const { app, ipcMain, powerSaveBlocker } = require("electron");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
@@ -55,12 +55,29 @@ function registerLanAccessIpc({ getMainWindow, setBackgroundThrottling }) {
     });
   }
 
+  let serverRunning = false;
+  let sleepBlockerId = null;
+
+  function syncSleepBlocker() {
+    const shouldBlock = serverRunning && Boolean(store.read().preventSleep);
+    if (shouldBlock && sleepBlockerId === null) {
+      sleepBlockerId = powerSaveBlocker.start("prevent-app-suspension");
+    } else if (!shouldBlock && sleepBlockerId !== null) {
+      if (powerSaveBlocker.isStarted(sleepBlockerId)) {
+        powerSaveBlocker.stop(sleepBlockerId);
+      }
+      sleepBlockerId = null;
+    }
+  }
+
   const server = createLanAccessServer({
     store,
     pairHtml,
     staticRoot,
     devUrl,
     onRunningChange: (running) => {
+      serverRunning = Boolean(running);
+      syncSleepBlocker();
       if (setBackgroundThrottling) setBackgroundThrottling(running);
     },
     onState: () => askHost("state", null, 15_000),
@@ -95,6 +112,12 @@ function registerLanAccessIpc({ getMainWindow, setBackgroundThrottling }) {
   ipcMain.handle("lan:setAutoStart", (event, autoStart) => {
     assertTrustedIpc(event);
     return server.setAutoStart(Boolean(autoStart));
+  });
+  ipcMain.handle("lan:setPreventSleep", (event, preventSleep) => {
+    assertTrustedIpc(event);
+    const next = server.setPreventSleep(Boolean(preventSleep));
+    syncSleepBlocker();
+    return next;
   });
   ipcMain.handle("lan:createPairing", (event) => {
     assertTrustedIpc(event);

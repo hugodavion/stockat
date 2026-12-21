@@ -144,6 +144,15 @@ describe("createLanAccessServer", () => {
     });
     expect(badOrigin.status).toBe(403);
 
+    // Forbidden RPC method is rejected at server layer (403) before reaching onRpc
+    const forbiddenRpc = await fetch(`${base}/api/lan/rpc`, {
+      method: "POST",
+      headers: { Cookie: cookie, "Content-Type": "application/json", "X-Stockat-Lan": "1", Origin: base },
+      body: JSON.stringify({ method: "resetAll", args: {} }),
+    });
+    expect(forbiddenRpc.status).toBe(403);
+    expect(rpcCount).toBe(0);
+
     // Valid RPC passes
     const okRpc = await fetch(`${base}/api/lan/rpc`, {
       method: "POST",
@@ -153,9 +162,58 @@ describe("createLanAccessServer", () => {
     expect(okRpc.status).toBe(200);
     expect(rpcCount).toBe(1);
 
+    // preventSleep preference persists cleanly
+    expect(srv.setPreventSleep(true).preventSleep).toBe(true);
+    expect(store.read().preventSleep).toBe(true);
+
     // Revoking device immediately rejects next request
     const pairJson = (await pairRes.json()) as { device: { id: string } };
     srv.revokeDevice(pairJson.device.id);
     expect((await fetch(`${base}/api/lan/state`, { headers: { Cookie: cookie } })).status).toBe(401);
+  });
+
+  it("signale portFallback si le port préféré est occupé et compresse /api/lan/state en gzip asynchrone", async () => {
+    const http = require("http");
+    const blocker = http.createServer((_req: unknown, res: { end: () => void }) => res.end());
+    await new Promise<void>((resolve) => blocker.listen(0, "0.0.0.0", () => resolve()));
+    const occupiedPort = (blocker.address() as { port: number }).port;
+    try {
+      const { storePath, staticRoot } = makeTempStore();
+      const store = createLanSessionStore(storePath);
+      const largePayload = { products: Array.from({ length: 80 }, (_, i) => ({ id: `p-${i}`, name: `Meuble ${i}` })), version: 2 };
+      const srv = createLanAccessServer({
+        store,
+        pairHtml: "<html>PAIR</html>",
+        staticRoot,
+        port: occupiedPort,
+        addresses: () => ["192.168.1.42"],
+        onState: async () => largePayload,
+        onPhoto: async () => null,
+        onBackup: async () => ({ version: 6 }),
+        onRpc: async () => ({ ok: true, result: null }),
+      });
+      activeServers.push(srv);
+      const info = await srv.start();
+      expect(info.portFallback).toBe(true);
+      expect(info.port).not.toBe(occupiedPort);
+
+      const base = `http://127.0.0.1:${info.port}`;
+      const pair = srv.createPairing();
+      const pairRes = await fetch(`${base}/api/lan/pair`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: pair.pin, deviceName: "Test Phone" }),
+      });
+      const cookie = (pairRes.headers.get("set-cookie") || "").split(";")[0];
+      const stateRes = await fetch(`${base}/api/lan/state`, {
+        headers: { Cookie: cookie, "Accept-Encoding": "gzip" },
+      });
+      expect(stateRes.status).toBe(200);
+      const parsed = (await stateRes.json()) as { version: number; products: unknown[] };
+      expect(parsed.version).toBe(2);
+      expect(parsed.products).toHaveLength(80);
+    } finally {
+      await new Promise<void>((resolve) => blocker.close(() => resolve()));
+    }
   });
 });

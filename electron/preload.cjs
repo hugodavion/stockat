@@ -110,6 +110,7 @@ const api = Object.freeze({
   lanStart: () => ipcRenderer.invoke("lan:start"),
   lanStop: () => ipcRenderer.invoke("lan:stop"),
   lanSetAutoStart: (autoStart) => ipcRenderer.invoke("lan:setAutoStart", Boolean(autoStart)),
+  lanSetPreventSleep: (preventSleep) => ipcRenderer.invoke("lan:setPreventSleep", Boolean(preventSleep)),
   lanCreatePairing: () => ipcRenderer.invoke("lan:createPairing"),
   lanRevokeDevice: (id) => ipcRenderer.invoke("lan:revokeDevice", String(id)),
   lanRevokeAll: () => ipcRenderer.invoke("lan:revokeAll"),

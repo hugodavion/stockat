@@ -31,6 +31,7 @@ registerPrivilegedScheme();
 
 let mainWindow = null;
 let restartForUpdate = false;
+let takeoverClosing = false;
 let closeRequested = false;
 let closeAllowed = false;
 let closeTimer = null;
@@ -69,10 +70,12 @@ function requestFinalBackup() {
     try {
       writeCachedBackupAtClose();
     } catch (error) {
-      dialog.showErrorBox(
-        "Sauvegarde impossible",
-        `La sauvegarde de fermeture a echoue.\n${asErrorMessage(error)}`,
-      );
+      if (!takeoverClosing) {
+        dialog.showErrorBox(
+          "Sauvegarde impossible",
+          `La sauvegarde de fermeture a echoue.\n${asErrorMessage(error)}`,
+        );
+      }
     } finally {
       finishClose();
     }
@@ -83,6 +86,16 @@ function handleCloseFailed(message) {
   if (!closeRequested) return;
   if (closeTimer) clearTimeout(closeTimer);
   closeTimer = null;
+  if (takeoverClosing) {
+    // Never stall an automated takeover (--updated / --force-run) on a modal dialog.
+    try {
+      writeCachedBackupAtClose();
+    } catch {
+      // Fallback cache write failed; still yield the single-instance lock.
+    }
+    finishClose();
+    return;
+  }
   const choice = dialog.showMessageBoxSync(mainWindow ?? undefined, {
     type: "warning",
     title: "Sauvegarde impossible",
@@ -240,6 +253,7 @@ async function startMain() {
         app.quit();
         return;
       }
+      takeoverClosing = true;
       if (!closeRequested) mainWindow.close();
       return;
     }

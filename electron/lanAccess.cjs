@@ -4,8 +4,50 @@ const http = require("http");
 const net = require("net");
 const os = require("os");
 const path = require("path");
+const util = require("util");
 const zlib = require("zlib");
 const { atomicWrite } = require("./backupStorage.cjs");
+
+const gzipAsync = util.promisify(zlib.gzip);
+
+const ALLOWED_RPC_METHODS = new Set([
+  "saveSettings",
+  "renameCategory",
+  "removeCategory",
+  "saveProductFormLan",
+  "setProductArchived",
+  "syncProductStatus",
+  "importArticles",
+  "saveMovement",
+  "voidMovement",
+  "saveLotPurchase",
+  "saveSale",
+  "voidSale",
+  "saveReservation",
+  "cancelReservation",
+  "expireReservations",
+  "saveDeposit",
+  "recordPayout",
+  "cancelPayout",
+  "returnToDepositor",
+  "addRestorationCost",
+  "voidRestorationCost",
+  "startInventorySession",
+  "recordInventoryCount",
+  "completeInventorySession",
+  "completeInventoryWithCounts",
+  "cancelInventorySession",
+  "upsertParty",
+  "saveParty",
+  "deleteParty",
+  "markWishNotified",
+  "setProductsWebPublished",
+  "publishAllSellableProducts",
+  "webSyncNow",
+  "webSyncRetryConflict",
+  "webSyncDismissConflict",
+  "webSyncResumeAfterRestore",
+]);
 
 const DEFAULT_LAN_PORT = 47322;
 const COOKIE_NAME = "stockat_lan_session";
@@ -222,16 +264,17 @@ function createLanSessionStore(storePath, nowFn = () => Date.now()) {
     try {
       const raw = JSON.parse(fs.readFileSync(storePath, "utf8"));
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-        return { enabled: false, autoStart: false, port: DEFAULT_LAN_PORT, devices: [] };
+        return { enabled: false, autoStart: false, preventSleep: false, port: DEFAULT_LAN_PORT, devices: [] };
       }
       return {
         enabled: Boolean(raw.enabled),
         autoStart: Boolean(raw.autoStart),
+        preventSleep: Boolean(raw.preventSleep),
         port: Number.isSafeInteger(raw.port) && raw.port > 0 ? raw.port : DEFAULT_LAN_PORT,
         devices: Array.isArray(raw.devices) ? raw.devices : [],
       };
     } catch {
-      return { enabled: false, autoStart: false, port: DEFAULT_LAN_PORT, devices: [] };
+      return { enabled: false, autoStart: false, preventSleep: false, port: DEFAULT_LAN_PORT, devices: [] };
     }
   }
 
@@ -311,6 +354,13 @@ function createLanSessionStore(storePath, nowFn = () => Date.now()) {
     return publicState(state);
   }
 
+  function setPreventSleep(preventSleep) {
+    const state = read();
+    state.preventSleep = Boolean(preventSleep);
+    write(state);
+    return publicState(state);
+  }
+
   function setEnabled(enabled) {
     const state = read();
     state.enabled = Boolean(enabled);
@@ -332,6 +382,7 @@ function createLanSessionStore(storePath, nowFn = () => Date.now()) {
     return {
       enabled: Boolean(state.enabled),
       autoStart: Boolean(state.autoStart),
+      preventSleep: Boolean(state.preventSleep),
       port: state.port,
       devices: state.devices.map(publicDevice),
     };
@@ -345,6 +396,7 @@ function createLanSessionStore(storePath, nowFn = () => Date.now()) {
     revokeDevice,
     revokeAll,
     setAutoStart,
+    setPreventSleep,
     setEnabled,
   };
 }
@@ -397,6 +449,7 @@ function createLanAccessServer(options) {
 
   let server = null;
   let boundPort = 0;
+  let portFallback = false;
   let pairing = null;
   let pairFailures = 0;
   let pairLockedUntil = 0;
@@ -656,7 +709,7 @@ function createLanAccessServer(options) {
         const data = await options.onState();
         const json = Buffer.from(JSON.stringify(data), "utf8");
         if (String(req.headers["accept-encoding"] || "").includes("gzip") && json.length > 1024) {
-          const zipped = zlib.gzipSync(json);
+          const zipped = await gzipAsync(json);
           sendResponse(res, 200, zipped, "application/json; charset=utf-8", {
             "Content-Encoding": "gzip",
             ...extraHeaders,
@@ -723,6 +776,10 @@ function createLanAccessServer(options) {
           sendJson(res, 400, { error: "Méthode RPC manquante." });
           return;
         }
+        if (!ALLOWED_RPC_METHODS.has(body.method)) {
+          sendJson(res, 403, { error: "Méthode RPC non autorisée." });
+          return;
+        }
         const rpcRes = await options.onRpc(body.method, body.args);
         if (!rpcRes || rpcRes.ok === false) {
           sendJson(res, Number(rpcRes?.status) || 400, { ok: false, error: rpcRes?.error || "Erreur." }, extraHeaders);
@@ -771,6 +828,7 @@ function createLanAccessServer(options) {
       ...persisted,
       running: Boolean(server),
       port: server ? boundPort : persisted.port,
+      portFallback: Boolean(server) && portFallback,
       addresses,
       urls: server ? addresses.map((addr) => `http://${addr}:${boundPort}`) : [],
       activeConnections: [...sseByDevice.values()].reduce((sum, set) => sum + set.size, 0),
@@ -790,13 +848,16 @@ function createLanAccessServer(options) {
 
   async function start() {
     if (server) return info();
+    portFallback = false;
     try {
       server = await listenOn(preferredPort);
     } catch {
       server = await listenOn(0);
+      portFallback = preferredPort > 0;
     }
     const addr = server.address();
     boundPort = typeof addr === "object" && addr ? addr.port : preferredPort;
+    if (preferredPort > 0 && boundPort !== preferredPort) portFallback = true;
     heartbeatTimer = setInterval(() => {
       for (const set of sseByDevice.values()) {
         for (const res of set) {
@@ -825,6 +886,7 @@ function createLanAccessServer(options) {
     const active = server;
     server = null;
     boundPort = 0;
+    portFallback = false;
     onRunningChange(false);
     if (!active) return info();
     active.closeIdleConnections?.();
@@ -859,10 +921,15 @@ function createLanAccessServer(options) {
       store.setAutoStart(autoStart);
       return info();
     },
+    setPreventSleep: (preventSleep) => {
+      store.setPreventSleep(preventSleep);
+      return info();
+    },
   };
 }
 
 module.exports = {
+  ALLOWED_RPC_METHODS,
   COOKIE_NAME,
   DEFAULT_LAN_PORT,
   createLanAccessServer,
