@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Modal } from "@/components/ui";
+import { Button, Field, Modal } from "@/components/ui";
 import { useWebSync } from "@/components/WebSyncProvider";
 import type { WebOrder } from "@/lib/types";
 
@@ -104,17 +104,20 @@ export function WebSyncBanner() {
           subtitle="Ces commandes n’ont pas été acquittées côté site afin de préserver la cohérence du stock."
           onClose={() => setModalOpen(false)}
         >
-          <div className="stack">
+          <div className="form-stack">
             {error ? <p className="form-error">{error}</p> : null}
             {conflicts.length === 0 ? (
               <p className="muted">Aucun conflit restant.</p>
             ) : (
               conflicts.map((order) => (
-                <div key={order.externalOrderId} className="panel">
+                <div
+                  key={order.externalOrderId}
+                  className="panel form-stack padded"
+                  style={{ background: "var(--inset)", border: "1px solid var(--line)", boxShadow: "none" }}
+                >
                   <strong>{orderSummary(order)}</strong>
-                  <p className="form-error">{order.errorMessage || "Conflit détecté."}</p>
-                  <label className="field">
-                    <span>Motif si classée (traitée / annulée sur le site)</span>
+                  <p className="form-error" style={{ margin: 0 }}>{order.errorMessage || "Conflit détecté."}</p>
+                  <Field label="Motif si classée (traitée / annulée sur le site)">
                     <input
                       type="text"
                       value={reasons[order.externalOrderId] ?? ""}
@@ -123,8 +126,8 @@ export function WebSyncBanner() {
                       }
                       placeholder="Ex. Article déjà vendu en boutique, client remboursé"
                     />
-                  </label>
-                  <div className="row-actions">
+                  </Field>
+                  <div className="page-actions">
                     <Button
                       type="button"
                       disabled={busyId === order.externalOrderId}
@@ -144,8 +147,8 @@ export function WebSyncBanner() {
                 </div>
               ))
             )}
-            <div className="row-actions">
-              <Button type="button" variant="ghost" disabled={syncing || !config?.enabled} onClick={() => void syncNow()}>
+            <div className="page-actions">
+              <Button type="button" variant="secondary" disabled={syncing || !config?.enabled} onClick={() => void syncNow()}>
                 {syncing ? "Synchronisation…" : "Synchroniser maintenant"}
               </Button>
               <Button type="button" onClick={() => setModalOpen(false)}>

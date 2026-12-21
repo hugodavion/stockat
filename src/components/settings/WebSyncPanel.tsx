@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui";
+import { Button, Field } from "@/components/ui";
 import { useWebSync } from "@/components/WebSyncProvider";
 import { useInventory } from "@/hooks/useInventory";
 import { publishAllSellableProducts } from "@/lib/webSync";
@@ -41,24 +41,24 @@ export function WebSyncPanel({ onMessage, restricted = false }: { onMessage: (me
 
   if (restricted) {
     return (
-      <section className="panel form-narrow">
+      <section className="panel span-all">
         <div className="panel-head">
           <h2>Boutique en ligne</h2>
           <span>La configuration de la clé d’accès reste sur l’ordinateur</span>
         </div>
-        <div className="stack">
-          <p className="muted">
+        <div className="form-stack padded">
+          <p className="muted" style={{ margin: 0 }}>
             {config?.lastSyncAt ? `Dernière synchro : ${new Date(config.lastSyncAt).toLocaleString("fr-FR")}.` : "Aucune synchronisation récente."}
             {` Articles publiés : ${publishedCount}.`}
             {conflicts.length > 0 ? ` Conflits à vérifier : ${conflicts.length}.` : ""}
           </p>
           {config?.lastSyncError ? <p className="form-error">{config.lastSyncError}</p> : null}
           {error ? <p className="form-error">{error}</p> : null}
-          <div className="row-actions">
+          <div className="page-actions">
             <Button type="button" disabled={busy || syncing || !config?.enabled} onClick={() => void syncNow()}>
               {syncing ? "Synchronisation…" : "Synchroniser maintenant"}
             </Button>
-            <Button type="button" variant="ghost" disabled={busy || !config?.enabled} onClick={() => void publishAll()}>
+            <Button type="button" variant="secondary" disabled={busy || !config?.enabled} onClick={() => void publishAll()}>
               Publier tout le stock disponible
             </Button>
           </div>
@@ -137,68 +137,75 @@ export function WebSyncPanel({ onMessage, restricted = false }: { onMessage: (me
   }
 
   return (
-    <section className="panel form-narrow">
+    <section className="panel span-all">
       <div className="panel-head">
         <h2>Boutique en ligne</h2>
         <span>Désactivé par défaut · Protocole ouvert Stockat v1</span>
       </div>
-      <form className="stack" onSubmit={(event) => void save(event)}>
-        <label className="check">
+      <form className="form-stack padded" onSubmit={(event) => void save(event)}>
+        <label className="check-row">
           <input type="checkbox" checked={enabled} onChange={(event) => setEnabledDraft(event.target.checked)} />
-          <span>Activer la synchronisation avec un site web</span>
-        </label>
-
-        <label className="field">
-          <span>Adresse de l’API (HTTPS)</span>
-          <input
-            type="url"
-            value={baseUrl}
-            onChange={(event) => setBaseUrlDraft(event.target.value)}
-            placeholder="https://mon-site.fr/api/stockat"
-          />
-        </label>
-
-        <label className="field">
           <span>
-            Clé d’accès API {config?.hasApiKey ? "(enregistrée et chiffrée sur cet ordinateur)" : ""}
+            <strong>Activer la synchronisation avec un site web</strong>
+            <small>Publie les articles cochés « Publier sur le site » et importe les réservations ou ventes en ligne.</small>
           </span>
-          <input
-            type="password"
-            value={apiKey}
-            onChange={(event) => setApiKey(event.target.value)}
-            placeholder={config?.hasApiKey ? "Laisser vide pour conserver la clé actuelle" : "Coller votre clé API"}
-            autoComplete="off"
-          />
         </label>
 
-        <label className="field">
-          <span>Fréquence de synchronisation automatique</span>
-          <select value={autoSyncMinutes} onChange={(event) => setAutoSyncMinutesDraft(event.target.value)}>
-            <option value="0">Manuelle uniquement</option>
-            <option value="5">Toutes les 5 minutes</option>
-            <option value="15">Toutes les 15 minutes</option>
-            <option value="30">Toutes les 30 minutes</option>
-          </select>
-        </label>
+        <div className="form-grid">
+          <Field
+            label="Adresse de l’API (HTTPS)"
+            hint="Inclure /api/stockat si votre site utilise le chemin standard (ex. https://mon-site.fr/api/stockat)."
+          >
+            <input
+              type="url"
+              value={baseUrl}
+              onChange={(event) => setBaseUrlDraft(event.target.value)}
+              placeholder="https://mon-site.fr/api/stockat"
+            />
+          </Field>
 
-        <p className="muted">
-          La clé d’accès est chiffrée via Windows et n’est jamais incluse dans les sauvegardes JSON.
-          {config?.lastSyncAt ? ` Dernière synchro : ${new Date(config.lastSyncAt).toLocaleString("fr-FR")}.` : ""}
-          {` Articles publiés : ${publishedCount}.`}
+          <Field
+            label={config?.hasApiKey ? "Clé d’accès API (enregistrée et chiffrée)" : "Clé d’accès API"}
+            hint="Chiffrée via Windows et jamais incluse dans les sauvegardes JSON."
+          >
+            <input
+              type="password"
+              value={apiKey}
+              onChange={(event) => setApiKey(event.target.value)}
+              placeholder={config?.hasApiKey ? "Laisser vide pour conserver la clé actuelle" : "Coller votre clé API"}
+              autoComplete="off"
+            />
+          </Field>
+        </div>
+
+        <div style={{ maxWidth: 320 }}>
+          <Field label="Fréquence de synchronisation automatique">
+            <select value={autoSyncMinutes} onChange={(event) => setAutoSyncMinutesDraft(event.target.value)}>
+              <option value="0">Manuelle uniquement</option>
+              <option value="5">Toutes les 5 minutes</option>
+              <option value="15">Toutes les 15 minutes</option>
+              <option value="30">Toutes les 30 minutes</option>
+            </select>
+          </Field>
+        </div>
+
+        <p className="muted" style={{ margin: 0 }}>
+          {config?.lastSyncAt ? `Dernière synchro : ${new Date(config.lastSyncAt).toLocaleString("fr-FR")}. ` : ""}
+          Articles publiés : <strong>{publishedCount}</strong>.
           {conflicts.length > 0 ? ` Conflits à vérifier : ${conflicts.length}.` : ""}
         </p>
 
         {config?.lastSyncError ? <p className="form-error">{config.lastSyncError}</p> : null}
         {error ? <p className="form-error">{error}</p> : null}
 
-        <div className="row-actions">
+        <div className="page-actions">
           <Button type="submit" disabled={busy}>
             Enregistrer
           </Button>
-          <Button type="button" variant="ghost" disabled={busy || !config?.hasApiKey} onClick={() => void testConnection()}>
+          <Button type="button" variant="secondary" disabled={busy || !config?.hasApiKey} onClick={() => void testConnection()}>
             Tester la connexion
           </Button>
-          <Button type="button" variant="ghost" disabled={busy || syncing || !config?.enabled} onClick={() => void syncNow()}>
+          <Button type="button" variant="secondary" disabled={busy || syncing || !config?.enabled} onClick={() => void syncNow()}>
             {syncing ? "Synchronisation…" : "Synchroniser maintenant"}
           </Button>
           <Button type="button" variant="ghost" disabled={busy || !config?.enabled} onClick={() => void publishAll()}>

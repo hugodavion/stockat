@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Button } from "@/components/ui";
+import { Button, Field } from "@/components/ui";
 import type { LanAccessState, LanPairingInfo } from "@/lib/desktop";
 
 function addressLabel(ip: string): string {
@@ -169,13 +169,13 @@ export function LanAccessPanel({ onMessage }: { onMessage: (message: string) => 
         <span>Toutes les fonctions Stockat sans envoyer de données sur Internet</span>
       </div>
 
-      <div className="stack">
-        <p className="muted">
+      <div className="form-stack padded">
+        <p className="muted" style={{ margin: 0 }}>
           À activer uniquement sur un Wi-Fi privé protégé par mot de passe (boutique ou maison), ou via Tailscale. Ne pas activer sur un Wi-Fi public.
           Si le téléphone ne charge pas la page, vérifiez que Windows est en profil « Réseau privé » et autorisez Stockat dans le pare-feu Windows.
         </p>
 
-        <div className="row-actions">
+        <div className="page-actions">
           <Button type="button" disabled={busy || !state} onClick={() => void toggleRunning()}>
             {state?.running ? "Arrêter l’accès local" : "Activer l’accès téléphone / tablette"}
           </Button>
@@ -186,27 +186,33 @@ export function LanAccessPanel({ onMessage }: { onMessage: (message: string) => 
           ) : null}
         </div>
 
-        <label className="check">
+        <label className="check-row">
           <input
             type="checkbox"
             checked={Boolean(state?.autoStart)}
             onChange={(event) => void toggleAutoStart(event.target.checked)}
           />
-          <span>Démarrer automatiquement à l’ouverture de Stockat</span>
+          <span>
+            <strong>Démarrer automatiquement à l’ouverture de Stockat</strong>
+            <small>Relance le serveur Wi-Fi local dès le démarrage du logiciel sur cet ordinateur.</small>
+          </span>
         </label>
 
-        <label className="check">
+        <label className="check-row">
           <input
             type="checkbox"
             checked={Boolean(state?.preventSleep)}
             onChange={(event) => void togglePreventSleep(event.target.checked)}
           />
-          <span>Empêcher la mise en veille du PC tant que l’accès mobile est actif</span>
+          <span>
+            <strong>Empêcher la mise en veille du PC tant que l’accès mobile est actif</strong>
+            <small>Évite que les téléphones et tablettes perdent la connexion pendant la journée.</small>
+          </span>
         </label>
 
         {state?.running ? (
           <>
-            <p className="muted">
+            <p className="muted" style={{ margin: 0 }}>
               Actif sur le port <strong>{state.port}</strong> · {state.activeConnections} connexion{state.activeConnections > 1 ? "s" : ""} en direct.
             </p>
             {state.portFallback ? (
@@ -217,20 +223,22 @@ export function LanAccessPanel({ onMessage }: { onMessage: (message: string) => 
             ) : null}
           </>
         ) : (
-          <p className="muted">Accès local arrêté (désactivé par défaut).</p>
+          <p className="muted" style={{ margin: 0 }}>Accès local arrêté (désactivé par défaut).</p>
         )}
 
         {error ? <p className="form-error">{error}</p> : null}
 
         {pairing ? (
-          <div className="panel" style={{ maxWidth: 460 }}>
+          <div
+            className="panel form-stack padded"
+            style={{ maxWidth: 440, background: "var(--inset)", border: "1px solid var(--line)", boxShadow: "none" }}
+          >
             <strong>Nouveau code d’appairage ({minutes}:{seconds})</strong>
-            <p style={{ fontSize: "2rem", letterSpacing: "0.25em", fontWeight: 700, margin: "8px 0" }}>
+            <p style={{ fontSize: "2rem", letterSpacing: "0.25em", fontWeight: 700, margin: 0 }}>
               {pairing.pin}
             </p>
             {pairing.addresses.length > 1 ? (
-              <label className="field">
-                <span>Réseau pour le QR code</span>
+              <Field label="Réseau pour le QR code">
                 <select value={activeIp} onChange={(event) => setSelectedIp(event.target.value)}>
                   {pairing.addresses.map((ip) => (
                     <option key={ip} value={ip}>
@@ -238,13 +246,19 @@ export function LanAccessPanel({ onMessage }: { onMessage: (message: string) => 
                     </option>
                   ))}
                 </select>
-              </label>
+              </Field>
             ) : null}
             {qrUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={qrUrl} alt="QR code de connexion Stockat" width={220} height={220} />
+              <img
+                src={qrUrl}
+                alt="QR code de connexion Stockat"
+                width={220}
+                height={220}
+                style={{ borderRadius: 10, background: "#fff", padding: 8, width: 220, height: 220 }}
+              />
             ) : null}
-            <p className="muted">
+            <p className="muted" style={{ margin: 0, wordBreak: "break-all" }}>
               {activeIp ? (
                 <>
                   Adresse : <code>http://{activeIp}:{pairing.port}/pair</code>
@@ -253,12 +267,22 @@ export function LanAccessPanel({ onMessage }: { onMessage: (message: string) => 
                 "Aucune adresse réseau locale détectée (vérifiez la connexion Wi-Fi)."
               )}
             </p>
-            <p className="muted">Code valable une seule fois pendant 5 minutes.</p>
+            <p className="muted" style={{ margin: 0 }}>Code valable une seule fois pendant 5 minutes.</p>
           </div>
         ) : null}
 
-        <div className="panel-head" style={{ marginTop: 12 }}>
-          <h3>Appareils autorisés ({state?.devices.length ?? 0})</h3>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 12,
+            flexWrap: "wrap",
+            paddingTop: 8,
+            borderTop: "1px solid var(--line)",
+          }}
+        >
+          <h3 style={{ margin: 0, fontSize: 16 }}>Appareils autorisés ({state?.devices.length ?? 0})</h3>
           {state && state.devices.length > 0 ? (
             <Button type="button" variant="ghost" disabled={busy} onClick={() => void revokeAll()}>
               Tout déconnecter
@@ -266,16 +290,16 @@ export function LanAccessPanel({ onMessage }: { onMessage: (message: string) => 
           ) : null}
         </div>
         {!state || state.devices.length === 0 ? (
-          <p className="muted">Aucun téléphone ni tablette connecté pour l’instant.</p>
+          <p className="muted" style={{ margin: 0 }}>Aucun téléphone ni tablette connecté pour l’instant.</p>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="ledger">
               <thead>
                 <tr>
                   <th>Appareil</th>
                   <th>Dernière activité</th>
                   <th>Expiration</th>
-                  <th />
+                  <th className="num">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -284,7 +308,7 @@ export function LanAccessPanel({ onMessage }: { onMessage: (message: string) => 
                     <td><strong>{device.name}</strong></td>
                     <td>{new Date(device.lastSeenAt).toLocaleString("fr-FR")}</td>
                     <td>{new Date(device.expiresAt).toLocaleDateString("fr-FR")}</td>
-                    <td>
+                    <td className="num">
                       <Button type="button" variant="ghost" disabled={busy} onClick={() => void revoke(device.id)}>
                         Révoquer
                       </Button>
