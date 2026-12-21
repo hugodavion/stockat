@@ -2126,6 +2126,7 @@ tr.is-late td {
 @media (max-width: 860px) {
   .app-frame {
     grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
   }
 
   .sider {
