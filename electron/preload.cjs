@@ -113,3 +113,7 @@ contextBridge.exposeInMainWorld("stockat", api);
 ipcRenderer.on("app:before-close", () => {
   window.dispatchEvent(new Event("stockat:before-close"));
 });
+
+ipcRenderer.on("app:close-cancelled", () => {
+  window.dispatchEvent(new Event("stockat:close-cancelled"));
+});

@@ -21,6 +21,7 @@ const {
 } = require("./ipcHandlers.cjs");
 const { registerPhotoLanIpc } = require("./photoLanIpc.cjs");
 const { registerWebSyncIpc } = require("./webSync.cjs");
+const { acquireSingleInstanceLockWithRetry, shouldTakeover } = require("./singleInstance.cjs");
 const updater = require("./updater.cjs");
 
 const CLOSE_BACKUP_TIMEOUT_MS = 10_000;
@@ -101,6 +102,9 @@ function handleCloseFailed(message) {
   } else {
     closeRequested = false;
     restartForUpdate = false;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("app:close-cancelled");
+    }
   }
 }
 
@@ -214,20 +218,41 @@ app.setPath("userData", path.join(app.getPath("appData"), "Le Comptoir"));
 app.setName("Stockat");
 app.setAppUserModelId("fr.hugodavion.stockat");
 
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
-  app.quit();
-} else {
-  app.on("second-instance", () => {
-    if (!mainWindow) return;
+const takeoverLaunch = shouldTakeover(process.argv);
+
+function setBackgroundThrottling(disabled) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.setBackgroundThrottling(!disabled);
+  }
+}
+
+async function startMain() {
+  const gotLock = await acquireSingleInstanceLockWithRetry(app, { takeover: takeoverLaunch });
+  if (!gotLock) {
+    app.quit();
+    return;
+  }
+  app.on("second-instance", (_event, commandLine) => {
+    if (shouldTakeover(commandLine)) {
+      if (!mainWindow || mainWindow.isDestroyed()) {
+        app.quit();
+        return;
+      }
+      if (!closeRequested) mainWindow.close();
+      return;
+    }
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      void boot();
+      return;
+    }
     if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
     mainWindow.focus();
   });
-  app.whenReady().then(async () => {
-    Menu.setApplicationMenu(null);
-    await boot();
-    updater.start(sendUpdateState);
-  });
+  await app.whenReady();
+  Menu.setApplicationMenu(null);
+  await boot();
+  updater.start(sendUpdateState);
   app.on("before-quit", () => {
     void stopPhotoLan();
   });
@@ -237,3 +262,6 @@ if (!gotLock) {
     updater.installIfReady(restartForUpdate);
   });
 }
+
+void setBackgroundThrottling;
+void startMain();
