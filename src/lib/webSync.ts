@@ -671,3 +671,61 @@ export async function listWebOrderConflicts(): Promise<WebOrder[]> {
   const rows = await db.webOrders.where("status").equals("conflict").toArray();
   return rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
+
+export type BulkPublishResult = {
+  updated: number;
+  skippedZeroPrice: number;
+  skippedArchived: number;
+};
+
+/**
+ * Sets `webPublished` on a batch of products in one transaction.
+ * When publishing (`true`), skips archived items and items with `salePrice <= 0`.
+ */
+export async function setProductsWebPublished(ids: string[], published: boolean): Promise<BulkPublishResult> {
+  const uniqueIds = [...new Set(ids)];
+  let updated = 0;
+  let skippedZeroPrice = 0;
+  let skippedArchived = 0;
+  if (!uniqueIds.length) return { updated, skippedZeroPrice, skippedArchived };
+  const stamp = nowIso();
+  await db.transaction("rw", db.products, async () => {
+    const items = await db.products.bulkGet(uniqueIds);
+    for (const product of items) {
+      if (!product) continue;
+      if (published) {
+        if (product.archived === 1) {
+          skippedArchived += 1;
+          continue;
+        }
+        if (!Number.isFinite(product.salePrice) || product.salePrice <= 0) {
+          skippedZeroPrice += 1;
+          continue;
+        }
+        if (product.webPublished === true) continue;
+        await db.products.update(product.id, { webPublished: true, updatedAt: stamp });
+        updated += 1;
+      } else {
+        if (!product.webPublished) continue;
+        await db.products.update(product.id, { webPublished: undefined, updatedAt: stamp });
+        updated += 1;
+      }
+    }
+  });
+  if (updated > 0) bumpInventory();
+  return { updated, skippedZeroPrice, skippedArchived };
+}
+
+/** Publishes all non-archived products currently in stock with a sale price > 0 €. */
+export async function publishAllSellableProducts(): Promise<BulkPublishResult> {
+  const [products, movements, reservations] = await Promise.all([
+    db.products.toArray(),
+    db.movements.toArray(),
+    db.reservations.toArray(),
+  ]);
+  const rows = buildRows(products, movements, false, reservations);
+  const eligibleIds = rows
+    .filter((row) => row.status !== "restauration" && (row.sellable ?? row.available) > 0)
+    .map((row) => row.id);
+  return setProductsWebPublished(eligibleIds, true);
+}

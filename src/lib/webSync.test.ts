@@ -6,8 +6,10 @@ import {
   buildCatalogSnapshot,
   dismissWebOrder,
   importWebOrder,
+  publishAllSellableProducts,
   retryWebOrder,
   runWebSyncCycle,
+  setProductsWebPublished,
   type WebSyncTransport,
 } from "@/lib/webSync";
 import type { Product } from "@/lib/types";
@@ -324,5 +326,31 @@ describe("runWebSyncCycle", () => {
 
     await dismissWebOrder("ord-retry", "Remboursé", transport, now);
     expect((await db.webOrders.get("ord-retry"))?.status).toBe("dismissed");
+  });
+});
+
+describe("publication en masse", () => {
+  it("publie et dépublie plusieurs articles en ignorant les prix nuls et archivés", async () => {
+    await db.products.bulkAdd([
+      { ...baseProduct, id: "p-ok", reference: "M010", referenceNormalized: "m010", webPublished: false, salePrice: 120, initialStock: 2 },
+      { ...baseProduct, id: "p-zero", reference: "M011", referenceNormalized: "m011", webPublished: false, salePrice: 0, initialStock: 1 },
+      { ...baseProduct, id: "p-arch", reference: "M012", referenceNormalized: "m012", webPublished: false, archived: 1, salePrice: 90, initialStock: 1 },
+      { ...baseProduct, id: "p-sold", reference: "M013", referenceNormalized: "m013", webPublished: false, salePrice: 90, initialStock: 0, status: "vendu" },
+    ]);
+
+    const res = await setProductsWebPublished(["p-ok", "p-zero", "p-arch"], true);
+    expect(res).toEqual({ updated: 1, skippedZeroPrice: 1, skippedArchived: 1 });
+    expect((await db.products.get("p-ok"))?.webPublished).toBe(true);
+    expect((await db.products.get("p-zero"))?.webPublished).toBeFalsy();
+    expect((await db.products.get("p-arch"))?.webPublished).toBeFalsy();
+
+    const unpub = await setProductsWebPublished(["p-ok"], false);
+    expect(unpub.updated).toBe(1);
+    expect((await db.products.get("p-ok"))?.webPublished).toBeUndefined();
+
+    const bulk = await publishAllSellableProducts();
+    expect(bulk).toEqual({ updated: 1, skippedZeroPrice: 1, skippedArchived: 0 });
+    expect((await db.products.get("p-ok"))?.webPublished).toBe(true);
+    expect((await db.products.get("p-sold"))?.webPublished).toBeFalsy();
   });
 });

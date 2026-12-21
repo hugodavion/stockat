@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui";
 import { useWebSync } from "@/components/WebSyncProvider";
 import { useInventory } from "@/hooks/useInventory";
+import { publishAllSellableProducts } from "@/lib/webSync";
 
 export function WebSyncPanel({ onMessage }: { onMessage: (message: string) => void }) {
   const { config, syncing, conflicts, refreshConfig, syncNow } = useWebSync();
@@ -65,6 +66,23 @@ export function WebSyncPanel({ onMessage }: { onMessage: (message: string) => vo
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Test impossible.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function publishAll() {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await publishAllSellableProducts();
+      onMessage(
+        `${result.updated} article${result.updated > 1 ? "s" : ""} ajouté${result.updated > 1 ? "s" : ""} au site${
+          result.skippedZeroPrice ? ` (${result.skippedZeroPrice} ignoré${result.skippedZeroPrice > 1 ? "s" : ""} : prix 0 €)` : ""
+        }.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Publication en masse impossible.");
     } finally {
       setBusy(false);
     }
@@ -154,6 +172,9 @@ export function WebSyncPanel({ onMessage }: { onMessage: (message: string) => vo
           </Button>
           <Button type="button" variant="ghost" disabled={busy || syncing || !config?.enabled} onClick={() => void syncNow()}>
             {syncing ? "Synchronisation…" : "Synchroniser maintenant"}
+          </Button>
+          <Button type="button" variant="ghost" disabled={busy || !config?.enabled} onClick={() => void publishAll()}>
+            Publier tout le stock disponible
           </Button>
           {config?.baseUrl || config?.hasApiKey ? (
             <Button type="button" variant="ghost" disabled={busy} onClick={() => void clear()}>
