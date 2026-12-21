@@ -99,6 +99,13 @@ const api = Object.freeze({
     ipcRenderer.on("photo-lan:saved", listener);
     return () => ipcRenderer.removeListener("photo-lan:saved", listener);
   },
+  webSyncGetConfig: () => ipcRenderer.invoke("webSync:getConfig"),
+  webSyncSaveConfig: (input) => ipcRenderer.invoke("webSync:saveConfig", input),
+  webSyncClearConfig: () => ipcRenderer.invoke("webSync:clearConfig"),
+  webSyncTest: () => ipcRenderer.invoke("webSync:test"),
+  webSyncRequest: (req) => ipcRenderer.invoke("webSync:request", req),
+  webSyncSetPausedAfterRestore: (paused) => ipcRenderer.invoke("webSync:setPausedAfterRestore", Boolean(paused)),
+  webSyncSaveStatus: (status) => ipcRenderer.invoke("webSync:saveStatus", status),
 });
 
 contextBridge.exposeInMainWorld("stockat", api);

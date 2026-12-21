@@ -20,6 +20,7 @@ const {
   registerExternalDriveIpc,
 } = require("./ipcHandlers.cjs");
 const { registerPhotoLanIpc } = require("./photoLanIpc.cjs");
+const { registerWebSyncIpc } = require("./webSync.cjs");
 const updater = require("./updater.cjs");
 
 const CLOSE_BACKUP_TIMEOUT_MS = 10_000;
@@ -206,6 +207,7 @@ registerAppIpc({
   },
 });
 const { stopPhotoLan } = registerPhotoLanIpc({ getMainWindow });
+registerWebSyncIpc();
 
 // Kept unchanged so existing users keep their profile and IndexedDB database.
 app.setPath("userData", path.join(app.getPath("appData"), "Le Comptoir"));
