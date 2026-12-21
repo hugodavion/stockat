@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 1.6.1
+
+- Mise en page des onglets **Réglages → Boutique en ligne**, **Réglages → Téléphone et tablette** et de la fenêtre de conflits alignée sur le style Stockat (marges internes, champs bordurés, espacement des boutons et tableau des appareils autorisés lisible sans chevauchement).
+- Contraste amélioré des boutons secondaires dans la barre latérale sombre et dans les bandeaux d'action (synchronisation, sélection groupée, hors-ligne).
+- Ajustements mobile : suppression du débordement horizontal dans Réglages sur petit écran, taille normale conservée pour les cases à cocher, défilement du menu tiroir ouvert et en-tête fixe compact sur les pages courtes.
+
 ## 1.6.0
 
 Accès téléphone et tablette (Wi-Fi local)
