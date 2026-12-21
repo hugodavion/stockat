@@ -29,11 +29,11 @@ Logiciel Windows **100 % local** pour le suivi d'une petite activité d'achat-re
 
 ## Téléphone et tablette (Wi-Fi local)
 
-Activez l'option dans **Réglages → Téléphone & tablette** (désactivée par défaut, démarrage automatique possible au lancement). Stockat ouvre un serveur HTTP local sur le port `47322` (adresses privées/RFC 1918 et Tailscale uniquement) protégé par appairage **QR code ou code PIN à 6 chiffres**.
+Activez l'option dans **Réglages → Téléphone et tablette** (désactivée par défaut, avec démarrage automatique et option anti-mise en veille du PC). Stockat ouvre un serveur HTTP local sur le port `47322` (adresses privées/RFC 1918 et Tailscale uniquement) protégé par appairage **QR code ou code PIN à 6 chiffres**.
 
 - Les données restent **uniquement sur le PC** : les téléphones et tablettes exécutent leurs lectures et écritures via la base unique du PC et reçoivent les mises à jour en direct.
 - Chaque session est stockée sous forme de hachage SHA-256 (30 jours glissants) et **révocable en un clic** depuis le PC.
-- Les opérations sensibles (`Importer une sauvegarde`, `Réinitialiser l'application`) restent réservées au PC.
+- Les opérations sensibles (`Restaurer`, `Tout effacer`) restent réservées au PC.
 
 ---
 
@@ -41,8 +41,8 @@ Activez l'option dans **Réglages → Téléphone & tablette** (désactivée par
 
 Stockat inclut un connecteur générique **Stockat Web Sync v1** (désactivé par défaut) permettant de relier un site vitrine ou e-commerce externe sans modifier Stockat :
 
-- Configurez l'URL HTTPS du site et sa clé API dans **Réglages → Boutique en ligne** (clé chiffrée via `safeStorage` côté Electron, jamais exportée dans les sauvegardes).
-- Publiez des articles individuellement ou en masse depuis **Articles**, puis synchronisez stock, photos et commandes web avec gestion des conflits.
+- Configurez l'URL HTTPS de l'API (ex. `https://mon-site.fr/api/stockat`) et sa clé API dans **Réglages → Boutique en ligne** (clé chiffrée via `safeStorage` côté Electron, jamais exportée dans les sauvegardes).
+- Publiez des articles individuellement ou en masse depuis **Articles**, puis synchronisez stock, photos et commandes web automatiquement (après chaque modification locale et de façon périodique) avec gestion des conflits.
 - Spécification complète du protocole pour développeurs : [docs/web-sync-api.md](docs/web-sync-api.md).
 
 ---

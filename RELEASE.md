@@ -26,6 +26,8 @@
 - Copie sur clé USB : bouton Réglages › Sauvegardes, brancher une clé après l'ouverture de la fenêtre (copie automatique), puis avec la clé déjà branchée (bouton). Retirer la clé pendant la copie : message clair. Restaurer `stockat-dernier.json` de la clé sur un autre compte Windows : données et photos présentes.
 - Tester le compte Windows standard et un chemin contenant des accents.
 - Vérifier installation, mise à jour par-dessus la version précédente et désinstallation sur Windows x64.
+- Vérifier l'accès téléphone/tablette (Réglages → Téléphone et tablette) : appairage QR/PIN sur Wi-Fi privé, ajout/vente d'un article, mise à jour en direct et révocation.
+- Si un site compatible Stockat Web Sync v1 est connecté : vérifier la publication d'un article avec photo, l'import d'une commande/réservation web et la mise en pause après restauration.
 
 ## Mise à jour automatique
 
