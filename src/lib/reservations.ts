@@ -1,5 +1,6 @@
 import { isDayClosed } from "@/lib/closures";
 import { bumpInventory, db } from "@/lib/db";
+import { bumpLanRefresh, isLanClient, lanRpc } from "@/lib/lanClient";
 import { localDay } from "@/lib/receiptsBook";
 import { newId, nowIso } from "@/lib/format";
 import { stockOf } from "@/lib/stock";
@@ -17,6 +18,11 @@ export async function saveReservation(input: {
   depositReference?: string;
   note?: string;
 }) {
+  if (isLanClient()) {
+    const resId = await lanRpc<string>("saveReservation", input);
+    bumpLanRefresh();
+    return resId;
+  }
   if (!Number.isSafeInteger(input.quantity) || input.quantity <= 0) throw new Error("Quantité invalide.");
   const expires = new Date(input.expiresAt);
   if (Number.isNaN(expires.getTime()) || expires <= new Date()) throw new Error("Choisissez une échéance future.");
@@ -81,6 +87,11 @@ export async function saveReservation(input: {
 }
 
 export async function cancelReservation(id: string) {
+  if (isLanClient()) {
+    await lanRpc("cancelReservation", { id });
+    bumpLanRefresh();
+    return;
+  }
   await db.transaction("rw", db.reservations, db.products, db.movements, async () => {
     const reservation = await db.reservations.get(id);
     if (!reservation || reservation.status !== "active") return;
@@ -104,6 +115,7 @@ export async function cancelReservation(id: string) {
 }
 
 export async function expireReservations(now = new Date().toISOString()) {
+  if (isLanClient()) return 0;
   const expired = await db.reservations
     .where("status")
     .equals("active")

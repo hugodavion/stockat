@@ -11,9 +11,11 @@ import {
 } from "react";
 import { bumpInventory, db, ensureSettings, inventoryBus } from "@/lib/db";
 import { buildRows, buildStats } from "@/lib/stock";
-import { closePastDays } from "@/lib/closuresStore";
+import { closePastDays, setLanClosuresCache } from "@/lib/closuresStore";
 import { expireReservations } from "@/lib/reservations";
+import { getLocalDevicePrefs, isLanClient, lanEvents, lanFetchState, type LanStateSnapshot } from "@/lib/lanClient";
 import type {
+  DayClosure,
   InventoryStats,
   InventoryCount,
   InventorySession,
@@ -27,6 +29,7 @@ import type {
   RestorationCost,
   Sale,
   Settings,
+  WebOrder,
 } from "@/lib/types";
 
 export type MovementPreset = {
@@ -79,6 +82,10 @@ type InventoryContextValue = {
   restorationCosts: RestorationCost[];
   inventorySessions: InventorySession[];
   inventoryCounts: InventoryCount[];
+  closures: DayClosure[];
+  webOrders: WebOrder[];
+  webSyncState: LanStateSnapshot["webSync"] | null;
+  lanDisconnected: boolean;
   settings: Settings | undefined;
   rows: ProductRow[];
   stats: InventoryStats;
@@ -113,6 +120,10 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   const [restorationCosts, setRestorationCosts] = useState<RestorationCost[]>([]);
   const [inventorySessions, setInventorySessions] = useState<InventorySession[]>([]);
   const [inventoryCounts, setInventoryCounts] = useState<InventoryCount[]>([]);
+  const [closures, setClosures] = useState<DayClosure[]>([]);
+  const [webOrders, setWebOrders] = useState<WebOrder[]>([]);
+  const [webSyncState, setWebSyncState] = useState<LanStateSnapshot["webSync"] | null>(null);
+  const [lanDisconnected, setLanDisconnected] = useState(false);
   const [settings, setSettings] = useState<Settings | undefined>();
   const [ready, setReady] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -167,7 +178,62 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
+    const lanMode = isLanClient();
+    let inFlight = false;
+    let pendingReload = false;
+
+    async function loadLan() {
+      if (inFlight) {
+        pendingReload = true;
+        return;
+      }
+      inFlight = true;
+      try {
+        const snap = await lanFetchState();
+        if (cancelled) return;
+        const local = getLocalDevicePrefs();
+        const mergedSettings: Settings = {
+          ...snap.settings,
+          articlesView: local.articlesView ?? "cartes",
+          textSize: local.textSize ?? "normal",
+        };
+        setLanClosuresCache(mergedSettings.closeDays === true, snap.closures);
+        setProducts(snap.products);
+        setMovements(snap.movements);
+        setSettings((previous) =>
+          previous && JSON.stringify(previous) === JSON.stringify(mergedSettings) ? previous : mergedSettings,
+        );
+        setParties(snap.parties);
+        setSales(snap.sales);
+        setReservations(snap.reservations);
+        setRestorationCosts(snap.restorationCosts);
+        setInventorySessions(snap.inventorySessions);
+        setInventoryCounts(snap.inventoryCounts);
+        setClosures(snap.closures);
+        setWebOrders(snap.webOrders);
+        setWebSyncState(snap.webSync);
+        setLanDisconnected(false);
+        setBootError(null);
+        setReady(true);
+      } catch (error) {
+        if (cancelled) return;
+        setLanDisconnected(true);
+        setBootError(error instanceof Error ? error.message : "Impossible de joindre l’ordinateur.");
+        setReady(true);
+      } finally {
+        inFlight = false;
+        if (pendingReload && !cancelled) {
+          pendingReload = false;
+          void loadLan();
+        }
+      }
+    }
+
     async function load() {
+      if (lanMode) {
+        await loadLan();
+        return;
+      }
       try {
         const nextSettings = await Promise.race([
           ensureSettings(),
@@ -180,7 +246,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
         await closePastDays().catch((error: unknown) => console.error(error));
         const [
           nextProducts, nextMovements, nextParties, nextSales, nextReservations, nextCosts,
-          nextSessions, nextCounts,
+          nextSessions, nextCounts, nextClosures, nextWebOrders,
         ] = await Promise.all([
           db.products.toArray(),
           db.movements.toArray(),
@@ -190,6 +256,8 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
           db.restorationCosts.toArray(),
           db.inventorySessions.toArray(),
           db.inventoryCounts.toArray(),
+          db.closures.toArray(),
+          db.webOrders.toArray(),
         ]);
         if (cancelled) return;
         setProducts(nextProducts);
@@ -204,6 +272,8 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
         setRestorationCosts(nextCosts);
         setInventorySessions(nextSessions);
         setInventoryCounts(nextCounts);
+        setClosures(nextClosures);
+        setWebOrders(nextWebOrders);
         setBootError(null);
         setReady(true);
       } catch (error) {
@@ -217,14 +287,33 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
         setReady(true);
       }
     }
+
     void load();
     const onChange = () => {
       void load();
     };
     inventoryBus.addEventListener("change", onChange);
+    lanEvents.addEventListener("change", onChange);
+
+    let sse: EventSource | null = null;
+    if (lanMode && typeof EventSource !== "undefined") {
+      sse = new EventSource("/api/lan/events");
+      sse.addEventListener("open", () => {
+        if (!cancelled) setLanDisconnected(false);
+      });
+      sse.addEventListener("change", () => {
+        void loadLan();
+      });
+      sse.addEventListener("error", () => {
+        if (!cancelled) setLanDisconnected(true);
+      });
+    }
+
     return () => {
       cancelled = true;
       inventoryBus.removeEventListener("change", onChange);
+      lanEvents.removeEventListener("change", onChange);
+      sse?.close();
     };
   }, []);
 
@@ -289,6 +378,10 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       restorationCosts,
       inventorySessions,
       inventoryCounts,
+      closures,
+      webOrders,
+      webSyncState,
+      lanDisconnected,
       settings,
       rows,
       stats,
@@ -341,6 +434,10 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       restorationCosts,
       inventorySessions,
       inventoryCounts,
+      closures,
+      webOrders,
+      webSyncState,
+      lanDisconnected,
       settings,
       rows,
       stats,

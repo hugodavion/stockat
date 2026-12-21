@@ -1,4 +1,5 @@
 import { bumpInventory, db } from "@/lib/db";
+import { bumpLanRefresh, isLanClient, lanRpc } from "@/lib/lanClient";
 import { newId, nowIso } from "@/lib/format";
 import { settingsSnapshot } from "@/lib/movements";
 import { syncProductStatus } from "@/lib/status";
@@ -11,6 +12,11 @@ export async function startInventorySession(input: {
   productIds: string[];
   note?: string;
 }) {
+  if (isLanClient()) {
+    const id = await lanRpc<string>("startInventorySession", input);
+    bumpLanRefresh();
+    return id;
+  }
   if (!input.productIds.length) throw new Error("Aucun article à inventorier.");
   const id = newId();
   const stamp = nowIso();
@@ -44,6 +50,11 @@ export async function startInventorySession(input: {
 }
 
 export async function recordInventoryCount(sessionId: string, productId: string, counted: number, note = "") {
+  if (isLanClient()) {
+    await lanRpc("recordInventoryCount", { sessionId, productId, counted, note });
+    bumpLanRefresh();
+    return;
+  }
   if (!Number.isSafeInteger(counted) || counted < 0) throw new Error("Le comptage doit être un entier positif ou nul.");
   const row = await db.inventoryCounts.where("[sessionId+productId]").equals([sessionId, productId]).first();
   if (!row) throw new Error("Ligne d’inventaire introuvable.");
@@ -57,6 +68,11 @@ export async function recordInventoryCount(sessionId: string, productId: string,
 }
 
 export async function completeInventorySession(sessionId: string) {
+  if (isLanClient()) {
+    await lanRpc("completeInventorySession", { sessionId });
+    bumpLanRefresh();
+    return;
+  }
   await db.transaction("rw", [db.inventorySessions, db.inventoryCounts, db.movements, db.products, db.settings], async () => {
     const session = await db.inventorySessions.get(sessionId);
     if (!session || session.status !== "draft") throw new Error("Session d’inventaire introuvable.");
@@ -111,6 +127,11 @@ export async function completeInventorySession(sessionId: string) {
 }
 
 export async function cancelInventorySession(sessionId: string) {
+  if (isLanClient()) {
+    await lanRpc("cancelInventorySession", { sessionId });
+    bumpLanRefresh();
+    return;
+  }
   const session = await db.inventorySessions.get(sessionId);
   if (!session || session.status !== "draft") return;
   await db.inventorySessions.update(sessionId, {
@@ -128,6 +149,11 @@ export async function completeInventoryWithCounts(
   sessionId: string,
   entries: { productId: string; counted: number; note?: string }[],
 ): Promise<void> {
+  if (isLanClient()) {
+    await lanRpc("completeInventoryWithCounts", { sessionId, entries });
+    bumpLanRefresh();
+    return;
+  }
   for (const entry of entries) {
     if (!Number.isSafeInteger(entry.counted) || entry.counted < 0) {
       throw new Error("Le comptage doit être un entier positif ou nul.");

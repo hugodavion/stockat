@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { bumpLanRefresh, isLanClient, lanRpc } from "@/lib/lanClient";
 import { nowIso } from "@/lib/format";
 import { stockOf } from "@/lib/stock";
 import type { ProductStatus } from "@/lib/types";
@@ -23,6 +24,11 @@ export function nextStatus(current: ProductStatus, available: number): ProductSt
 }
 
 export async function syncProductStatus(productId: string) {
+  if (isLanClient()) {
+    await lanRpc("syncProductStatus", { productId });
+    bumpLanRefresh();
+    return;
+  }
   const product = await db.products.get(productId);
   if (!product) return;
   const movements = await db.movements.where("productId").equals(productId).toArray();

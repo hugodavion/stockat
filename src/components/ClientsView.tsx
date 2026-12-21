@@ -6,7 +6,7 @@ import { confirmAction } from "@/components/ConfirmHost";
 import { useInventory } from "@/hooks/useInventory";
 import { useInventoryContext } from "@/components/InventoryProvider";
 import { deleteParty, saveParty } from "@/lib/parties";
-import { formatDate, money, newId } from "@/lib/format";
+import { formatDate, money, newId, nowIso } from "@/lib/format";
 import type { Party, PartyKind } from "@/lib/types";
 
 export function ClientsView() {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { drainLanRpc } from "@/components/LanHostBridge";
 import { exportBackup, syncDesktopPhotos } from "@/lib/backup";
 import { inventoryBus } from "@/lib/db";
 import { closePastDays } from "@/lib/closuresStore";
@@ -83,6 +84,7 @@ export function DesktopBackup({ settings, ready }: { settings?: Settings; ready:
     const onBeforeClose = async () => {
       window.clearTimeout(timer);
       try {
+        await drainLanRpc(5_000);
         if (currentSave) await currentSave;
         // Like the other automatic backups, without the photos: they are already
         // copied one by one as files next to it, and the restore reads them back

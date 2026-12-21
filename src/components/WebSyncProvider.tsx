@@ -1,8 +1,10 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useInventory } from "@/hooks/useInventory";
 import { inventoryBus } from "@/lib/db";
 import type { WebSyncConfig } from "@/lib/desktop";
+import { bumpLanRefresh, isLanClient, lanRpc } from "@/lib/lanClient";
 import {
   dismissWebOrder,
   listWebOrderConflicts,
@@ -82,38 +84,62 @@ function createIpcTransport(): WebSyncTransport | null {
 }
 
 export function WebSyncProvider({ children }: { children: ReactNode }) {
-  const [config, setConfig] = useState<WebSyncConfig | null>(null);
-  const [syncing, setSyncing] = useState(false);
-  const [conflicts, setConflicts] = useState<WebOrder[]>([]);
+  const { webOrders, webSyncState } = useInventory();
+  const [localConfig, setLocalConfig] = useState<WebSyncConfig | null>(null);
+  const [localSyncing, setLocalSyncing] = useState(false);
+  const [localConflicts, setLocalConflicts] = useState<WebOrder[]>([]);
   const [lastResult, setLastResult] = useState<WebSyncCycleResult | null>(null);
   const closingRef = useRef(false);
+  const lanMode = isLanClient();
+
+  const lanConflicts = useMemo(
+    () =>
+      webOrders
+        .filter((row) => row.status === "conflict")
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    [webOrders],
+  );
+
+  const config = lanMode ? webSyncState?.config ?? null : localConfig;
+  const syncing = lanMode ? Boolean(webSyncState?.syncing) : localSyncing;
+  const conflicts = lanMode ? lanConflicts : localConflicts;
 
   const refreshConflicts = useCallback(async () => {
+    if (isLanClient()) return;
     try {
-      setConflicts(await listWebOrderConflicts());
+      setLocalConflicts(await listWebOrderConflicts());
     } catch {
       // IndexedDB not ready yet.
     }
   }, []);
 
   const refreshConfig = useCallback(async () => {
+    if (isLanClient()) {
+      bumpLanRefresh();
+      return;
+    }
     const getter = window.stockat?.webSyncGetConfig;
     if (!getter) {
-      setConfig(null);
+      setLocalConfig(null);
       return;
     }
     try {
-      setConfig(await getter());
+      setLocalConfig(await getter());
     } catch {
-      setConfig(null);
+      setLocalConfig(null);
     }
   }, []);
 
   const syncNow = useCallback(async (): Promise<WebSyncCycleResult | null> => {
+    if (isLanClient()) {
+      await lanRpc("webSyncNow");
+      bumpLanRefresh();
+      return null;
+    }
     if (closingRef.current) return null;
     const transport = createIpcTransport();
     if (!transport) return null;
-    setSyncing(true);
+    setLocalSyncing(true);
     try {
       const result = await runWebSyncCycle(transport);
       if (!result.skipped) {
@@ -122,23 +148,28 @@ export function WebSyncProvider({ children }: { children: ReactNode }) {
           lastSyncAt: result.syncedAt,
           lastSyncError: "",
         });
-        if (saved) setConfig(saved);
+        if (saved) setLocalConfig(saved);
       }
       await refreshConflicts();
       return result;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Erreur de synchronisation.";
       const saved = await window.stockat?.webSyncSaveStatus?.({ lastSyncError: message });
-      if (saved) setConfig(saved);
+      if (saved) setLocalConfig(saved);
       await refreshConflicts();
       return null;
     } finally {
-      setSyncing(false);
+      setLocalSyncing(false);
     }
   }, [refreshConflicts]);
 
   const retryConflict = useCallback(
     async (externalOrderId: string) => {
+      if (isLanClient()) {
+        const res = await lanRpc<ImportWebOrderResult | null>("webSyncRetryConflict", { externalOrderId });
+        bumpLanRefresh();
+        return res;
+      }
       const transport = createIpcTransport();
       if (!transport) return null;
       const result = await retryWebOrder(externalOrderId, transport);
@@ -150,6 +181,11 @@ export function WebSyncProvider({ children }: { children: ReactNode }) {
 
   const dismissConflict = useCallback(
     async (externalOrderId: string, reason: string) => {
+      if (isLanClient()) {
+        await lanRpc("webSyncDismissConflict", { externalOrderId, reason });
+        bumpLanRefresh();
+        return;
+      }
       const transport = createIpcTransport();
       if (!transport) return;
       await dismissWebOrder(externalOrderId, reason, transport);
@@ -159,54 +195,73 @@ export function WebSyncProvider({ children }: { children: ReactNode }) {
   );
 
   const resumeAfterRestore = useCallback(async () => {
+    if (isLanClient()) {
+      await lanRpc("webSyncResumeAfterRestore");
+      bumpLanRefresh();
+      return;
+    }
     const setter = window.stockat?.webSyncSetPausedAfterRestore;
     if (!setter) return;
-    setConfig(await setter(false));
+    setLocalConfig(await setter(false));
     await syncNow();
   }, [syncNow]);
 
   useEffect(() => {
+    if (isLanClient()) return;
     let alive = true;
     const getter = window.stockat?.webSyncGetConfig;
     if (getter) {
       void getter()
         .then((next) => {
-          if (alive) setConfig(next);
+          if (alive) setLocalConfig(next);
         })
         .catch(() => {
-          if (alive) setConfig(null);
+          if (alive) setLocalConfig(null);
         });
     }
     void listWebOrderConflicts()
       .then((next) => {
-        if (alive) setConflicts(next);
+        if (alive) setLocalConflicts(next);
       })
       .catch(() => undefined);
     const onInventory = () => {
       void listWebOrderConflicts()
         .then((next) => {
-          if (alive) setConflicts(next);
+          if (alive) setLocalConflicts(next);
         })
         .catch(() => undefined);
+      if (getter) {
+        void getter()
+          .then((next) => {
+            if (alive) setLocalConfig(next);
+          })
+          .catch(() => undefined);
+      }
     };
     const onBeforeClose = () => {
       closingRef.current = true;
     };
+    const onCloseCancelled = () => {
+      closingRef.current = false;
+    };
     inventoryBus.addEventListener("change", onInventory);
     window.addEventListener("stockat:before-close", onBeforeClose);
+    window.addEventListener("stockat:close-cancelled", onCloseCancelled);
     return () => {
       alive = false;
       inventoryBus.removeEventListener("change", onInventory);
       window.removeEventListener("stockat:before-close", onBeforeClose);
+      window.removeEventListener("stockat:close-cancelled", onCloseCancelled);
     };
   }, []);
 
   useEffect(() => {
-    if (!config?.enabled || config.pausedAfterRestore || closingRef.current) return;
+    // Only the PC host runs the periodic auto-sync timer.
+    if (lanMode || !localConfig?.enabled || localConfig.pausedAfterRestore || closingRef.current) return;
     const startupTimer = window.setTimeout(() => {
       void syncNow();
     }, 3_000);
-    const minutes = config.autoSyncMinutes;
+    const minutes = localConfig.autoSyncMinutes;
     const interval =
       minutes > 0
         ? window.setInterval(() => {
@@ -217,7 +272,7 @@ export function WebSyncProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(startupTimer);
       if (interval != null) window.clearInterval(interval);
     };
-  }, [config?.enabled, config?.pausedAfterRestore, config?.autoSyncMinutes, syncNow]);
+  }, [lanMode, localConfig?.enabled, localConfig?.pausedAfterRestore, localConfig?.autoSyncMinutes, syncNow]);
 
   return (
     <WebSyncContext.Provider

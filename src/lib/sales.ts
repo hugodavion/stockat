@@ -1,6 +1,7 @@
 import { dateForSale } from "@/lib/closures";
 import { commissionCents, paidTtcCents } from "@/lib/consignment";
 import { bumpInventory, db } from "@/lib/db";
+import { bumpLanRefresh, isLanClient, lanRpc } from "@/lib/lanClient";
 import { newId, nowIso } from "@/lib/format";
 import { mainMethod, resolvePayments, type PaymentPartInput } from "@/lib/payments";
 import { nextReceiptNumber } from "@/lib/receipts";
@@ -132,6 +133,11 @@ async function findOrCreateClient(rawName: string | undefined): Promise<Party | 
 }
 
 export async function saveSale(input: SaveSaleInput): Promise<string> {
+  if (isLanClient()) {
+    const id = await lanRpc<string>("saveSale", input);
+    bumpLanRefresh();
+    return id;
+  }
   if (!input.lines.length) throw new Error("Ajoutez au moins un article.");
   const merged = new Map<string, SaleLineInput>();
   for (const line of input.lines) {
@@ -315,6 +321,11 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
 }
 
 export async function voidSale(id: string) {
+  if (isLanClient()) {
+    await lanRpc("voidSale", { id });
+    bumpLanRefresh();
+    return;
+  }
   await db.transaction("rw", db.sales, db.movements, db.products, db.reservations, async () => {
     const sale = await db.sales.get(id);
     if (!sale || sale.status === "voided") return;

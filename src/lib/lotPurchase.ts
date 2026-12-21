@@ -1,4 +1,5 @@
 import { bumpInventory, db } from "@/lib/db";
+import { bumpLanRefresh, isLanClient, lanRpc } from "@/lib/lanClient";
 import { newId, nowIso } from "@/lib/format";
 import { splitUnitPrices } from "@/lib/lots";
 import { cleanSellerId, partySnapshot, settingsSnapshot, validDate, validPayment } from "@/lib/movements";
@@ -58,6 +59,11 @@ function unitCosts(totalCents: number, lines: LotLineInput[]): number[] {
 
 /** Records the lot in one transaction and returns its `lotId`. */
 export async function saveLotPurchase(input: SaveLotPurchaseInput): Promise<string> {
+  if (isLanClient()) {
+    const id = await lanRpc<string>("saveLotPurchase", input);
+    bumpLanRefresh();
+    return id;
+  }
   if (!input.lines.length) throw new Error("Ajoutez au moins un objet.");
   for (const line of input.lines) {
     if (!line.name.trim()) throw new Error("Chaque objet doit avoir un nom.");

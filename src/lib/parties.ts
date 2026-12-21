@@ -1,4 +1,5 @@
 import { bumpInventory, db } from "@/lib/db";
+import { bumpLanRefresh, isLanClient, lanRpc } from "@/lib/lanClient";
 import { newId, nowIso } from "@/lib/format";
 import type { Party, PartyKind, SellerIdentity } from "@/lib/types";
 
@@ -27,6 +28,11 @@ export function emptyParty(kind: PartyKind): Omit<Party, "id" | "createdAt" | "u
 }
 
 export async function upsertParty(kind: PartyKind, name: string): Promise<string | undefined> {
+  if (isLanClient()) {
+    const id = await lanRpc<string | undefined>("upsertParty", { kind, name });
+    bumpLanRefresh();
+    return id;
+  }
   const trimmed = name.trim().replace(/\s+/g, " ");
   if (!trimmed) return undefined;
   const existing = await db.parties
@@ -54,6 +60,11 @@ export async function upsertParty(kind: PartyKind, name: string): Promise<string
 
 /** Creates or updates a party card while checking duplicates freshly inside Dexie. */
 export async function saveParty(input: SavePartyInput): Promise<Party> {
+  if (isLanClient()) {
+    const saved = await lanRpc<Party>("saveParty", input);
+    bumpLanRefresh();
+    return saved;
+  }
   const name = input.name.trim();
   if (!name) throw new Error("Le nom est obligatoire.");
   const normalized = name.replace(/\s+/g, " ").toLocaleLowerCase("fr");
@@ -95,6 +106,11 @@ export async function saveParty(input: SavePartyInput): Promise<Party> {
 
 /** Deletes a party card after checking active reservations and consignment locks freshly in Dexie. */
 export async function deleteParty(partyId: string): Promise<void> {
+  if (isLanClient()) {
+    await lanRpc("deleteParty", { partyId });
+    bumpLanRefresh();
+    return;
+  }
   await db.transaction("rw", [db.parties, db.movements, db.sales, db.reservations, db.products], async () => {
     const activeReservations = await db.reservations
       .where("partyId")
@@ -119,6 +135,11 @@ export async function deleteParty(partyId: string): Promise<void> {
 
 /** Marks a product as already signaled to a client's wish list. */
 export async function markWishNotified(partyId: string, productId: string): Promise<void> {
+  if (isLanClient()) {
+    await lanRpc("markWishNotified", { partyId, productId });
+    bumpLanRefresh();
+    return;
+  }
   await db.transaction("rw", db.parties, async () => {
     const party = await db.parties.get(partyId);
     if (!party) return;

@@ -1,6 +1,7 @@
 import { cleanExtra } from "@/lib/customFields";
 import { bumpInventory, db } from "@/lib/db";
 import { fromDateInput, newId, nowIso, parseAmount, parseQty } from "@/lib/format";
+import { bumpLanRefresh, isLanClient, lanRpc } from "@/lib/lanClient";
 import { settingsSnapshot } from "@/lib/movements";
 import { forgetPhoto, photoIdsOf, rememberPhoto } from "@/lib/photos";
 import { nextRegisterNumber } from "@/lib/purchaseRegister";
@@ -51,6 +52,18 @@ export async function saveProductForm({
   photos,
   customFields,
 }: SaveProductInput): Promise<Product> {
+  if (isLanClient()) {
+    const saved = await lanRpc<Product>("saveProductFormLan", {
+      form,
+      referenceValue,
+      existingId: existing?.id,
+      photos: photos.map((item) =>
+        item.isNew ? { id: item.id, isNew: true, dataUrl: item.dataUrl } : { id: item.id, isNew: false },
+      ),
+    });
+    bumpLanRefresh();
+    return saved;
+  }
   const name = form.name.trim();
   if (!name) throw new Error("Le nom est obligatoire.");
 
@@ -177,6 +190,11 @@ export async function saveProductForm({
 
 /** Archives or restores an existing product and refreshes inventory listeners. */
 export async function setProductArchived(productId: string, archived: boolean): Promise<void> {
+  if (isLanClient()) {
+    await lanRpc("setProductArchived", { productId, archived });
+    bumpLanRefresh();
+    return;
+  }
   await db.products.update(productId, { archived: archived ? 1 : 0, updatedAt: nowIso() });
   bumpInventory();
 }

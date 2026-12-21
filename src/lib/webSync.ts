@@ -1,5 +1,6 @@
 import { isDayClosed } from "@/lib/closures";
 import { bumpInventory, db } from "@/lib/db";
+import { bumpLanRefresh, isLanClient, lanRpc } from "@/lib/lanClient";
 import { nowIso } from "@/lib/format";
 import { loadPhoto, photoIdsOf } from "@/lib/photos";
 import { rayonOf } from "@/lib/rayons";
@@ -683,6 +684,11 @@ export type BulkPublishResult = {
  * When publishing (`true`), skips archived items and items with `salePrice <= 0`.
  */
 export async function setProductsWebPublished(ids: string[], published: boolean): Promise<BulkPublishResult> {
+  if (isLanClient()) {
+    const res = await lanRpc<BulkPublishResult>("setProductsWebPublished", { ids, published });
+    bumpLanRefresh();
+    return res;
+  }
   const uniqueIds = [...new Set(ids)];
   let updated = 0;
   let skippedZeroPrice = 0;
@@ -718,6 +724,11 @@ export async function setProductsWebPublished(ids: string[], published: boolean)
 
 /** Publishes all non-archived products currently in stock with a sale price > 0 €. */
 export async function publishAllSellableProducts(): Promise<BulkPublishResult> {
+  if (isLanClient()) {
+    const res = await lanRpc<BulkPublishResult>("publishAllSellableProducts");
+    bumpLanRefresh();
+    return res;
+  }
   const [products, movements, reservations] = await Promise.all([
     db.products.toArray(),
     db.movements.toArray(),

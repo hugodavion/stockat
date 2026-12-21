@@ -1,4 +1,5 @@
 import { bumpInventory, db } from "@/lib/db";
+import { bumpLanRefresh, isLanClient, lanRpc } from "@/lib/lanClient";
 import { newId, nowIso } from "@/lib/format";
 import { stockOf } from "@/lib/stock";
 import type { RestorationCost } from "@/lib/types";
@@ -10,6 +11,11 @@ export async function addRestorationCost(input: {
   description: string;
   amount: number;
 }) {
+  if (isLanClient()) {
+    const id = await lanRpc<string>("addRestorationCost", input);
+    bumpLanRefresh();
+    return id;
+  }
   if (!Number.isFinite(input.amount) || input.amount <= 0) throw new Error("Le coût doit être supérieur à zéro.");
   const stamp = nowIso();
   const cost: RestorationCost = {
@@ -32,6 +38,11 @@ export async function addRestorationCost(input: {
 }
 
 export async function voidRestorationCost(id: string) {
+  if (isLanClient()) {
+    await lanRpc("voidRestorationCost", { id });
+    bumpLanRefresh();
+    return;
+  }
   await db.transaction("rw", db.restorationCosts, db.products, db.movements, async () => {
     const cost = await db.restorationCosts.get(id);
     if (!cost || cost.voidedAt) return;
