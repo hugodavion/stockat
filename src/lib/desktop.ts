@@ -59,6 +59,45 @@ type StockatDesktop = {
   webSyncRequest?: (req: WebSyncIpcRequest) => Promise<{ ok: boolean; status: number; data?: unknown; error?: string }>;
   webSyncSetPausedAfterRestore?: (paused: boolean) => Promise<WebSyncConfig>;
   webSyncSaveStatus?: (status: { lastSyncAt?: string; lastSyncError?: string }) => Promise<WebSyncConfig>;
+  lanGetState?: () => Promise<LanAccessState>;
+  lanStart?: () => Promise<LanAccessState>;
+  lanStop?: () => Promise<LanAccessState>;
+  lanSetAutoStart?: (autoStart: boolean) => Promise<LanAccessState>;
+  lanCreatePairing?: () => Promise<LanPairingInfo>;
+  lanRevokeDevice?: (id: string) => Promise<LanAccessState>;
+  lanRevokeAll?: () => Promise<LanAccessState>;
+  lanNotifyChange?: () => Promise<void>;
+  onLanRequest?: (
+    handler: (message: { id: string; channel: string; payload: unknown }) => Promise<unknown> | unknown,
+  ) => () => void;
+};
+
+export type LanDeviceInfo = {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+};
+
+export type LanAccessState = {
+  enabled: boolean;
+  autoStart: boolean;
+  running: boolean;
+  port: number;
+  addresses: string[];
+  urls: string[];
+  devices: LanDeviceInfo[];
+  activeConnections: number;
+};
+
+export type LanPairingInfo = {
+  pin: string;
+  token: string;
+  expiresAt: string;
+  port: number;
+  addresses: string[];
+  urls: string[];
 };
 
 export type WebSyncConfig = {

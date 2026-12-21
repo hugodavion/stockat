@@ -20,6 +20,7 @@ const {
   registerExternalDriveIpc,
 } = require("./ipcHandlers.cjs");
 const { registerPhotoLanIpc } = require("./photoLanIpc.cjs");
+const { registerLanAccessIpc } = require("./lanAccessIpc.cjs");
 const { registerWebSyncIpc } = require("./webSync.cjs");
 const { acquireSingleInstanceLockWithRetry, shouldTakeover } = require("./singleInstance.cjs");
 const updater = require("./updater.cjs");
@@ -211,6 +212,7 @@ registerAppIpc({
   },
 });
 const { stopPhotoLan } = registerPhotoLanIpc({ getMainWindow });
+const lanAccess = registerLanAccessIpc({ getMainWindow, setBackgroundThrottling });
 registerWebSyncIpc();
 
 // Kept unchanged so existing users keep their profile and IndexedDB database.
@@ -238,6 +240,7 @@ async function startMain() {
         app.quit();
         return;
       }
+      void lanAccess.stop();
       if (!closeRequested) mainWindow.close();
       return;
     }
@@ -252,9 +255,11 @@ async function startMain() {
   await app.whenReady();
   Menu.setApplicationMenu(null);
   await boot();
+  void lanAccess.startIfAuto();
   updater.start(sendUpdateState);
   app.on("before-quit", () => {
     void stopPhotoLan();
+    void lanAccess.stop();
   });
   app.on("window-all-closed", () => app.quit());
   // A downloaded update installs on exit (final backup already completed).
