@@ -1,5 +1,6 @@
 import { forgetClosingCheck } from "@/lib/closuresStore";
 import { bumpInventory, db } from "@/lib/db";
+import { withMaintenanceLock } from "@/lib/maintenanceLock";
 import { numberUnnumberedPurchases } from "@/lib/purchaseRegister";
 import { withSettings } from "@/lib/settings";
 import {
@@ -75,10 +76,11 @@ export function validateBackup(input: unknown): BackupFile {
 }
 
 export async function importBackup(value: unknown) {
-  // The data is replaced: the next closing check must read the whole book.
-  forgetClosingCheck();
-  assertBackup(value);
-  const data = value;
+  return withMaintenanceLock("restauration de sauvegarde", async () => {
+    // The data is replaced: the next closing check must read the whole book.
+    forgetClosingCheck();
+    assertBackup(value);
+    const data = value;
   const parties = normalizeParties(data.parties);
   const products = data.products.map(normalizeProduct);
   const photos = await collectPhotos(products, Array.isArray(data.photos) ? data.photos : []);
@@ -149,25 +151,28 @@ export async function importBackup(value: unknown) {
   });
   pauseWebSyncAfterDataReplace();
   bumpInventory();
+  });
 }
 
 export async function resetAll() {
-  // The data is replaced: the next closing check must read the whole book.
-  forgetClosingCheck();
-  await db.transaction("rw", ALL_TABLES(), async () => {
-    await db.photos.clear();
-    await db.products.clear();
-    await db.movements.clear();
-    await db.settings.clear();
-    await db.parties.clear();
-    await db.sales.clear();
-    await db.reservations.clear();
-    await db.restorationCosts.clear();
-    await db.inventorySessions.clear();
-    await db.inventoryCounts.clear();
-    await db.closures.clear();
-    await db.webOrders.clear();
+  return withMaintenanceLock("effacement des données", async () => {
+    // The data is replaced: the next closing check must read the whole book.
+    forgetClosingCheck();
+    await db.transaction("rw", ALL_TABLES(), async () => {
+      await db.photos.clear();
+      await db.products.clear();
+      await db.movements.clear();
+      await db.settings.clear();
+      await db.parties.clear();
+      await db.sales.clear();
+      await db.reservations.clear();
+      await db.restorationCosts.clear();
+      await db.inventorySessions.clear();
+      await db.inventoryCounts.clear();
+      await db.closures.clear();
+      await db.webOrders.clear();
+    });
+    pauseWebSyncAfterDataReplace();
+    bumpInventory();
   });
-  pauseWebSyncAfterDataReplace();
-  bumpInventory();
 }

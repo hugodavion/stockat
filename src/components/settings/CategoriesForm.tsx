@@ -3,17 +3,16 @@
 import { useState } from "react";
 import { Button } from "@/components/ui";
 import { confirmAction } from "@/components/ConfirmHost";
-import { bumpInventory, db, saveSettings } from "@/lib/db";
+import { saveSettings } from "@/lib/db";
+import { removeCategory, renameCategory } from "@/lib/categoriesStore";
 import { categoryList, cleanCategory, MAX_CATEGORY_LENGTH } from "@/lib/categories";
 import { MAX_RAYONS } from "@/lib/settings";
-import { nowIso } from "@/lib/format";
 import {
   hasClothingRayon,
   moveCategory,
   rayonList,
   rayonOf,
   removeRayon,
-  renameCategoryRayon,
   renameRayon,
   withClothingRayon,
 } from "@/lib/rayons";
@@ -57,12 +56,6 @@ export function CategoriesForm({
     }
   }
 
-  async function moveProducts(from: string, to: string) {
-    const updatedAt = nowIso();
-    await db.products.where("category").equals(from).modify({ category: to, updatedAt });
-    bumpInventory();
-  }
-
   function add() {
     const name = cleanCategory(draft);
     if (!name) return setError("Donnez un nom à la catégorie.");
@@ -92,18 +85,9 @@ export function CategoriesForm({
       ) {
         return "Renommage annulé.";
       }
-      const target = merged ?? to;
-      await moveProducts(from, target);
-      const next = merged
-        ? list.filter((item) => item !== from)
-        : list.map((item) => (item === from ? target : item));
-      // A renamed category stays in its rayon; a merged one takes the rayon of the one it joins.
-      await saveSettings({
-        categories: next,
-        ...(merged ? moveCategory(settings, from, rayons[0]) : renameCategoryRayon(settings, from, target)),
-      });
+      const { count: movedCount, target } = await renameCategory(from, to);
       setEditing(null);
-      return `« ${from} » devient « ${target} » (${count} article${count > 1 ? "s" : ""} mis à jour).`;
+      return `« ${from} » devient « ${target} » (${movedCount} article${movedCount > 1 ? "s" : ""} mis à jour).`;
     });
   }
 
@@ -121,10 +105,7 @@ export function CategoriesForm({
       ) {
         return "Suppression annulée.";
       }
-      if (count > 0) await moveProducts(name, FALLBACK_CATEGORY);
-      const next = list.filter((item) => item !== name);
-      if (!next.includes(FALLBACK_CATEGORY)) next.push(FALLBACK_CATEGORY);
-      await saveSettings({ categories: next, ...moveCategory(settings, name, rayons[0]) });
+      await removeCategory(name);
       return `Catégorie « ${name} » retirée.`;
     });
   }

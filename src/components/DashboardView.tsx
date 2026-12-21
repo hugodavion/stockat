@@ -8,13 +8,13 @@ import { useInventory } from "@/hooks/useInventory";
 import { VatQuestion } from "@/components/VatQuestion";
 import { needsVatQuestion } from "@/lib/vatQuestion";
 import { REASON_LABEL, TYPE_LABEL } from "@/lib/categories";
-import { formatDate, formatDateLong, isSameMonth, isSameYear, money, qty, nowIso } from "@/lib/format";
+import { formatDate, formatDateLong, isSameMonth, isSameYear, money, qty } from "@/lib/format";
 import { deliveryOf } from "@/lib/settlement";
 import { daysSince, DEFAULT_DORMANT_DAYS, saleCost } from "@/lib/stock";
 import { formatAge } from "@/lib/format-age";
 import { wishMatches } from "@/lib/clients";
 import { pendingDeliveries, reservationsEndingSoon, todaySales } from "@/lib/dashboard";
-import { bumpInventory, db } from "@/lib/db";
+import { markWishNotified } from "@/lib/parties";
 import { MARGIN_MODES, marginLabel, marginModeOf, pickMargin, revenueParts } from "@/lib/margin";
 
 export function DashboardView() {
@@ -28,13 +28,7 @@ export function DashboardView() {
   const matches = wishMatches(parties, rows);
 
   async function markNotified(partyId: string, productId: string) {
-    const party = parties.find((item) => item.id === partyId);
-    if (!party) return;
-    await db.parties.update(partyId, {
-      notifiedProductIds: [...(party.notifiedProductIds ?? []), productId],
-      updatedAt: nowIso(),
-    });
-    bumpInventory();
+    await markWishNotified(partyId, productId);
   }
   const marginMode = marginModeOf(settings);
   const { openMovement, openProduct, openReceipt } = useInventoryContext();

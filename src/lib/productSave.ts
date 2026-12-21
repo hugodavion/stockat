@@ -6,6 +6,7 @@ import { forgetPhoto, photoIdsOf, rememberPhoto } from "@/lib/photos";
 import { nextRegisterNumber } from "@/lib/purchaseRegister";
 import { normalizeReference } from "@/lib/reference";
 import { nextStatus } from "@/lib/status";
+import { stockOf } from "@/lib/stock";
 import { vatFieldsOf } from "@/lib/vat";
 import type { CustomField, Movement, Party, Product, Settings } from "@/lib/types";
 import type { FormPhoto, ProductFormState } from "@/components/product/productFormState";
@@ -167,7 +168,9 @@ export async function saveProductForm({
     });
   }
 
-  for (const photo of photos) rememberPhoto(photo.id, photo.dataUrl);
+  for (const photo of photos) {
+    if (photo.isNew && photo.dataUrl) rememberPhoto(photo.id, photo.dataUrl);
+  }
   bumpInventory();
   return payload;
 }
@@ -176,4 +179,51 @@ export async function saveProductForm({
 export async function setProductArchived(productId: string, archived: boolean): Promise<void> {
   await db.products.update(productId, { archived: archived ? 1 : 0, updatedAt: nowIso() });
   bumpInventory();
+}
+
+export type LanPhotoInput = { id: string; isNew: boolean; dataUrl?: string };
+
+/**
+ * Host-side product save for LAN clients: reads fresh products, parties, movements,
+ * settings, and existing product from Dexie, preserves unchanged photos without
+ * caching non-data URLs, and only remembers newly uploaded data URLs.
+ */
+export async function saveProductFormLan(input: {
+  form: ProductFormState;
+  referenceValue: string;
+  existingId?: string;
+  photos: LanPhotoInput[];
+}): Promise<Product> {
+  const [products, parties, settings, existing, historyMoves] = await Promise.all([
+    db.products.toArray(),
+    db.parties.toArray(),
+    db.settings.get("main"),
+    input.existingId ? db.products.get(input.existingId) : Promise.resolve(undefined),
+    input.existingId ? db.movements.where("productId").equals(input.existingId).toArray() : Promise.resolve([]),
+  ]);
+  const safePhotos: FormPhoto[] = [];
+  for (const photo of input.photos) {
+    if (photo.isNew) {
+      if (!photo.dataUrl || !/^data:image\/(jpeg|png|webp);base64,/i.test(photo.dataUrl)) {
+        throw new Error("Format de photo invalide.");
+      }
+      safePhotos.push({ id: photo.id, isNew: true, dataUrl: photo.dataUrl });
+    } else {
+      safePhotos.push({ id: photo.id, isNew: false, dataUrl: "" });
+    }
+  }
+  const availableStock = existing ? stockOf(existing, historyMoves).available : undefined;
+  const saved = await saveProductForm({
+    form: input.form,
+    referenceValue: input.referenceValue,
+    existing,
+    products,
+    parties,
+    historyCount: historyMoves.length,
+    availableStock,
+    settings,
+    photos: safePhotos,
+    customFields: settings?.customFields ?? [],
+  });
+  return saved;
 }
