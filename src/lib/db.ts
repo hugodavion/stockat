@@ -16,6 +16,7 @@ import type {
   Sale,
   Settings,
   Photo,
+  WebOrder,
 } from "@/lib/types";
 
 export class InventoryDB extends Dexie {
@@ -30,6 +31,7 @@ export class InventoryDB extends Dexie {
   inventorySessions!: Table<InventorySession, string>;
   inventoryCounts!: Table<InventoryCount, string>;
   closures!: Table<DayClosure, string>;
+  webOrders!: Table<WebOrder, string>;
 
   constructor(name = "comptoir-atelier") {
     super(name);
@@ -237,6 +239,12 @@ export class InventoryDB extends Dexie {
     // v7 (1.5.0): day closures of the receipts book (optional setting). Only a
     // new table: nothing existing is touched, closures are made at startup.
     this.version(7).stores({ closures: "id, day" });
+    // v8: optional web sync support (externalOrderId indexes + webOrders table).
+    this.version(8).stores({
+      sales: "id, receiptNumber, date, partyId, status, paymentMethod, deliveryStatus, externalOrderId, [partyId+date]",
+      reservations: "id, productId, partyId, status, expiresAt, externalOrderId, [productId+status], [partyId+createdAt]",
+      webOrders: "externalOrderId, status, createdAt",
+    });
   }
 }
 
