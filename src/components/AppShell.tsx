@@ -24,6 +24,8 @@ import { PhotoPhone } from "@/components/PhotoPhone";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { WebSyncBanner, WebSyncSiderButton } from "@/components/WebSyncBanner";
 import { WebSyncProvider } from "@/components/WebSyncProvider";
+import { LanHostBridge } from "@/components/LanHostBridge";
+import { bumpLanRefresh, isLanClient, lanLogout } from "@/lib/lanClient";
 import { Button } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
 import { applySavedTheme } from "@/lib/applyTheme";
@@ -42,9 +44,11 @@ const LINKS = [
 
 function ShellInner({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { settings, ready, stats, bootError, rows } = useInventory();
+  const { settings, ready, stats, bootError, rows, lanDisconnected } = useInventory();
   const { openMovement } = useInventoryContext();
   const [scanError, setScanError] = useState("");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [lanClient] = useState(isLanClient);
 
   // Douchette (facultative) : elle tape tres vite la reference puis Entree.
   // Si aucun champ n'est en cours de saisie et aucune fenetre ouverte, on
@@ -126,13 +130,32 @@ function ShellInner({ children }: { children: ReactNode }) {
       <DesktopBackup settings={settings} ready={ready} />
       {/* Weekly copy on a USB key (the first-launch screen returned above). */}
       <ExternalCopyReminder ready={ready} hasData={rows.length > 0} />
-      <aside className="sider">
-        <div className="brand">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/favicon.svg" alt="" aria-hidden="true" className="mark" />
-          <div>
-            <strong>Stockat</strong>
-            <em>{settings?.businessName || "Stock & ventes"}</em>
+      <aside className={`sider${mobileMenuOpen ? " menu-open" : ""}`}>
+        <div className="sider-top">
+          <div className="brand">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/favicon.svg" alt="" aria-hidden="true" className="mark" />
+            <div>
+              <strong>Stockat</strong>
+              <em>{settings?.businessName || "Stock & ventes"}</em>
+            </div>
+          </div>
+          <div className="mobile-quick-actions">
+            <Button variant="exit" onClick={() => openMovement({ type: "sortie", reason: "vente" })}>
+              Vendre
+            </Button>
+            <Button variant="entry" onClick={() => openMovement({ type: "entree", reason: "achat" })}>
+              Achat
+            </Button>
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              aria-expanded={mobileMenuOpen}
+              aria-label="Menu"
+              onClick={() => setMobileMenuOpen((open) => !open)}
+            >
+              {mobileMenuOpen ? "Fermer" : "Menu"}
+            </button>
           </div>
         </div>
         <nav>
@@ -142,6 +165,7 @@ function ShellInner({ children }: { children: ReactNode }) {
               href={link.href}
               className={pathname === link.href ? "active" : ""}
               aria-current={pathname === link.href ? "page" : undefined}
+              onClick={() => setMobileMenuOpen(false)}
             >
               {link.label}
               {link.href === "/articles" && stats.alertCount > 0 ? (
@@ -156,6 +180,11 @@ function ShellInner({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="sider-foot">
+          {lanClient ? (
+            <p className="lan-status-pill" role="status">
+              {lanDisconnected ? "Hors ligne (PC inaccessible)" : "Connecté à l’ordinateur"}
+            </p>
+          ) : null}
           <WebSyncSiderButton />
           <Button variant="exit" onClick={() => openMovement({ type: "sortie", reason: "vente" })}>
             Vendre
@@ -163,11 +192,24 @@ function ShellInner({ children }: { children: ReactNode }) {
           <Button variant="entry" onClick={() => openMovement({ type: "entree", reason: "achat" })}>
             Achat
           </Button>
+          {lanClient ? (
+            <Button type="button" variant="ghost" onClick={() => void lanLogout()}>
+              Déconnecter cet appareil
+            </Button>
+          ) : null}
         </div>
       </aside>
       <main className="main" id="contenu-principal" tabIndex={-1}>
         <UpdateBanner />
         <WebSyncBanner />
+        {lanClient && lanDisconnected ? (
+          <div className="toast" role="alert">
+            <span>L’ordinateur ne répond plus — vérifiez que Stockat est ouvert sur le PC.</span>{" "}
+            <Button type="button" variant="ghost" onClick={() => bumpLanRefresh()}>
+              Réessayer
+            </Button>
+          </div>
+        ) : null}
         {scanError ? (
           <p className="toast" role="alert" onClick={() => setScanError("")}>
             {scanError}
@@ -194,6 +236,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <InventoryProvider>
       <WebSyncProvider>
+        <LanHostBridge />
         <ConfirmHost />
         <ShellInner>{children}</ShellInner>
       </WebSyncProvider>
