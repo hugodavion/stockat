@@ -175,8 +175,12 @@ describe("saveProductForm", () => {
     });
     expect(updated.name).toBe("Fauteuil restauré");
     expect(updated.consignment?.depositId).toBe("d-1");
-    expect(updated.photoIds).toEqual(["ph-keep", "ph-new"]);
+    expect(updated.photoIds).toHaveLength(2);
+    expect(updated.photoIds?.[0]).toBe("ph-keep");
+    const mintedPhotoId = updated.photoIds?.[1] ?? "";
+    expect(mintedPhotoId).toBeTruthy();
+    expect(mintedPhotoId).not.toBe("ph-new");
     expect(await loadPhoto("ph-keep")).toBe(dataUrl);
-    expect(await loadPhoto("ph-new")).toBe("data:image/jpeg;base64,/9j/BBBB");
+    expect(await loadPhoto(mintedPhotoId)).toBe("data:image/jpeg;base64,/9j/BBBB");
   });
 });

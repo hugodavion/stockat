@@ -296,16 +296,26 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     lanEvents.addEventListener("change", onChange);
 
     let sse: EventSource | null = null;
+    let sseOpenedOnce = false;
     if (lanMode && typeof EventSource !== "undefined") {
       sse = new EventSource("/api/lan/events");
       sse.addEventListener("open", () => {
-        if (!cancelled) setLanDisconnected(false);
+        if (cancelled) return;
+        setLanDisconnected(false);
+        if (sseOpenedOnce) {
+          void loadLan();
+        } else {
+          sseOpenedOnce = true;
+        }
       });
       sse.addEventListener("change", () => {
         void loadLan();
       });
       sse.addEventListener("error", () => {
-        if (!cancelled) setLanDisconnected(true);
+        if (cancelled) return;
+        setLanDisconnected(true);
+        // Probe state so a 401 from a revoked session redirects to /pair immediately.
+        void loadLan();
       });
     }
 

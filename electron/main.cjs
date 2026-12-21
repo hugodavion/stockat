@@ -240,7 +240,6 @@ async function startMain() {
         app.quit();
         return;
       }
-      void lanAccess.stop();
       if (!closeRequested) mainWindow.close();
       return;
     }
@@ -255,7 +254,7 @@ async function startMain() {
   await app.whenReady();
   Menu.setApplicationMenu(null);
   await boot();
-  void lanAccess.startIfAuto();
+  void lanAccess.startIfAuto().catch(() => {});
   updater.start(sendUpdateState);
   app.on("before-quit", () => {
     void stopPhotoLan();

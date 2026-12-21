@@ -142,14 +142,14 @@ export async function executeLanRpc(method: string, args: unknown): Promise<unkn
   }
   if (method === "webSyncRetryConflict") {
     const { externalOrderId } = (args ?? {}) as { externalOrderId: string };
-    return latestWebSync.retryConflict(String(externalOrderId));
+    return enqueueDexie(() => latestWebSync.retryConflict(String(externalOrderId)));
   }
   if (method === "webSyncDismissConflict") {
     const { externalOrderId, reason } = (args ?? {}) as { externalOrderId: string; reason: string };
-    return latestWebSync.dismissConflict(String(externalOrderId), String(reason ?? ""));
+    return enqueueDexie(() => latestWebSync.dismissConflict(String(externalOrderId), String(reason ?? "")));
   }
   if (method === "webSyncResumeAfterRestore") {
-    return latestWebSync.resumeAfterRestore();
+    return enqueueDexie(() => latestWebSync.resumeAfterRestore());
   }
 
   const handlers: Record<Exclude<LanRpcMethod, "webSyncNow" | "webSyncRetryConflict" | "webSyncDismissConflict" | "webSyncResumeAfterRestore">, (payload: unknown) => Promise<unknown>> = {

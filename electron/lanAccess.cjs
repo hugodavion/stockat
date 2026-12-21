@@ -138,6 +138,14 @@ function isAllowedHost(hostHeader, boundPort, allowedIps = []) {
   return isAllowedLanIp(hostname);
 }
 
+function safeDecodeURIComponent(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
+
 function parseCookies(header) {
   const out = {};
   if (typeof header !== "string") return out;
@@ -146,7 +154,8 @@ function parseCookies(header) {
     if (idx <= 0) continue;
     const key = part.slice(0, idx).trim();
     const val = part.slice(idx + 1).trim();
-    out[key] = decodeURIComponent(val);
+    const decoded = safeDecodeURIComponent(val);
+    if (decoded !== null) out[key] = decoded;
   }
   return out;
 }
@@ -253,10 +262,14 @@ function createLanSessionStore(storePath, nowFn = () => Date.now()) {
       lastSeenAt: now.toISOString(),
       expiresAt: expires.toISOString(),
     };
-    while (state.devices.length >= MAX_DEVICES) state.devices.shift();
+    const evictedIds = [];
+    while (state.devices.length >= MAX_DEVICES) {
+      const removed = state.devices.shift();
+      if (removed?.id) evictedIds.push(removed.id);
+    }
     state.devices.push(device);
     write(state);
-    return { token, device: publicDevice(device) };
+    return { token, device: publicDevice(device), evictedIds };
   }
 
   function verifyToken(token) {
@@ -506,7 +519,7 @@ function createLanAccessServer(options) {
     }
     if (!pairing || now > pairing.expiresAtMs) {
       pairing = null;
-      recordPairFailure();
+      // Do not increment pairFailures when no active code exists, avoiding unauthenticated lockout DoS.
       sendJson(res, 401, { ok: false, error: "Code expiré. Générez un nouveau code sur l’ordinateur." });
       return;
     }
@@ -520,7 +533,11 @@ function createLanAccessServer(options) {
     // Single-use pairing credential: destroy immediately after success.
     pairing = null;
     pairFailures = 0;
-    const { token, device } = store.createSession(body?.deviceName);
+    const { token, device, evictedIds = [] } = store.createSession(body?.deviceName);
+    for (const evictedId of evictedIds) {
+      closeDeviceSse(evictedId);
+      rpcHits.delete(evictedId);
+    }
     sendJson(res, 200, { ok: true, device }, { "Set-Cookie": buildSessionCookie(token) });
   }
 
@@ -652,8 +669,8 @@ function createLanAccessServer(options) {
 
       const photoMatch = /^\/api\/lan\/photos\/([^/]+)$/.exec(url.pathname);
       if (req.method === "GET" && photoMatch) {
-        const photoId = decodeURIComponent(photoMatch[1]);
-        if (!PHOTO_ID_PATTERN.test(photoId)) {
+        const photoId = safeDecodeURIComponent(photoMatch[1]);
+        if (!photoId || !PHOTO_ID_PATTERN.test(photoId)) {
           sendJson(res, 404, { error: "Photo introuvable." });
           return;
         }
@@ -810,6 +827,8 @@ function createLanAccessServer(options) {
     boundPort = 0;
     onRunningChange(false);
     if (!active) return info();
+    active.closeIdleConnections?.();
+    active.closeAllConnections?.();
     await new Promise((resolve) => active.close(() => resolve()));
     return info();
   }
@@ -817,12 +836,14 @@ function createLanAccessServer(options) {
   function revokeDevice(id) {
     store.revokeDevice(id);
     closeDeviceSse(id);
+    rpcHits.delete(id);
     return info();
   }
 
   function revokeAll() {
     store.revokeAll();
     closeAllSse();
+    rpcHits.clear();
     return info();
   }
 

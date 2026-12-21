@@ -225,7 +225,8 @@ export async function saveProductFormLan(input: {
       if (!photo.dataUrl || !/^data:image\/(jpeg|png|webp);base64,/i.test(photo.dataUrl)) {
         throw new Error("Format de photo invalide.");
       }
-      safePhotos.push({ id: photo.id, isNew: true, dataUrl: photo.dataUrl });
+      // Always mint a fresh photo ID on the host so a LAN client cannot overwrite another product's photo row.
+      safePhotos.push({ id: newId(), isNew: true, dataUrl: photo.dataUrl });
     } else {
       safePhotos.push({ id: photo.id, isNew: false, dataUrl: "" });
     }

@@ -123,10 +123,13 @@ export function LanAccessPanel({ onMessage }: { onMessage: (message: string) => 
 
   async function revoke(id: string) {
     setBusy(true);
+    setError("");
     try {
       const next = await window.stockat?.lanRevokeDevice?.(id);
       if (next) setState(next);
       onMessage("Appareil déconnecté.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Impossible de déconnecter cet appareil.");
     } finally {
       setBusy(false);
     }
@@ -134,10 +137,13 @@ export function LanAccessPanel({ onMessage }: { onMessage: (message: string) => 
 
   async function revokeAll() {
     setBusy(true);
+    setError("");
     try {
       const next = await window.stockat?.lanRevokeAll?.();
       if (next) setState(next);
       onMessage("Tous les appareils ont été déconnectés.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Impossible de déconnecter les appareils.");
     } finally {
       setBusy(false);
     }
@@ -213,7 +219,13 @@ export function LanAccessPanel({ onMessage }: { onMessage: (message: string) => 
               <img src={qrUrl} alt="QR code de connexion Stockat" width={220} height={220} />
             ) : null}
             <p className="muted">
-              Adresse : <code>http://{activeIp}:{pairing.port}/pair</code>
+              {activeIp ? (
+                <>
+                  Adresse : <code>http://{activeIp}:{pairing.port}/pair</code>
+                </>
+              ) : (
+                "Aucune adresse réseau locale détectée (vérifiez la connexion Wi-Fi)."
+              )}
             </p>
             <p className="muted">Code valable une seule fois pendant 5 minutes.</p>
           </div>

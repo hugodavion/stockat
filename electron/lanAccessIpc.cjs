@@ -45,7 +45,13 @@ function registerLanAccessIpc({ getMainWindow, setBackgroundThrottling }) {
         }
         resolve(message.result);
       });
-      mainWindow.webContents.send("lan:request", { id, channel, payload });
+      try {
+        mainWindow.webContents.send("lan:request", { id, channel, payload });
+      } catch (error) {
+        clearTimeout(timer);
+        ipcMain.removeAllListeners(`lan:reply:${id}`);
+        reject(error);
+      }
     });
   }
 
