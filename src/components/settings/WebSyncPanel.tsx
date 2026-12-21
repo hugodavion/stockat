@@ -6,7 +6,7 @@ import { useWebSync } from "@/components/WebSyncProvider";
 import { useInventory } from "@/hooks/useInventory";
 import { publishAllSellableProducts } from "@/lib/webSync";
 
-export function WebSyncPanel({ onMessage }: { onMessage: (message: string) => void }) {
+export function WebSyncPanel({ onMessage, restricted = false }: { onMessage: (message: string) => void; restricted?: boolean }) {
   const { config, syncing, conflicts, refreshConfig, syncNow } = useWebSync();
   const { products } = useInventory();
   const [enabledDraft, setEnabledDraft] = useState<boolean | null>(null);
@@ -21,6 +21,51 @@ export function WebSyncPanel({ onMessage }: { onMessage: (message: string) => vo
   const autoSyncMinutes = autoSyncMinutesDraft ?? String(config?.autoSyncMinutes ?? 5);
 
   const publishedCount = products.filter((item) => item.archived === 0 && item.webPublished === true).length;
+
+  async function publishAll() {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await publishAllSellableProducts();
+      onMessage(
+        `${result.updated} article${result.updated > 1 ? "s" : ""} ajouté${result.updated > 1 ? "s" : ""} au site${
+          result.skippedZeroPrice ? ` (${result.skippedZeroPrice} ignoré${result.skippedZeroPrice > 1 ? "s" : ""} : prix 0 €)` : ""
+        }.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Publication en masse impossible.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (restricted) {
+    return (
+      <section className="panel form-narrow">
+        <div className="panel-head">
+          <h2>Boutique en ligne</h2>
+          <span>La configuration de la clé d’accès reste sur l’ordinateur</span>
+        </div>
+        <div className="stack">
+          <p className="muted">
+            {config?.lastSyncAt ? `Dernière synchro : ${new Date(config.lastSyncAt).toLocaleString("fr-FR")}.` : "Aucune synchronisation récente."}
+            {` Articles publiés : ${publishedCount}.`}
+            {conflicts.length > 0 ? ` Conflits à vérifier : ${conflicts.length}.` : ""}
+          </p>
+          {config?.lastSyncError ? <p className="form-error">{config.lastSyncError}</p> : null}
+          {error ? <p className="form-error">{error}</p> : null}
+          <div className="row-actions">
+            <Button type="button" disabled={busy || syncing || !config?.enabled} onClick={() => void syncNow()}>
+              {syncing ? "Synchronisation…" : "Synchroniser maintenant"}
+            </Button>
+            <Button type="button" variant="ghost" disabled={busy || !config?.enabled} onClick={() => void publishAll()}>
+              Publier tout le stock disponible
+            </Button>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -66,23 +111,6 @@ export function WebSyncPanel({ onMessage }: { onMessage: (message: string) => vo
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Test impossible.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function publishAll() {
-    setBusy(true);
-    setError("");
-    try {
-      const result = await publishAllSellableProducts();
-      onMessage(
-        `${result.updated} article${result.updated > 1 ? "s" : ""} ajouté${result.updated > 1 ? "s" : ""} au site${
-          result.skippedZeroPrice ? ` (${result.skippedZeroPrice} ignoré${result.skippedZeroPrice > 1 ? "s" : ""} : prix 0 €)` : ""
-        }.`,
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Publication en masse impossible.");
     } finally {
       setBusy(false);
     }

@@ -6,6 +6,7 @@ import { confirmAction } from "@/components/ConfirmHost";
 import { ExternalCopyDialog } from "@/components/ExternalCopy";
 import { useInventory } from "@/hooks/useInventory";
 import { exportBackup, importBackup, resetAll, syncDesktopPhotos, validateBackup } from "@/lib/backup";
+import { isLanClient, lanDownloadBackup } from "@/lib/lanClient";
 import { buildWorkbookXml, saveExcelFile, saveTextFile } from "@/lib/excel";
 import { formatDate } from "@/lib/format";
 import { importArticles, parseArticleFile } from "@/lib/importExcel";
@@ -29,6 +30,7 @@ export function BackupsPanel({ desktop, onMessage }: { desktop: boolean; onMessa
   const [backupInfo, setBackupInfo] = useState<BackupInfo | null>(null);
   const [externalLastAt, setExternalLastAt] = useState<string | null>(null);
   const [copyingExternal, setCopyingExternal] = useState(false);
+  const lanClient = isLanClient();
 
   useEffect(() => {
     if (!window.stockat?.getBackupInfo) return;
@@ -54,7 +56,7 @@ export function BackupsPanel({ desktop, onMessage }: { desktop: boolean; onMessa
   }
 
   async function backup() {
-    const data = await exportBackup();
+    const data = isLanClient() ? await lanDownloadBackup() : await exportBackup();
     const stamp = formatDate(new Date().toISOString()).replaceAll("/", "-");
     await saveTextFile(
       JSON.stringify(data, null, 2),
@@ -245,16 +247,22 @@ export function BackupsPanel({ desktop, onMessage }: { desktop: boolean; onMessa
               <Button variant="secondary" onClick={() => void backup()}>
                 Exporter
               </Button>
-              <Button variant="ghost" onClick={() => jsonRef.current?.click()}>
-                Restaurer
-              </Button>
-              <input
-                ref={jsonRef}
-                type="file"
-                accept="application/json"
-                hidden
-                onChange={(e) => void onImportJson(e.target.files?.[0])}
-              />
+              {lanClient ? (
+                <span className="muted">Restauration disponible uniquement sur l’ordinateur.</span>
+              ) : (
+                <>
+                  <Button variant="ghost" onClick={() => jsonRef.current?.click()}>
+                    Restaurer
+                  </Button>
+                  <input
+                    ref={jsonRef}
+                    type="file"
+                    accept="application/json"
+                    hidden
+                    onChange={(e) => void onImportJson(e.target.files?.[0])}
+                  />
+                </>
+              )}
             </div>
           </article>
           {desktop ? (
@@ -321,18 +329,20 @@ export function BackupsPanel({ desktop, onMessage }: { desktop: boolean; onMessa
           )}
         </div>
       </section>
-      <details className="danger-zone span-all">
-        <summary>Zone sensible</summary>
-        <div className="setting-grid">
-          <article>
-            <h3>Tout effacer</h3>
-            <p>Remet Stockat à zéro sur cet ordinateur : catalogue, journal et chiffres. Une sauvegarde de sécurité est faite avant.</p>
-            <Button variant="danger" onClick={() => void wipe()}>
-              Tout effacer
-            </Button>
-          </article>
-        </div>
-      </details>
+      {lanClient ? null : (
+        <details className="danger-zone span-all">
+          <summary>Zone sensible</summary>
+          <div className="setting-grid">
+            <article>
+              <h3>Tout effacer</h3>
+              <p>Remet Stockat à zéro sur cet ordinateur : catalogue, journal et chiffres. Une sauvegarde de sécurité est faite avant.</p>
+              <Button variant="danger" onClick={() => void wipe()}>
+                Tout effacer
+              </Button>
+            </article>
+          </div>
+        </details>
+      )}
     </>
   );
 }
