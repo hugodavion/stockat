@@ -122,4 +122,29 @@ describe("saveProductForm", () => {
     await setProductArchived(product.id, true);
     expect((await db.products.get(product.id))?.archived).toBe(1);
   });
+
+  it("refuse de publier sur le site un article à prix de vente nul", async () => {
+    await expect(
+      saveProductForm({
+        form: { ...empty, name: "Lampe", purchasePrice: "10", salePrice: "0", webPublished: true, recordPurchase: false },
+        referenceValue: "LMP-001",
+        products: [],
+        parties: [],
+        historyCount: 0,
+        photos: [],
+        customFields: [],
+      }),
+    ).rejects.toThrow("prix de vente");
+
+    const ok = await saveProductForm({
+      form: { ...empty, name: "Lampe", purchasePrice: "10", salePrice: "45", webPublished: true, recordPurchase: false },
+      referenceValue: "LMP-001",
+      products: [],
+      parties: [],
+      historyCount: 0,
+      photos: [],
+      customFields: [],
+    });
+    expect(ok.webPublished).toBe(true);
+  });
 });

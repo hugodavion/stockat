@@ -10,6 +10,8 @@ import { newId } from "@/lib/format";
 import { lastReference, nextReference, referenceOwner } from "@/lib/reference";
 import { rayonList, rayonOf } from "@/lib/rayons";
 import { useInventory } from "@/hooks/useInventory";
+import { parseAmount } from "@/lib/format";
+import { useWebSync } from "@/components/WebSyncProvider";
 import { buildRows, movementsOf } from "@/lib/stock";
 import { saveProductForm, setProductArchived } from "@/lib/productSave";
 import type { Product } from "@/lib/types";
@@ -77,6 +79,7 @@ function ProductFormInner({
   row?: ReturnType<typeof useInventory>["rows"][number];
 }) {
   const { settings } = useInventory();
+  const { config: webSyncConfig } = useWebSync();
   const customFields = settings?.customFields ?? [];
   const [form, setForm] = useState(() => formFrom(existing));
   // New article: the reference is suggested from the category until the shop types one.
@@ -227,6 +230,20 @@ function ProductFormInner({
           {!existing ? <PurchaseBlock form={form} setForm={setForm} parties={parties} /> : null}
           <DescriptionSection form={form} setForm={setForm} existing={existing} customFields={customFields} />
           <StockSection form={form} setForm={setForm} existing={existing} history={history} />
+          {webSyncConfig?.enabled ? (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={form.webPublished}
+                disabled={!form.webPublished && parseAmount(form.salePrice) <= 0}
+                onChange={(event) => setForm((prev) => ({ ...prev, webPublished: event.target.checked }))}
+              />
+              <span>
+                Publier sur le site web
+                {parseAmount(form.salePrice) <= 0 ? " (indiquez un prix de vente > 0 €)" : ""}
+              </span>
+            </label>
+          ) : null}
         </div>
 
         <StockSummary row={row} history={history} />

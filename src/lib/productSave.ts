@@ -66,6 +66,9 @@ export async function saveProductForm({
   if (purchasePrice < 0 || salePrice < 0 || (!form.purchasePrice.trim() && !form.salePrice.trim())) {
     throw new Error("Les prix doivent être des nombres positifs ou nuls.");
   }
+  if (form.webPublished && salePrice <= 0) {
+    throw new Error("Indiquez un prix de vente supérieur à 0 € avant de publier cet article en ligne.");
+  }
 
   const stamp = nowIso();
   const payload: Product = {
@@ -112,6 +115,7 @@ export async function saveProductForm({
     consignment: existing?.consignment,
     // Own VAT rate and scheme; "comme la boutique" stores neither.
     ...vatFieldsOf(form.vatChoice),
+    webPublished: form.webPublished ? true : undefined,
     archived: existing?.archived ?? 0,
     createdAt: existing?.createdAt ?? stamp,
     updatedAt: stamp,

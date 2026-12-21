@@ -12,8 +12,9 @@ import { ArticleSettingsForm } from "@/components/settings/ArticleSettingsForm";
 import { UpdateCheck } from "@/components/settings/UpdateCheck";
 import { DisplayForm } from "@/components/settings/DisplayForm";
 import { BackupsPanel } from "@/components/settings/BackupsPanel";
+import { WebSyncPanel } from "@/components/settings/WebSyncPanel";
 
-type SettingsTab = "boutique" | "articles" | "apparence" | "sauvegardes" | "maj";
+type SettingsTab = "boutique" | "articles" | "apparence" | "sauvegardes" | "web" | "maj";
 
 /** Settings are split into tabs so each one fits on screen. */
 const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
@@ -21,6 +22,7 @@ const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
   { id: "articles", label: "Articles et étiquettes" },
   { id: "apparence", label: "Apparence" },
   { id: "sauvegardes", label: "Sauvegardes" },
+  { id: "web", label: "Boutique en ligne" },
   { id: "maj", label: "Mises à jour" },
 ];
 
@@ -40,7 +42,7 @@ export function SettingsView() {
       </header>
 
       <nav className="settings-tabs" role="tablist" aria-label="Rubriques des réglages">
-        {SETTINGS_TABS.filter((item) => item.id !== "maj" || desktop).map((item) => (
+        {SETTINGS_TABS.filter((item) => (item.id !== "maj" && item.id !== "web") || desktop).map((item) => (
           <button
             key={item.id}
             type="button"
@@ -121,6 +123,12 @@ export function SettingsView() {
       {tab === "sauvegardes" ? (
         <div className="settings-grid">
       <BackupsPanel desktop={desktop} onMessage={setMessage} />
+        </div>
+      ) : null}
+
+      {tab === "web" && desktop ? (
+        <div className="settings-grid">
+          <WebSyncPanel onMessage={setMessage} />
         </div>
       ) : null}
 

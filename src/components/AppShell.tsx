@@ -22,6 +22,8 @@ import { InventorySessionForm } from "@/components/InventorySessionForm";
 import { LabelsPrint } from "@/components/LabelsPrint";
 import { PhotoPhone } from "@/components/PhotoPhone";
 import { UpdateBanner } from "@/components/UpdateBanner";
+import { WebSyncBanner } from "@/components/WebSyncBanner";
+import { WebSyncProvider } from "@/components/WebSyncProvider";
 import { Button } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
 import { applySavedTheme } from "@/lib/applyTheme";
@@ -164,6 +166,7 @@ function ShellInner({ children }: { children: ReactNode }) {
       </aside>
       <main className="main" id="contenu-principal" tabIndex={-1}>
         <UpdateBanner />
+        <WebSyncBanner />
         {scanError ? (
           <p className="toast" role="alert" onClick={() => setScanError("")}>
             {scanError}
@@ -189,8 +192,10 @@ function ShellInner({ children }: { children: ReactNode }) {
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <InventoryProvider>
-      <ConfirmHost />
-      <ShellInner>{children}</ShellInner>
+      <WebSyncProvider>
+        <ConfirmHost />
+        <ShellInner>{children}</ShellInner>
+      </WebSyncProvider>
     </InventoryProvider>
   );
 }

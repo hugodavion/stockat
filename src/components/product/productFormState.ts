@@ -34,6 +34,7 @@ export const empty = {
   purchaseQuantity: "1",
   supplierId: "",
   purchaseDate: toDateInput(new Date().toISOString()),
+  webPublished: false,
 };
 
 export type FormPhoto = { id: string; dataUrl: string; isNew: boolean };
@@ -69,6 +70,7 @@ export function formFrom(product?: Product) {
     purchaseQuantity: "1",
     supplierId: "",
     purchaseDate: toDateInput(new Date().toISOString()),
+    webPublished: product.webPublished === true,
   };
 }
 
