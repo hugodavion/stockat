@@ -6,7 +6,7 @@ import { SellerIdFields } from "@/components/SellerIdFields";
 import { Button, Field, Modal } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
 import { saveDeposit } from "@/lib/deposits";
-import { fromDateInput, nowIso, parseAmount, toDateInput } from "@/lib/format";
+import { fromDateInput, newId, nowIso, parseAmount, toDateInput } from "@/lib/format";
 import type { SellerIdentity } from "@/lib/types";
 
 type DraftLine = {
@@ -21,7 +21,7 @@ type DraftLine = {
 };
 
 const newLine = (): DraftLine => ({
-  key: crypto.randomUUID(),
+  key: newId(),
   name: "",
   category: "Autre",
   salePrice: "",

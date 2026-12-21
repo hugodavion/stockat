@@ -4,7 +4,7 @@ import { findByCode } from "@/lib/barcode";
 import { useMemo, useState } from "react";
 import { Button, Field, Modal } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
-import { fromDateInput, money, nowIso, parseAmount, parseQty, toDateInput } from "@/lib/format";
+import { fromDateInput, money, newId, nowIso, parseAmount, parseQty, toDateInput } from "@/lib/format";
 import { useClosedDayNotice } from "@/hooks/useClosedDayNotice";
 import { splitUnitPrices } from "@/lib/lots";
 import { belowNetWarning } from "@/lib/consignment";
@@ -71,7 +71,7 @@ function SaleFormInner({
   const [lines, setLines] = useState<DraftLine[]>(
     initial
       ? [{
-          key: crypto.randomUUID(),
+          key: newId(),
           productId: initial.id,
           quantity: presetReservation?.quantity ?? 1,
           unitPrice: initial.salePrice,
@@ -166,7 +166,7 @@ function SaleFormInner({
     setLines((current) => {
       const hit = current.find((item) => item.productId === row.id);
       if (hit) return current.map((item) => item.productId === row.id ? { ...item, quantity: item.quantity + 1 } : item);
-      return [...current, { key: crypto.randomUUID(), productId: row.id, quantity: 1, unitPrice: row.salePrice }];
+      return [...current, { key: newId(), productId: row.id, quantity: 1, unitPrice: row.salePrice }];
     });
     setSelectedProduct("");
   }
@@ -240,7 +240,7 @@ function SaleFormInner({
                 setLines((current) =>
                   current.some((line) => line.productId === found.id)
                     ? current
-                    : [...current, { key: crypto.randomUUID(), productId: found.id, quantity: 1, unitPrice: found.salePrice }],
+                    : [...current, { key: newId(), productId: found.id, quantity: 1, unitPrice: found.salePrice }],
                 );
                 setCodeInput("");
               }}
@@ -348,7 +348,7 @@ function SaleFormInner({
                   setLines((current) => {
                     const existing = current.find((item) => item.productId === product.id);
                     if (existing) return current.map((item) => item.productId === product.id ? { ...item, quantity: Math.max(item.quantity, reservation.quantity) } : item);
-                    return [...current, { key: crypto.randomUUID(), productId: product.id, quantity: reservation.quantity, unitPrice: product.salePrice }];
+                    return [...current, { key: newId(), productId: product.id, quantity: reservation.quantity, unitPrice: product.salePrice }];
                   });
                 }
               }

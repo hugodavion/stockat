@@ -1,7 +1,7 @@
 "use client";
 
 import { Field } from "@/components/ui";
-import { money, parseAmount } from "@/lib/format";
+import { money, newId, parseAmount } from "@/lib/format";
 import type { PaymentMethod } from "@/lib/types";
 
 /** One method of a split payment, as typed (the last row's amount is computed). */
@@ -12,8 +12,8 @@ const MAX_ROWS = 10;
 /** First two rows offered: cash then card, the usual case. */
 export function initialSplitRows(): SplitRow[] {
   return [
-    { key: crypto.randomUUID(), method: "especes", amount: "", reference: "" },
-    { key: crypto.randomUUID(), method: "carte", amount: "", reference: "" },
+    { key: newId(), method: "especes", amount: "", reference: "" },
+    { key: newId(), method: "carte", amount: "", reference: "" },
   ];
 }
 
@@ -115,7 +115,7 @@ export function SplitPaymentFields({
           <button
             type="button"
             className="text-btn"
-            onClick={() => setRows([...rows, { key: crypto.randomUUID(), method: "especes", amount: "", reference: "" }])}
+            onClick={() => setRows([...rows, { key: newId(), method: "especes", amount: "", reference: "" }])}
           >
             Ajouter un moyen
           </button>

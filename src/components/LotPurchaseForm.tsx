@@ -6,7 +6,7 @@ import { useInventoryContext } from "@/components/InventoryProvider";
 import { SellerIdFields } from "@/components/SellerIdFields";
 import { Button, Field, Modal } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
-import { fromDateInput, money, nowIso, parseAmount, parseQty, toDateInput } from "@/lib/format";
+import { fromDateInput, money, newId, nowIso, parseAmount, parseQty, toDateInput } from "@/lib/format";
 import { saveLotPurchase } from "@/lib/lotPurchase";
 import { splitUnitPrices } from "@/lib/lots";
 import type { PaymentMethod, SellerIdentity } from "@/lib/types";
@@ -14,7 +14,7 @@ import type { PaymentMethod, SellerIdentity } from "@/lib/types";
 type DraftLine = { key: string; name: string; category: string; salePrice: string; quantity: string; cost: string };
 
 const newLine = (): DraftLine => ({
-  key: crypto.randomUUID(),
+  key: newId(),
   name: "",
   category: "Autre",
   salePrice: "",
