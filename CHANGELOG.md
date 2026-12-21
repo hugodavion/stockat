@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 1.6.2
+
+- Bandeau discret d'aide sur téléphone et tablette pour ajouter l'icône Stockat sur l'écran d'accueil (bouton direct sur navigateur compatible, instructions iPhone/iPad et Android, masqué automatiquement une fois lancé depuis l'icône ou fermé) + astuce sous le QR code côté ordinateur.
+- Documentation sécurité (`SECURITY.md`), prise en main (`README.md`) et checklist de publication (`RELEASE.md`) mises à jour pour l'accès Wi-Fi local et le connecteur Web Sync v1.
+
 ## 1.6.1
 
 - Mise en page des onglets **Réglages → Boutique en ligne**, **Réglages → Téléphone et tablette** et de la fenêtre de conflits alignée sur le style Stockat (marges internes, champs bordurés, espacement des boutons et tableau des appareils autorisés lisible sans chevauchement).
