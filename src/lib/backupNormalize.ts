@@ -40,6 +40,7 @@ export function normalizeProduct(product: Product): Product {
     storageLocation: product.storageLocation ?? "",
     provenance: product.provenance ?? "",
     supplierInvoiceNumber: product.supplierInvoiceNumber ?? "",
+    webPublished: product.webPublished === true ? true : undefined,
   };
 }
 

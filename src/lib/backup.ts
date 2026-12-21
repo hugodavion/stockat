@@ -17,8 +17,13 @@ export type { BackupFile };
 
 const ALL_TABLES = () => [
   db.products, db.movements, db.settings, db.parties, db.sales, db.reservations,
-  db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos, db.closures,
+  db.restorationCosts, db.inventorySessions, db.inventoryCounts, db.photos, db.closures, db.webOrders,
 ];
+
+function pauseWebSyncAfterDataReplace() {
+  if (typeof window === "undefined") return;
+  void window.stockat?.webSyncSetPausedAfterRestore?.(true).catch(() => undefined);
+}
 
 export async function exportBackup(options: { photos?: boolean } = {}): Promise<BackupFile> {
   const withPhotos = options.photos !== false;
@@ -38,6 +43,7 @@ export async function exportBackup(options: { photos?: boolean } = {}): Promise<
       inventorySessions: await db.inventorySessions.toArray(),
       inventoryCounts: await db.inventoryCounts.toArray(),
       closures: await db.closures.toArray(),
+      webOrders: await db.webOrders.toArray(),
     };
     if (withPhotos) file.photos = await db.photos.toArray();
     return file;
@@ -101,6 +107,7 @@ export async function importBackup(value: unknown) {
   const inventoryCounts = Array.isArray(data.inventoryCounts) ? data.inventoryCounts : [];
   // A backup made before 1.5.0 has no closures: rebuilt at next startup if the setting is on.
   const closures = Array.isArray(data.closures) ? data.closures : [];
+  const webOrders = Array.isArray(data.webOrders) ? data.webOrders : [];
 
   await db.transaction("rw", ALL_TABLES(), async () => {
     await db.photos.clear();
@@ -115,6 +122,7 @@ export async function importBackup(value: unknown) {
     await db.inventorySessions.clear();
     await db.inventoryCounts.clear();
     await db.closures.clear();
+    await db.webOrders.clear();
     if (products.length) await db.products.bulkAdd(products);
     if (movements.length) await db.movements.bulkAdd(movements);
     if (parties.length) await db.parties.bulkAdd(parties);
@@ -137,7 +145,9 @@ export async function importBackup(value: unknown) {
     if (inventorySessions.length) await db.inventorySessions.bulkAdd(inventorySessions);
     if (inventoryCounts.length) await db.inventoryCounts.bulkAdd(inventoryCounts);
     if (closures.length) await db.closures.bulkAdd(closures);
+    if (webOrders.length) await db.webOrders.bulkAdd(webOrders);
   });
+  pauseWebSyncAfterDataReplace();
   bumpInventory();
 }
 
@@ -156,6 +166,8 @@ export async function resetAll() {
     await db.inventorySessions.clear();
     await db.inventoryCounts.clear();
     await db.closures.clear();
+    await db.webOrders.clear();
   });
+  pauseWebSyncAfterDataReplace();
   bumpInventory();
 }

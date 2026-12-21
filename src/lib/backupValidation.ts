@@ -13,6 +13,7 @@ import type {
   RestorationCost,
   Sale,
   Settings,
+  WebOrder,
 } from "@/lib/types";
 
 /** VAT schemes a product or a sale line may carry (per-article VAT, 1.5.0). */
@@ -43,6 +44,8 @@ export type BackupFile = {
   photos?: Photo[];
   /** v6: day closures of the receipts book (optional setting). Absent before 1.5.0. */
   closures?: DayClosure[];
+  /** Optional web sync order import history and conflicts (Dexie v8). */
+  webOrders?: WebOrder[];
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -102,7 +105,8 @@ function validateProducts(rawProducts: unknown[]): Set<string> {
           !value.photoIds.every((id) => validText(id, 200)))) ||
       // Per-article VAT (1.5.0): optional own rate and scheme.
       (value.vatRate !== undefined && !validNumber(value.vatRate, { min: 0 })) ||
-      (value.vatScheme !== undefined && !VAT_SCHEMES.has(value.vatScheme))
+      (value.vatScheme !== undefined && !VAT_SCHEMES.has(value.vatScheme)) ||
+      (value.webPublished !== undefined && typeof value.webPublished !== "boolean")
     ) {
       throw new Error("Une fiche article de la sauvegarde est invalide.");
     }
@@ -300,6 +304,25 @@ function validateClosures(rawClosures: unknown) {
   }
 }
 
+function validateWebOrders(rawWebOrders: unknown) {
+  const seen = new Set<string>();
+  for (const value of Array.isArray(rawWebOrders) ? rawWebOrders : []) {
+    if (
+      !isObject(value) ||
+      !validText(value.externalOrderId, 300) ||
+      !value.externalOrderId.trim() ||
+      seen.has(value.externalOrderId) ||
+      !["sale", "reservation"].includes(String(value.kind)) ||
+      !["imported", "conflict", "dismissed"].includes(String(value.status)) ||
+      !validText(value.createdAt, 100) ||
+      !validText(value.updatedAt, 100)
+    ) {
+      throw new Error("Une commande web de la sauvegarde est invalide.");
+    }
+    seen.add(value.externalOrderId);
+  }
+}
+
 /** Validates an untrusted parsed backup payload across every entity and cross-reference. */
 export function assertBackup(data: unknown): asserts data is BackupFile {
   if (
@@ -317,6 +340,7 @@ export function assertBackup(data: unknown): asserts data is BackupFile {
     (data.inventorySessions != null && !Array.isArray(data.inventorySessions)) ||
     (data.inventoryCounts != null && !Array.isArray(data.inventoryCounts)) ||
     (data.closures != null && !Array.isArray(data.closures)) ||
+    (data.webOrders != null && !Array.isArray(data.webOrders)) ||
     (data.photos != null && (!Array.isArray(data.photos) || data.photos.length > 200_000))
   ) {
     throw new Error("Fichier de sauvegarde invalide");
@@ -331,4 +355,5 @@ export function assertBackup(data: unknown): asserts data is BackupFile {
   validateRestorationCosts(data.restorationCosts, productIds);
   validateInventory(data.inventorySessions, data.inventoryCounts, productIds);
   validateClosures(data.closures);
+  validateWebOrders(data.webOrders);
 }
