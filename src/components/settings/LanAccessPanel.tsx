@@ -265,6 +265,9 @@ export function LanAccessPanel({ onMessage }: { onMessage: (message: string) => 
               )}
             </p>
             <p className="muted" style={{ margin: 0 }}>Code valable une seule fois pendant 5 minutes.</p>
+            <p className="muted" style={{ margin: 0 }}>
+              Astuce : une fois ouvert sur le téléphone, utilisez « Ajouter à l’écran d’accueil » pour créer l’icône Stockat.
+            </p>
           </div>
         ) : null}
 

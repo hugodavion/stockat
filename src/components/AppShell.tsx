@@ -25,6 +25,7 @@ import { UpdateBanner } from "@/components/UpdateBanner";
 import { WebSyncBanner, WebSyncSiderButton } from "@/components/WebSyncBanner";
 import { WebSyncProvider } from "@/components/WebSyncProvider";
 import { LanHostBridge } from "@/components/LanHostBridge";
+import { LanInstallHint } from "@/components/LanInstallHint";
 import { bumpLanRefresh, isLanClient, lanLogout } from "@/lib/lanClient";
 import { Button } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
@@ -202,6 +203,7 @@ function ShellInner({ children }: { children: ReactNode }) {
       <main className="main" id="contenu-principal" tabIndex={-1}>
         <UpdateBanner />
         <WebSyncBanner />
+        <LanInstallHint />
         {lanClient && lanDisconnected ? (
           <div className="toast" role="alert">
             <span>L’ordinateur ne répond plus — vérifiez que Stockat est ouvert sur le PC.</span>{" "}
