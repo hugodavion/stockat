@@ -123,3 +123,46 @@ describe("acompte d'une journee cloturee", () => {
     expect((await db.reservations.get(id))?.depositPaymentMethod).toBe("especes");
   });
 });
+
+describe("imports web idempotents", () => {
+  it("n'importe pas deux fois le même externalOrderId", async () => {
+    const future = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const first = await saveReservation({
+      externalOrderId: "web-res-1",
+      productId: product.id,
+      partyId: client.id,
+      quantity: 1,
+      expiresAt: future,
+      deposit: 0,
+      depositPaymentMethod: "non_renseigne",
+    });
+    const second = await saveReservation({
+      externalOrderId: "web-res-1",
+      productId: product.id,
+      partyId: client.id,
+      quantity: 1,
+      expiresAt: future,
+      deposit: 0,
+      depositPaymentMethod: "non_renseigne",
+    });
+    expect(second).toBe(first);
+    expect(await db.reservations.count()).toBe(1);
+  });
+
+  it("refuse une réservation web sur un article en restauration", async () => {
+    await db.products.update(product.id, { status: "restauration" });
+    const future = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    await expect(
+      saveReservation({
+        externalOrderId: "web-res-rest",
+        productId: product.id,
+        partyId: client.id,
+        quantity: 1,
+        expiresAt: future,
+        deposit: 0,
+        depositPaymentMethod: "non_renseigne",
+      }),
+    ).rejects.toThrow("restauration");
+    expect(await db.reservations.count()).toBe(0);
+  });
+});
