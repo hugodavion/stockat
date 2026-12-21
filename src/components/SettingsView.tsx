@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useInventory } from "@/hooks/useInventory";
 import { isDesktop } from "@/lib/desktop";
+import { isLanClient } from "@/lib/lanClient";
+import { useWebSync } from "@/components/WebSyncProvider";
 import { ThemeForm } from "@/components/settings/ThemeForm";
 import { IdentityForm } from "@/components/settings/IdentityForm";
 import { VatForm } from "@/components/settings/VatForm";
@@ -12,8 +14,10 @@ import { ArticleSettingsForm } from "@/components/settings/ArticleSettingsForm";
 import { UpdateCheck } from "@/components/settings/UpdateCheck";
 import { DisplayForm } from "@/components/settings/DisplayForm";
 import { BackupsPanel } from "@/components/settings/BackupsPanel";
+import { LanAccessPanel } from "@/components/settings/LanAccessPanel";
+import { WebSyncPanel } from "@/components/settings/WebSyncPanel";
 
-type SettingsTab = "boutique" | "articles" | "apparence" | "sauvegardes" | "maj";
+type SettingsTab = "boutique" | "articles" | "apparence" | "sauvegardes" | "web" | "lan" | "maj";
 
 /** Settings are split into tabs so each one fits on screen. */
 const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
@@ -21,6 +25,8 @@ const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
   { id: "articles", label: "Articles et étiquettes" },
   { id: "apparence", label: "Apparence" },
   { id: "sauvegardes", label: "Sauvegardes" },
+  { id: "web", label: "Boutique en ligne" },
+  { id: "lan", label: "Téléphone et tablette" },
   { id: "maj", label: "Mises à jour" },
 ];
 
@@ -29,6 +35,8 @@ export function SettingsView() {
   const [message, setMessage] = useState("");
   const [tab, setTab] = useState<SettingsTab>("boutique");
   const [desktop] = useState(isDesktop);
+  const [lanClient] = useState(isLanClient);
+  const { config: webSyncConfig } = useWebSync();
 
   return (
     <div className="page">
@@ -40,7 +48,11 @@ export function SettingsView() {
       </header>
 
       <nav className="settings-tabs" role="tablist" aria-label="Rubriques des réglages">
-        {SETTINGS_TABS.filter((item) => item.id !== "maj" || desktop).map((item) => (
+        {SETTINGS_TABS.filter((item) => {
+          if (item.id === "maj" || item.id === "lan") return desktop;
+          if (item.id === "web") return desktop || (lanClient && Boolean(webSyncConfig?.enabled));
+          return true;
+        }).map((item) => (
           <button
             key={item.id}
             type="button"
@@ -121,6 +133,18 @@ export function SettingsView() {
       {tab === "sauvegardes" ? (
         <div className="settings-grid">
       <BackupsPanel desktop={desktop} onMessage={setMessage} />
+        </div>
+      ) : null}
+
+      {tab === "web" && (desktop || (lanClient && Boolean(webSyncConfig?.enabled))) ? (
+        <div className="settings-grid">
+          <WebSyncPanel onMessage={setMessage} restricted={lanClient} />
+        </div>
+      ) : null}
+
+      {tab === "lan" && desktop ? (
+        <div className="settings-grid">
+          <LanAccessPanel onMessage={setMessage} />
         </div>
       ) : null}
 

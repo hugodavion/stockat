@@ -1,4 +1,5 @@
 import { bumpInventory, db } from "@/lib/db";
+import { bumpLanRefresh, isLanClient, lanRpc } from "@/lib/lanClient";
 import { newId, nowIso, parseAmount, parseQty } from "@/lib/format";
 import type { Product, ProductStatus } from "@/lib/types";
 import { parseVatChoice } from "@/lib/vat";
@@ -168,6 +169,11 @@ export function parseArticleFile(text: string): ImportedArticle[] {
 }
 
 export async function importArticles(articles: ImportedArticle[]) {
+  if (isLanClient()) {
+    const res = await lanRpc<{ created: number; updated: number }>("importArticles", articles);
+    bumpLanRefresh();
+    return res;
+  }
   const existing = await db.products.toArray();
   const byRef = new Map(existing.map((item) => [item.reference.trim().replace(/\s+/g, " ").toLocaleUpperCase("fr"), item]));
   const importedReferences = new Set<string>();

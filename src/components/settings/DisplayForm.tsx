@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { saveSettings } from "@/lib/db";
+import { isLanClient } from "@/lib/lanClient";
 import { TEXT_SIZES } from "@/lib/textSize";
 import type { Settings, TextSize } from "@/lib/types";
 
@@ -40,7 +41,11 @@ export function DisplayForm({ settings, onMessage }: { settings: Settings; onMes
             </button>
           ))}
         </div>
-        <span className="field-hint">Agrandit tout Stockat, menus et boutons compris.</span>
+        <span className="field-hint">
+          {isLanClient()
+            ? "S’applique uniquement sur cet appareil."
+            : "Agrandit tout Stockat, menus et boutons compris."}
+        </span>
       </div>
       <label className="check-row">
         <input

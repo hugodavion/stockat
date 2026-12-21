@@ -1,5 +1,25 @@
 # Historique des versions
 
+## 1.6.0
+
+Accès téléphone et tablette (Wi-Fi local)
+- Nouvel onglet **Réglages → Téléphone et tablette** (désactivé par défaut, avec option de démarrage automatique à l'ouverture de Stockat) permettant d'utiliser **toutes les fonctions métier de Stockat** depuis un téléphone ou une tablette sur le Wi-Fi de la boutique (ou un VPN privé type Tailscale) tant que l'ordinateur est ouvert.
+- Base unique sur l'ordinateur (aucune donnée envoyée sur Internet) avec mise à jour en direct entre le PC, les téléphones et les tablettes.
+- Appairage sécurisé par appareil (QR code avec choix du réseau ou code PIN à 6 chiffres valable 5 minutes à usage unique), sessions glissantes de 30 jours révocables en un clic depuis le PC, blocage des IP publiques et protection CSRF / DNS rebinding.
+- Interface mobile et tablette adaptée au tactile (menu tiroir, boutons rapides Vendre / Achat toujours visibles, défilement fluide des tableaux et fenêtres plein écran sur petit mobile).
+- La restauration d'une sauvegarde et l'effacement complet restent réservés à l'ordinateur (l'export reste disponible sur téléphone et tablette).
+
+Boutique en ligne (connecteur générique optionnel)
+- Nouvel onglet **Réglages → Boutique en ligne** (désactivé par défaut) compatible avec le protocole ouvert **Stockat Web Sync v1** (`docs/web-sync-api.md`) : publication des articles sélectionnés (prix TTC sans données internes + envoi incrémental des photos) et import idempotent des ventes et réservations web.
+- Clé d'accès chiffrée par Windows (`safeStorage`), jamais incluse dans les sauvegardes JSON.
+- Publication et dépublication en masse depuis la page Articles (sélection multiple en cartes et en tableau), badge « En ligne », filtre « Publiés en ligne », bouton « Synchroniser » dans la barre latérale, et bouton « Publier tout le stock disponible ».
+- Protection des stocks, des clôtures journalières SHA-256 et mise en pause automatique après restauration ou réinitialisation ; file de conflits avec actions « Réessayer » et « Classer ».
+
+Fiabilité
+- Protection mono-instance renforcée : si une nouvelle instance est lancée lors d'une mise à jour ou d'une reprise, l'ancienne ferme proprement le serveur local et sauvegarde ses données avant de rendre la main.
+- Compatibilité HTTP LAN complète (génération d'identifiants et empreintes SHA-256 disponibles même hors HTTPS sur iOS et Android).
+- Inventaire guidé enregistré en une seule transaction atomique.
+
 ## 1.5.9
 
 - Nouvel installateur Windows 100 % autonome (sans moteur NSIS) : supprime définitivement les erreurs opaques « code 2 », affiche une vraie barre de progression de 0 à 100 % et détecte automatiquement si une ancienne version était placée sur le Bureau ou dans OneDrive pour la migrer proprement vers le dossier d'applications local (sans jamais toucher aux articles, clients, ventes, photos ni sauvegardes).

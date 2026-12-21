@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { db } from "@/lib/db";
+import { isLanClient } from "@/lib/lanClient";
 import type { Product } from "@/lib/types";
 
 export const MAX_PHOTOS = 8;
@@ -10,6 +11,9 @@ const cache = new Map<string, string>();
 const pending = new Map<string, Promise<string | null>>();
 
 export function loadPhoto(id: string): Promise<string | null> {
+  if (isLanClient()) {
+    return Promise.resolve(`/api/lan/photos/${encodeURIComponent(id)}`);
+  }
   const known = cache.get(id);
   if (known) return Promise.resolve(known);
   const running = pending.get(id);

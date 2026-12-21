@@ -1,6 +1,13 @@
 import { CLOSED_DAY_MESSAGE, closableThrough, closeDays, isDayClosed } from "@/lib/closures";
 import { db } from "@/lib/db";
+import { isLanClient } from "@/lib/lanClient";
 import { buildReceiptsBook, localDay } from "@/lib/receiptsBook";
+import type { DayClosure } from "@/lib/types";
+
+let lanClosuresCache: { closeDays: boolean; closures: DayClosure[] } = { closeDays: false, closures: [] };
+export function setLanClosuresCache(closeDaysEnabled: boolean, closures: DayClosure[]) {
+  lanClosuresCache = { closeDays: closeDaysEnabled, closures };
+}
 
 /**
  * Day closures kept in the database. Closing is optional (setting
@@ -80,6 +87,11 @@ export async function closePastDays(now = new Date()): Promise<number> {
 
 /** The message to show when a sale dated `isoDate` will be recorded today instead, else "". */
 export async function closedDayNotice(isoDate: string, now = new Date()): Promise<string> {
-  if (!isoDate || !(await closingEnabled())) return "";
+  if (!isoDate) return "";
+  if (isLanClient()) {
+    if (!lanClosuresCache.closeDays) return "";
+    return isDayClosed(localDay(isoDate), lanClosuresCache.closures, now) ? CLOSED_DAY_MESSAGE : "";
+  }
+  if (!(await closingEnabled())) return "";
   return isDayClosed(localDay(isoDate), await db.closures.toArray(), now) ? CLOSED_DAY_MESSAGE : "";
 }

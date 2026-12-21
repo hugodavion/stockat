@@ -99,10 +99,48 @@ const api = Object.freeze({
     ipcRenderer.on("photo-lan:saved", listener);
     return () => ipcRenderer.removeListener("photo-lan:saved", listener);
   },
+  webSyncGetConfig: () => ipcRenderer.invoke("webSync:getConfig"),
+  webSyncSaveConfig: (input) => ipcRenderer.invoke("webSync:saveConfig", input),
+  webSyncClearConfig: () => ipcRenderer.invoke("webSync:clearConfig"),
+  webSyncTest: () => ipcRenderer.invoke("webSync:test"),
+  webSyncRequest: (req) => ipcRenderer.invoke("webSync:request", req),
+  webSyncSetPausedAfterRestore: (paused) => ipcRenderer.invoke("webSync:setPausedAfterRestore", Boolean(paused)),
+  webSyncSaveStatus: (status) => ipcRenderer.invoke("webSync:saveStatus", status),
+  lanGetState: () => ipcRenderer.invoke("lan:getState"),
+  lanStart: () => ipcRenderer.invoke("lan:start"),
+  lanStop: () => ipcRenderer.invoke("lan:stop"),
+  lanSetAutoStart: (autoStart) => ipcRenderer.invoke("lan:setAutoStart", Boolean(autoStart)),
+  lanSetPreventSleep: (preventSleep) => ipcRenderer.invoke("lan:setPreventSleep", Boolean(preventSleep)),
+  lanCreatePairing: () => ipcRenderer.invoke("lan:createPairing"),
+  lanRevokeDevice: (id) => ipcRenderer.invoke("lan:revokeDevice", String(id)),
+  lanRevokeAll: () => ipcRenderer.invoke("lan:revokeAll"),
+  lanNotifyChange: () => ipcRenderer.invoke("lan:notifyChange"),
+  onLanRequest: (handler) => {
+    if (typeof handler !== "function") throw new TypeError("Gestionnaire invalide.");
+    const listener = (_event, message) => {
+      Promise.resolve()
+        .then(() => handler(message))
+        .then(
+          (result) => ipcRenderer.send(`lan:reply:${message.id}`, { ok: true, result }),
+          (error) =>
+            ipcRenderer.send(`lan:reply:${message.id}`, {
+              ok: false,
+              status: Number(error?.status) || 400,
+              error: error instanceof Error ? error.message : "Échec.",
+            }),
+        );
+    };
+    ipcRenderer.on("lan:request", listener);
+    return () => ipcRenderer.removeListener("lan:request", listener);
+  },
 });
 
 contextBridge.exposeInMainWorld("stockat", api);
 
 ipcRenderer.on("app:before-close", () => {
   window.dispatchEvent(new Event("stockat:before-close"));
+});
+
+ipcRenderer.on("app:close-cancelled", () => {
+  window.dispatchEvent(new Event("stockat:close-cancelled"));
 });

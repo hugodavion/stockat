@@ -5,6 +5,7 @@ import { saveMovement } from "@/lib/movements";
 import {
   cancelInventorySession,
   completeInventorySession,
+  completeInventoryWithCounts,
   recordInventoryCount,
   startInventorySession,
 } from "@/lib/inventorySessions";
@@ -95,5 +96,19 @@ describe("inventaire guidé", () => {
     await importBackup(backup);
     expect(bumpInventory).toBeTypeOf("function");
     expect(await db.movements.count()).toBe(2);
+  });
+
+  it("valide tous les comptages et clôture la session en une seule transaction atomique", async () => {
+    const p2: Product = { ...product, id: "p2", reference: "TBL-002", referenceNormalized: "tbl-002", initialStock: 5 };
+    await db.products.add(p2);
+    const sessionId = await startInventorySession({ label: "Complet", productIds: [product.id, p2.id] });
+    await completeInventoryWithCounts(sessionId, [
+      { productId: product.id, counted: 1, note: "Écart -1" },
+      { productId: p2.id, counted: 6 },
+    ]);
+    expect((await db.inventorySessions.get(sessionId))?.status).toBe("completed");
+    expect(await db.movements.count()).toBe(2);
+    expect(stockOf(product, await db.movements.toArray()).available).toBe(1);
+    expect(stockOf(p2, await db.movements.toArray()).available).toBe(6);
   });
 });

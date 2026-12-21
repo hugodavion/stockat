@@ -2,6 +2,7 @@ import Dexie, { type Table } from "dexie";
 import { numberUnnumberedPurchases } from "@/lib/purchaseRegister";
 import { formatReceiptNumber } from "@/lib/receipts";
 import { newId } from "@/lib/format";
+import { getLocalDevicePrefs, isLanClient, lanRpc, setLocalDevicePrefs, bumpLanRefresh } from "@/lib/lanClient";
 import { SETTINGS_DEFAULTS, withSettings } from "@/lib/settings";
 import { stockOf } from "@/lib/stock";
 import type {
@@ -16,6 +17,7 @@ import type {
   Sale,
   Settings,
   Photo,
+  WebOrder,
 } from "@/lib/types";
 
 export class InventoryDB extends Dexie {
@@ -30,6 +32,7 @@ export class InventoryDB extends Dexie {
   inventorySessions!: Table<InventorySession, string>;
   inventoryCounts!: Table<InventoryCount, string>;
   closures!: Table<DayClosure, string>;
+  webOrders!: Table<WebOrder, string>;
 
   constructor(name = "comptoir-atelier") {
     super(name);
@@ -237,6 +240,12 @@ export class InventoryDB extends Dexie {
     // v7 (1.5.0): day closures of the receipts book (optional setting). Only a
     // new table: nothing existing is touched, closures are made at startup.
     this.version(7).stores({ closures: "id, day" });
+    // v8: optional web sync support (externalOrderId indexes + webOrders table).
+    this.version(8).stores({
+      sales: "id, receiptNumber, date, partyId, status, paymentMethod, deliveryStatus, externalOrderId, [partyId+date]",
+      reservations: "id, productId, partyId, status, expiresAt, externalOrderId, [productId+status], [partyId+createdAt]",
+      webOrders: "externalOrderId, status, createdAt",
+    });
   }
 }
 
@@ -294,6 +303,26 @@ async function stripLegacyExampleCatalog() {
 }
 
 export async function saveSettings(partial: Partial<Settings>) {
+  if (isLanClient()) {
+    const rest: Partial<Settings> = { ...partial };
+    // Keep layout and zoom preferences strictly local to this phone/tablet.
+    if ("articlesView" in rest) {
+      setLocalDevicePrefs({ articlesView: rest.articlesView });
+      delete rest.articlesView;
+    }
+    if ("textSize" in rest) {
+      setLocalDevicePrefs({ textSize: rest.textSize });
+      delete rest.textSize;
+    }
+    let updated: Settings | undefined;
+    if (Object.keys(rest).length > 0) {
+      updated = await lanRpc<Settings>("saveSettings", rest);
+    }
+    bumpLanRefresh();
+    bumpInventory();
+    const local = getLocalDevicePrefs();
+    return withSettings({ ...local }, updated ?? {});
+  }
   const current = await ensureSettings();
   const next = withSettings(partial, current);
   await db.settings.put(next);

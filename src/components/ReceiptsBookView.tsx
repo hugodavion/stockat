@@ -5,7 +5,6 @@ import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "re
 import { Button, Empty } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
 import { checkClosures, closedThrough, closureMismatch } from "@/lib/closures";
-import { db } from "@/lib/db";
 import { isDesktop } from "@/lib/desktop";
 import { buildSimpleWorkbook, saveExcelFile } from "@/lib/excel";
 import { formatDate, money } from "@/lib/format";
@@ -37,7 +36,7 @@ function dayLabel(day: string): string {
  * received, day by day, with totals per day, per period and per payment method.
  */
 export function ReceiptsBookView() {
-  const { sales, movements, reservations, products, settings } = useInventory();
+  const { sales, movements, reservations, products, settings, closures: closureRows } = useInventory();
   const [period, setPeriod] = useState(() => localDay(new Date().toISOString()).slice(0, 7));
   const [closures, setClosures] = useState<{ list: DayClosure[]; broken: string | null }>({ list: [], broken: null });
   const [printing, setPrinting] = useState(false);
@@ -66,17 +65,16 @@ export function ReceiptsBookView() {
     return [...groups.entries()];
   }, [lines]);
 
-  // Reloaded whenever the data changes: a closure may have been added at the last backup.
+  // Reloaded whenever the closures list from the active store changes.
   useEffect(() => {
     let live = true;
-    void db.closures.toArray().then(async (list) => {
-      const broken = await checkClosures(list);
-      if (live) setClosures({ list, broken });
+    void checkClosures(closureRows).then((broken) => {
+      if (live) setClosures({ list: closureRows, broken });
     });
     return () => {
       live = false;
     };
-  }, [all]);
+  }, [closureRows]);
 
   // Print mode: only the book sheet goes to the printer.
   useEffect(() => {

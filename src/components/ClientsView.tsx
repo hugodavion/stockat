@@ -5,7 +5,7 @@ import { Button, Empty, Field, Modal } from "@/components/ui";
 import { confirmAction } from "@/components/ConfirmHost";
 import { useInventory } from "@/hooks/useInventory";
 import { useInventoryContext } from "@/components/InventoryProvider";
-import { bumpInventory, db } from "@/lib/db";
+import { deleteParty, saveParty } from "@/lib/parties";
 import { formatDate, money, newId, nowIso } from "@/lib/format";
 import type { Party, PartyKind } from "@/lib/types";
 
@@ -182,31 +182,21 @@ function PartyForm({
       setError("Le nom est obligatoire.");
       return;
     }
-    const normalized = name.replace(/\s+/g, " ").toLocaleLowerCase("fr");
-    if (parties.some((item) => item.id !== party.id && item.kind === form.kind && (item.nameNormalized ?? item.name.toLocaleLowerCase("fr")) === normalized)) {
-      setError("Une fiche portant ce nom existe déjà.");
-      return;
-    }
     setBusy(true);
     setError("");
     try {
-      await db.parties.put({
-        ...party,
+      await saveParty({
+        id: party.id,
         kind: form.kind,
         name,
-        nameNormalized: normalized,
-        phone: form.phone.trim(),
-        email: form.email.trim(),
-        address: form.address.trim(),
-        note: form.note.trim(),
-        wishes: form.kind === "client" ? form.wishes.trim() : party.wishes,
-        identity:
-          form.kind !== "client" && Object.values(form.identity).some((value) => value?.trim())
-            ? form.identity
-            : undefined,
-        updatedAt: nowIso(),
+        phone: form.phone,
+        email: form.email,
+        address: form.address,
+        note: form.note,
+        wishes: form.kind === "client" ? form.wishes : party.wishes,
+        identity: form.kind !== "client" ? form.identity : undefined,
+        createdAt: party.createdAt,
       });
-      bumpInventory();
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Impossible d’enregistrer cette fiche.");
@@ -233,13 +223,12 @@ function PartyForm({
     ) {
       return;
     }
-    await db.transaction("rw", db.parties, db.movements, db.sales, async () => {
-      await db.parties.delete(party.id);
-      await db.movements.where("partyId").equals(party.id).modify({ partyId: undefined });
-      await db.sales.where("partyId").equals(party.id).modify({ partyId: undefined });
-    });
-    bumpInventory();
-    onClose();
+    try {
+      await deleteParty(party.id);
+      onClose();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Impossible de supprimer cette fiche.");
+    }
   }
 
   return (

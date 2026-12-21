@@ -1,6 +1,7 @@
 import { dateForSale } from "@/lib/closures";
 import { commissionCents, paidTtcCents } from "@/lib/consignment";
 import { bumpInventory, db } from "@/lib/db";
+import { bumpLanRefresh, isLanClient, lanRpc } from "@/lib/lanClient";
 import { newId, nowIso } from "@/lib/format";
 import { mainMethod, resolvePayments, type PaymentPartInput } from "@/lib/payments";
 import { nextReceiptNumber } from "@/lib/receipts";
@@ -16,12 +17,25 @@ export type SaleLineInput = {
   note?: string;
 };
 
+export type WebCustomerInput = {
+  name: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+};
+
 export type SaveSaleInput = {
   lines: SaleLineInput[];
   date: string;
   partyId?: string;
   /** Name typed for a client not yet in the address book: the client card is created with the sale. */
   customerName?: string;
+  /** Contact details from a connected website order (matched by email first, frozen on the receipt). */
+  customer?: WebCustomerInput;
+  /** External order id when imported from a connected website (deduplicated inside the transaction). */
+  externalOrderId?: string;
+  /** Forces pricesAreTtc on the created sale lines (used by web imports which are always TTC). */
+  pricesAreTtcOverride?: 0 | 1;
   paymentMethod: PaymentMethod;
   paymentReference?: string;
   /** Several methods the same day; absent or empty = the single paymentMethod above. */
@@ -36,6 +50,62 @@ export type SaveSaleInput = {
 };
 
 const normalizeName = (value: string) => value.trim().replace(/\s+/g, " ").toLocaleLowerCase("fr");
+const normalizeEmail = (value: string | undefined) => (value ?? "").trim().toLocaleLowerCase("fr");
+
+/**
+ * Matches a client from a web order without merging homonyms that have different emails.
+ * Email is checked first (case-insensitive). Empty phone/email/address fields on an existing
+ * card are backfilled; existing non-empty fields are never overwritten.
+ * Must run inside a read-write Dexie transaction touching `db.parties`.
+ */
+export async function findOrCreateWebClient(customer: WebCustomerInput): Promise<Party> {
+  const name = customer.name.trim().replace(/\s+/g, " ");
+  const email = (customer.email ?? "").trim();
+  const phone = (customer.phone ?? "").trim();
+  const address = (customer.address ?? "").trim();
+  const emailKey = normalizeEmail(email);
+  const nameKey = normalizeName(name);
+  const clients = await db.parties.where("kind").equals("client").toArray();
+
+  let matched = emailKey ? clients.find((item) => normalizeEmail(item.email) === emailKey) : undefined;
+  if (!matched && nameKey) {
+    matched = clients.find((item) => {
+      if (normalizeName(item.name) !== nameKey) return false;
+      const existingEmail = normalizeEmail(item.email);
+      // Refuse to merge two homonyms when both carry different non-empty email addresses.
+      return !emailKey || !existingEmail || existingEmail === emailKey;
+    });
+  }
+
+  const stamp = nowIso();
+  if (matched) {
+    const patch: Partial<Party> = {};
+    if (!matched.email.trim() && email) patch.email = email;
+    if (!matched.phone.trim() && phone) patch.phone = phone;
+    if (!matched.address.trim() && address) patch.address = address;
+    if (Object.keys(patch).length) {
+      patch.updatedAt = stamp;
+      await db.parties.update(matched.id, patch);
+      return { ...matched, ...patch };
+    }
+    return matched;
+  }
+
+  const party: Party = {
+    id: newId(),
+    kind: "client",
+    name: name || email,
+    nameNormalized: normalizeName(name || email),
+    phone,
+    email,
+    address,
+    note: "",
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
+  await db.parties.add(party);
+  return party;
+}
 
 /** Existing client with this name (case and spaces ignored), or a new client card. Runs inside the sale transaction. */
 async function findOrCreateClient(rawName: string | undefined): Promise<Party | undefined> {
@@ -63,6 +133,11 @@ async function findOrCreateClient(rawName: string | undefined): Promise<Party | 
 }
 
 export async function saveSale(input: SaveSaleInput): Promise<string> {
+  if (isLanClient()) {
+    const id = await lanRpc<string>("saveSale", input);
+    bumpLanRefresh();
+    return id;
+  }
   if (!input.lines.length) throw new Error("Ajoutez au moins un article.");
   const merged = new Map<string, SaleLineInput>();
   for (const line of input.lines) {
@@ -82,6 +157,13 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
     "rw",
     [db.products, db.movements, db.parties, db.settings, db.sales, db.reservations, db.restorationCosts, db.closures],
     async () => {
+      if (input.externalOrderId) {
+        const existingSale = await db.sales.where("externalOrderId").equals(input.externalOrderId).first();
+        if (existingSale) {
+          saleId = existingSale.id;
+          return;
+        }
+      }
       const allMovements = await db.movements.toArray();
       const closingOn = (await db.settings.get("main"))?.closeDays === true;
       const saleDate = dateForSale(date.toISOString(), closingOn, closingOn ? await db.closures.toArray() : [], new Date());
@@ -103,6 +185,9 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
       for (const line of merged.values()) {
         const product = products.find((item) => item?.id === line.productId);
         if (!product || product.archived === 1) throw new Error("Un article est introuvable ou archivé.");
+        if (input.externalOrderId && product.status === "restauration") {
+          throw new Error(`${product.name} est en cours de restauration.`);
+        }
         const physical = stockOf(product, allMovements).available;
         const reserved = reservations
           .filter((item) => item.productId === product.id && item.id !== converted?.id)
@@ -114,24 +199,30 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
       const settings = await db.settings.get("main");
       const party = input.partyId
         ? await db.parties.get(input.partyId)
-        : await findOrCreateClient(input.customerName);
+        : input.customer
+          ? await findOrCreateWebClient(input.customer)
+          : await findOrCreateClient(input.customerName);
       const stamp = nowIso();
       saleId = newId();
       const receiptNumber = nextReceiptNumber(allMovements, saleDate);
+      const customerAddress = input.customer?.address !== undefined ? input.customer.address.trim() : party?.address ?? "";
+      const customerPhone = input.customer?.phone !== undefined ? input.customer.phone.trim() : party?.phone ?? "";
+      const customerEmail = input.customer?.email !== undefined ? input.customer.email.trim() : party?.email ?? "";
+      const customerName = input.customer?.name?.trim() || party?.name || "";
       const sale: Sale = {
         id: saleId,
         receiptNumber,
         date: saleDate,
         partyId: party?.id,
-        customerName: party?.name ?? "",
-        customerAddress: party?.address ?? "",
-        customerPhone: party?.phone ?? "",
-        customerEmail: party?.email ?? "",
+        customerName,
+        customerAddress,
+        customerPhone,
+        customerEmail,
         paymentMethod: input.paymentMethod,
         paymentReference: input.paymentReference?.trim() ?? "",
         deliveryStatus: input.deliveryStatus,
         deliveryPlannedAt: input.deliveryPlannedAt || undefined,
-        deliveryAddress: input.deliveryAddress?.trim() ?? party?.address ?? "",
+        deliveryAddress: input.deliveryAddress?.trim() ?? customerAddress,
         deliveryFeeCents: Math.max(0, Math.round((input.deliveryFee ?? 0) * 100)),
         deliveryNote: input.deliveryNote?.trim() ?? "",
         depositCents: converted?.depositCents ?? 0,
@@ -144,6 +235,7 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
         businessSiret: settings?.siret ?? "",
         note: input.note?.trim() ?? "",
         status: "active",
+        externalOrderId: input.externalOrderId,
         createdAt: stamp,
         updatedAt: stamp,
       };
@@ -176,7 +268,7 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
           unitCost: terms ? 0 : (purchaseCents + restorationCents) / 100,
           // Rate and scheme of the article at sale time (a consigned piece keeps the shop's).
           ...saleVat(product, settings),
-          pricesAreTtc: settings?.pricesAreTtc === 0 ? 0 : 1,
+          pricesAreTtc: input.pricesAreTtcOverride ?? (settings?.pricesAreTtc === 0 ? 0 : 1),
           receiptNumber,
           productReference: product.reference,
           productName: product.name,
@@ -229,6 +321,11 @@ export async function saveSale(input: SaveSaleInput): Promise<string> {
 }
 
 export async function voidSale(id: string) {
+  if (isLanClient()) {
+    await lanRpc("voidSale", { id });
+    bumpLanRefresh();
+    return;
+  }
   await db.transaction("rw", db.sales, db.movements, db.products, db.reservations, async () => {
     const sale = await db.sales.get(id);
     if (!sale || sale.status === "voided") return;

@@ -88,6 +88,8 @@ export type Product = {
   vatRate?: number;
   /** Own VAT scheme at sale; absent = follows the shop setting. */
   vatScheme?: VatScheme;
+  /** Published on an optionally connected website (web sync). */
+  webPublished?: boolean;
   archived: 0 | 1;
   createdAt: string;
   updatedAt: string;
@@ -208,6 +210,8 @@ export type Sale = {
   updatedAt: string;
   voidedAt?: string;
   reversalOfId?: string;
+  /** External order id when imported from a connected website. */
+  externalOrderId?: string;
 };
 
 /**
@@ -245,6 +249,8 @@ export type Reservation = {
   status: "active" | "converted" | "cancelled" | "expired";
   note: string;
   convertedSaleId?: string;
+  /** External order id when imported from a connected website. */
+  externalOrderId?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -400,4 +406,19 @@ export type InventoryStats = {
   margins?: { month: MarginSet; year: MarginSet; total: MarginSet };
   monthSales: number;
   months: MonthPoint[];
+};
+
+export type WebOrderKind = "sale" | "reservation";
+export type WebOrderStatus = "imported" | "conflict" | "dismissed";
+
+export type WebOrder = {
+  externalOrderId: string;
+  kind: WebOrderKind;
+  status: WebOrderStatus;
+  localId?: string;
+  receiptNumber?: string;
+  errorMessage?: string;
+  payload: unknown;
+  createdAt: string;
+  updatedAt: string;
 };

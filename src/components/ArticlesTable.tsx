@@ -14,6 +14,10 @@ export function ArticlesTable({
   items,
   hidePurchase,
   rayonOf,
+  webSyncEnabled = false,
+  selectedIds,
+  onToggleSelect,
+  onToggleSelectAll,
   onOpen,
   onSell,
   onBuy,
@@ -24,17 +28,33 @@ export function ArticlesTable({
   hidePurchase: boolean;
   /** Rayon of a category; null when the shop has a single rayon (no column). */
   rayonOf: ((category: string) => string) | null;
+  webSyncEnabled?: boolean;
+  selectedIds?: Set<string>;
+  onToggleSelect?: (id: string) => void;
+  onToggleSelectAll?: () => void;
   onOpen: (id: string) => void;
   onSell: (id: string) => void;
   onBuy: (id: string) => void;
   onReserve: (id: string) => void;
   onLabel: (id: string) => void;
 }) {
+  const showSelect = Boolean(webSyncEnabled && selectedIds && onToggleSelect && onToggleSelectAll);
+  const allSelected = showSelect && items.length > 0 && items.every((item) => selectedIds!.has(item.id));
   return (
     <div className="table-wrap articles-table">
       <table>
         <thead>
           <tr>
+            {showSelect ? (
+              <th>
+                <input
+                  type="checkbox"
+                  aria-label="Tout sélectionner"
+                  checked={allSelected}
+                  onChange={() => onToggleSelectAll?.()}
+                />
+              </th>
+            ) : null}
             <th>Référence</th>
             <th>Nom</th>
             {rayonOf ? <th>Rayon</th> : null}
@@ -51,12 +71,25 @@ export function ArticlesTable({
             const sellable = item.sellable ?? item.available;
             return (
               <tr key={item.id} className={item.isOut ? "is-out" : item.isAlert ? "is-alert" : undefined}>
+                {showSelect ? (
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`Sélectionner ${item.name}`}
+                      checked={selectedIds!.has(item.id)}
+                      onChange={() => onToggleSelect?.(item.id)}
+                    />
+                  </td>
+                ) : null}
                 <td>{item.reference}</td>
                 <td>
                   <button type="button" className="text-btn" onClick={() => onOpen(item.id)}>
                     {item.name}
                   </button>
                   {item.consignment ? <span className="pill"> Dépôt</span> : null}
+                  {webSyncEnabled && item.webPublished ? (
+                    <span className="pill" title="Publié sur le site web"> En ligne</span>
+                  ) : null}
                 </td>
                 {rayonOf ? <td>{rayonOf(item.category)}</td> : null}
                 <td>{item.category}</td>

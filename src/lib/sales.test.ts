@@ -419,4 +419,114 @@ describe("journees cloturees", () => {
       expect(sale?.payments).toBeUndefined();
     });
   });
+
+  describe("imports web idempotents", () => {
+    it("n'importe pas deux fois le même externalOrderId", async () => {
+      const input = {
+        externalOrderId: "web-ord-1",
+        lines: [{ productId: product.id, quantity: 1, unitPrice: 250 }],
+        date: "2026-10-22T12:00:00.000Z",
+        customer: { name: "Camille Martin", email: "camille@exemple.fr", phone: "0600000000", address: "12 rue des Lilas" },
+        paymentMethod: "carte" as const,
+        deliveryStatus: "a_planifier" as const,
+      };
+      const firstId = await saveSale(input);
+      const secondId = await saveSale(input);
+      expect(secondId).toBe(firstId);
+      expect(await db.sales.count()).toBe(1);
+      expect(await db.movements.count()).toBe(1);
+    });
+
+    it("évite de fusionner deux homonymes ayant des emails différents et fige les coordonnées de la commande", async () => {
+      await db.parties.add({
+        id: "c-old",
+        kind: "client",
+        name: "Marie Martin",
+        nameNormalized: "marie martin",
+        phone: "0611111111",
+        email: "old@exemple.fr",
+        address: "Ancienne adresse",
+        note: "",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      });
+      const saleId = await saveSale({
+        externalOrderId: "web-ord-2",
+        lines: [{ productId: product.id, quantity: 1, unitPrice: 250 }],
+        date: "2026-10-22T12:00:00.000Z",
+        customer: { name: "Marie Martin", email: "new@exemple.fr", phone: "0622222222", address: "Nouvelle adresse" },
+        paymentMethod: "carte",
+        deliveryStatus: "non_requise",
+      });
+      const sale = await db.sales.get(saleId);
+      expect(sale?.partyId).not.toBe("c-old");
+      expect(sale).toMatchObject({
+        customerName: "Marie Martin",
+        customerEmail: "new@exemple.fr",
+        customerPhone: "0622222222",
+        customerAddress: "Nouvelle adresse",
+      });
+
+      const saleId2 = await saveSale({
+        externalOrderId: "web-ord-3",
+        lines: [{ productId: chair.id, quantity: 1, unitPrice: 80 }],
+        date: "2026-10-23T12:00:00.000Z",
+        customer: { name: "M. Martin", email: "OLD@exemple.fr", phone: "0699999999", address: "Adresse commande" },
+        paymentMethod: "carte",
+        deliveryStatus: "non_requise",
+      });
+      const sale2 = await db.sales.get(saleId2);
+      expect(sale2?.partyId).toBe("c-old");
+      // Sale receipt freezes the contact details entered on the web order, not the older party card.
+      expect(sale2).toMatchObject({
+        customerEmail: "OLD@exemple.fr",
+        customerPhone: "0699999999",
+        customerAddress: "Adresse commande",
+      });
+      // Existing non-empty party fields are never overwritten.
+      expect(await db.parties.get("c-old")).toMatchObject({
+        phone: "0611111111",
+        address: "Ancienne adresse",
+      });
+    });
+
+    it("force pricesAreTtc: 1 dans une boutique saisie en HT", async () => {
+      await saveSettings({ pricesAreTtc: 0, vatRate: 20 });
+      const saleId = await saveSale({
+        externalOrderId: "web-ord-ht",
+        pricesAreTtcOverride: 1,
+        lines: [{ productId: product.id, quantity: 1, unitPrice: 120 }],
+        date: "2026-10-22T12:00:00.000Z",
+        customer: { name: "Lucie", email: "lucie@exemple.fr" },
+        paymentMethod: "carte",
+        deliveryStatus: "a_planifier",
+        deliveryFee: 10,
+      });
+      const move = (await db.movements.where("saleId").equals(saleId).toArray())[0];
+      expect(move?.pricesAreTtc).toBe(1);
+      expect(move?.unitPriceCents).toBe(12_000);
+      const book = buildReceiptsBook({
+        sales: await db.sales.toArray(),
+        movements: await db.movements.toArray(),
+        reservations: await db.reservations.toArray(),
+        products: await db.products.toArray(),
+      });
+      expect(book.reduce((sum, line) => sum + line.amountCents, 0)).toBe(13_000);
+    });
+
+    it("refuse un import web sur un article en restauration", async () => {
+      await db.products.update(product.id, { status: "restauration" });
+      await expect(
+        saveSale({
+          externalOrderId: "web-ord-rest",
+          lines: [{ productId: product.id, quantity: 1, unitPrice: 250 }],
+          date: "2026-10-22T12:00:00.000Z",
+          customer: { name: "Camille" },
+          paymentMethod: "carte",
+          deliveryStatus: "non_requise",
+        }),
+      ).rejects.toThrow("restauration");
+      expect(await db.sales.count()).toBe(0);
+    });
+  });
 });

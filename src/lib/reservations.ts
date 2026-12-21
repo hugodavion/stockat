@@ -1,5 +1,6 @@
 import { isDayClosed } from "@/lib/closures";
 import { bumpInventory, db } from "@/lib/db";
+import { bumpLanRefresh, isLanClient, lanRpc } from "@/lib/lanClient";
 import { localDay } from "@/lib/receiptsBook";
 import { newId, nowIso } from "@/lib/format";
 import { stockOf } from "@/lib/stock";
@@ -7,6 +8,7 @@ import type { PaymentMethod, Reservation } from "@/lib/types";
 
 export async function saveReservation(input: {
   id?: string;
+  externalOrderId?: string;
   productId: string;
   partyId: string;
   quantity: number;
@@ -16,11 +18,23 @@ export async function saveReservation(input: {
   depositReference?: string;
   note?: string;
 }) {
+  if (isLanClient()) {
+    const resId = await lanRpc<string>("saveReservation", input);
+    bumpLanRefresh();
+    return resId;
+  }
   if (!Number.isSafeInteger(input.quantity) || input.quantity <= 0) throw new Error("Quantité invalide.");
   const expires = new Date(input.expiresAt);
   if (Number.isNaN(expires.getTime()) || expires <= new Date()) throw new Error("Choisissez une échéance future.");
-  const id = input.id ?? newId();
+  let id = input.id ?? newId();
   await db.transaction("rw", [db.products, db.movements, db.parties, db.reservations, db.settings, db.closures], async () => {
+    if (input.externalOrderId) {
+      const existing = await db.reservations.where("externalOrderId").equals(input.externalOrderId).first();
+      if (existing) {
+        id = existing.id;
+        return;
+      }
+    }
     const previous = input.id ? await db.reservations.get(input.id) : undefined;
     if (previous && (await db.settings.get("main"))?.closeDays === true) {
       const depositCents = Math.max(0, Math.round(input.deposit * 100));
@@ -38,6 +52,9 @@ export async function saveReservation(input: {
       db.parties.get(input.partyId),
     ]);
     if (!product || product.archived === 1) throw new Error("Article introuvable.");
+    if (input.externalOrderId && product.status === "restauration") {
+      throw new Error(`${product.name} est en cours de restauration.`);
+    }
     if (!party || party.kind !== "client") throw new Error("Choisissez un client.");
     const movements = await db.movements.where("productId").equals(product.id).toArray();
     const reservations = await db.reservations.where("[productId+status]").equals([product.id, "active"]).toArray();
@@ -58,6 +75,7 @@ export async function saveReservation(input: {
       depositReference: input.depositReference?.trim() ?? "",
       status: "active",
       note: input.note?.trim() ?? "",
+      externalOrderId: input.externalOrderId ?? previous?.externalOrderId,
       createdAt: input.id ? (await db.reservations.get(input.id))?.createdAt ?? stamp : stamp,
       updatedAt: stamp,
     };
@@ -69,6 +87,11 @@ export async function saveReservation(input: {
 }
 
 export async function cancelReservation(id: string) {
+  if (isLanClient()) {
+    await lanRpc("cancelReservation", { id });
+    bumpLanRefresh();
+    return;
+  }
   await db.transaction("rw", db.reservations, db.products, db.movements, async () => {
     const reservation = await db.reservations.get(id);
     if (!reservation || reservation.status !== "active") return;
@@ -92,6 +115,7 @@ export async function cancelReservation(id: string) {
 }
 
 export async function expireReservations(now = new Date().toISOString()) {
+  if (isLanClient()) return 0;
   const expired = await db.reservations
     .where("status")
     .equals("active")

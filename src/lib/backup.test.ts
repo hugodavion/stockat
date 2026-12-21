@@ -453,3 +453,74 @@ describe("rayons et préférences dans les sauvegardes", () => {
     expect((await db.reservations.get("res-closed-1"))?.status).toBe("cancelled");
   });
 });
+
+describe("webOrders et pause de synchro dans les sauvegardes", () => {
+  it("garde webPublished et webOrders à l'export et à la restauration", async () => {
+    await db.products.update(product.id, { webPublished: true });
+    const entry = {
+      externalOrderId: "web-ord-9",
+      kind: "sale" as const,
+      status: "conflict" as const,
+      errorMessage: "Stock insuffisant",
+      payload: { externalOrderId: "web-ord-9" },
+      createdAt: "2026-10-01T10:00:00.000Z",
+      updatedAt: "2026-10-01T10:00:00.000Z",
+    };
+    await db.webOrders.add(entry);
+    const backup = await exportBackup();
+    expect(backup.webOrders).toEqual([entry]);
+    await db.webOrders.clear();
+    await importBackup(backup);
+    expect((await db.products.get(product.id))?.webPublished).toBe(true);
+    expect(await db.webOrders.toArray()).toEqual([entry]);
+  });
+
+  it("restaure une sauvegarde sans webOrders et vide les anciennes entrées locales", async () => {
+    await db.webOrders.add({
+      externalOrderId: "stale-1",
+      kind: "sale",
+      status: "imported",
+      payload: {},
+      createdAt: "2026-10-01T10:00:00.000Z",
+      updatedAt: "2026-10-01T10:00:00.000Z",
+    });
+    const backup = await exportBackup();
+    delete backup.webOrders;
+    await importBackup(backup);
+    expect(await db.webOrders.count()).toBe(0);
+  });
+
+  it("refuse une entrée webOrders invalide", async () => {
+    const backup = await exportBackup();
+    const broken = { ...backup, webOrders: [{ externalOrderId: "", kind: "sale", status: "bad" }] };
+    await expect(importBackup(broken)).rejects.toThrow("commande web");
+  });
+
+  it("met la synchro web en pause après importBackup et resetAll", async () => {
+    const calls: boolean[] = [];
+    const previous = window.stockat;
+    window.stockat = {
+      ...(previous as NonNullable<typeof previous>),
+      webSyncSetPausedAfterRestore: async (paused: boolean) => {
+        calls.push(paused);
+        return {
+          enabled: true,
+          baseUrl: "https://exemple.fr/api/stockat",
+          hasApiKey: true,
+          autoSyncMinutes: 5,
+          pausedAfterRestore: paused,
+          lastSyncAt: null,
+          lastSyncError: null,
+        };
+      },
+    };
+    try {
+      const backup = await exportBackup();
+      await importBackup(backup);
+      await resetAll();
+      expect(calls).toEqual([true, true]);
+    } finally {
+      window.stockat = previous;
+    }
+  });
+});

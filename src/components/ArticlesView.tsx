@@ -7,7 +7,9 @@ import { MoreActions } from "@/components/MoreActions";
 import { openPhotoPhone } from "@/components/PhotoPhone";
 import { Button, Empty } from "@/components/ui";
 import { useInventoryContext } from "@/components/InventoryProvider";
+import { useWebSync } from "@/components/WebSyncProvider";
 import { useInventory } from "@/hooks/useInventory";
+import { setProductsWebPublished } from "@/lib/webSync";
 import { categoriesOf, filterByRayon, rayonList, rayonOf, shownRayon } from "@/lib/rayons";
 import { categoryList } from "@/lib/categories";
 import { saveSettings } from "@/lib/db";
@@ -21,7 +23,7 @@ import type { ProductRow, ProductStatus } from "@/lib/types";
 
 /** Filters shown as buttons: the views used every day. The others are in a list. */
 const MAIN_VIEWS = ["tous", "en_stock", "reserve", "vendu"] as const;
-type OtherFilter = "" | "restauration" | "stock-bas" | "dormants" | "archives";
+type OtherFilter = "" | "en-ligne" | "restauration" | "stock-bas" | "dormants" | "archives";
 
 function subscribeDesktop() {
   return () => {};
@@ -31,6 +33,10 @@ export function ArticlesView() {
   const params = useSearchParams();
   const { products, movements, rows, stats, settings, ready } = useInventory();
   const { openProduct, openMovement, openReservation, openInventory, openLabel, openLabels } = useInventoryContext();
+  const { config: webSyncConfig } = useWebSync();
+  const webSyncEnabled = Boolean(webSyncConfig?.enabled);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkMessage, setBulkMessage] = useState("");
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop, () => false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("tous");
@@ -46,6 +52,7 @@ export function ArticlesView() {
   const [onlyAlert, setOnlyAlert] = useState(params.get("alerte") === "1");
   const [archivedOnly, setArchivedOnly] = useState(false);
   const [onlyDormant, setOnlyDormant] = useState(params.get("dormants") === "1");
+  const [onlyWebPublished, setOnlyWebPublished] = useState(false);
   const dormantDays = settings?.dormantDays ?? DEFAULT_DORMANT_DAYS;
   // Shop mode: customers may see this screen, so purchase prices and margins can be hidden.
   const hidePurchase = Boolean(settings?.hidePurchasePrices);
@@ -60,23 +67,27 @@ export function ArticlesView() {
   // The list shows the one "other" filter in use, derived from the filter states.
   const otherFilter: OtherFilter = archivedOnly
     ? "archives"
-    : onlyAlert
-      ? "stock-bas"
-      : onlyDormant
-        ? "dormants"
-        : status === "restauration"
-          ? "restauration"
-          : "";
+    : onlyWebPublished
+      ? "en-ligne"
+      : onlyAlert
+        ? "stock-bas"
+        : onlyDormant
+          ? "dormants"
+          : status === "restauration"
+            ? "restauration"
+            : "";
   function clearFilters() {
     setStatus("tous");
     setOnlyAlert(false);
     setOnlyDormant(false);
+    setOnlyWebPublished(false);
     setArchivedOnly(false);
   }
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return sourceRows.filter((item) => {
+      if (onlyWebPublished && !item.webPublished) return false;
       if (onlyAlert && !item.isAlert) return false;
       if (onlyDormant && (daysSince(item.inStockSince) ?? 0) < dormantDays) return false;
       if (category !== "tous" && item.category !== category) return false;
@@ -89,7 +100,7 @@ export function ArticlesView() {
         item.description.toLowerCase().includes(q)
       );
     });
-  }, [sourceRows, search, category, rayon, settings, onlyAlert, onlyDormant, dormantDays, status]);
+  }, [sourceRows, search, category, rayon, settings, onlyWebPublished, onlyAlert, onlyDormant, dormantDays, status]);
 
   const totals = useMemo(
     () =>
@@ -111,6 +122,39 @@ export function ArticlesView() {
     () => (rayon === "tous" ? categoryList(settings, products) : categoriesOf(rayon, settings, products)),
     [rayon, settings, products],
   );
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    const visibleIds = filtered.map((item) => item.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allSelected) visibleIds.forEach((id) => next.delete(id));
+      else visibleIds.forEach((id) => next.add(id));
+      return next;
+    });
+  }
+
+  async function bulkPublish(published: boolean) {
+    const ids = [...selectedIds];
+    if (!ids.length) return;
+    const result = await setProductsWebPublished(ids, published);
+    const skipped = result.skippedZeroPrice + result.skippedArchived;
+    setBulkMessage(
+      published
+        ? `${result.updated} article${result.updated > 1 ? "s" : ""} publié${result.updated > 1 ? "s" : ""} sur le site${skipped ? ` (${skipped} ignoré${skipped > 1 ? "s" : ""} : prix 0 € ou archivé)` : ""}.`
+        : `${result.updated} article${result.updated > 1 ? "s" : ""} retiré${result.updated > 1 ? "s" : ""} du site.`,
+    );
+    setSelectedIds(new Set());
+  }
 
   if (!ready) {
     return (
@@ -203,6 +247,7 @@ export function ArticlesView() {
             onChange={(e) => {
               const next = e.target.value as OtherFilter;
               clearFilters();
+              if (next === "en-ligne") setOnlyWebPublished(true);
               if (next === "restauration") setStatus("restauration");
               if (next === "stock-bas") setOnlyAlert(true);
               if (next === "dormants") setOnlyDormant(true);
@@ -210,6 +255,9 @@ export function ArticlesView() {
             }}
           >
             <option value="">Aucun</option>
+            {webSyncEnabled ? (
+              <option value="en-ligne">Publiés en ligne · {qty(rows.filter((row) => row.webPublished === true).length)}</option>
+            ) : null}
             <option value="restauration">En restauration · {qty(rows.filter((row) => row.status === "restauration").length)}</option>
             <option value="stock-bas">Stock bas · {qty(stats.alertCount)}</option>
             <option value="dormants">En stock depuis longtemps · {qty(dormantCount)}</option>
@@ -272,6 +320,29 @@ export function ArticlesView() {
         </p>
       ) : null}
 
+      {webSyncEnabled && selectedIds.size > 0 ? (
+        <div className="toast" role="region" aria-label="Actions groupées boutique en ligne">
+          <span>
+            {selectedIds.size} article{selectedIds.size > 1 ? "s" : ""} sélectionné{selectedIds.size > 1 ? "s" : ""}
+          </span>{" "}
+          <Button type="button" onClick={() => void bulkPublish(true)}>
+            Publier sur le site
+          </Button>{" "}
+          <Button type="button" variant="secondary" onClick={() => void bulkPublish(false)}>
+            Retirer du site
+          </Button>{" "}
+          <Button type="button" variant="ghost" onClick={() => setSelectedIds(new Set())}>
+            Désélectionner
+          </Button>
+        </div>
+      ) : null}
+
+      {bulkMessage ? (
+        <p className="toast" role="status" aria-live="polite" onClick={() => setBulkMessage("")}>
+          {bulkMessage}
+        </p>
+      ) : null}
+
       {filtered.length === 0 ? (
         <Empty
           title={rows.length === 0 ? "Aucun article pour l'instant" : "Aucun résultat"}
@@ -291,6 +362,10 @@ export function ArticlesView() {
           items={filtered}
           hidePurchase={hidePurchase}
           rayonOf={rayons.length > 1 ? (category) => rayonOf(category, settings) : null}
+          webSyncEnabled={webSyncEnabled}
+          selectedIds={selectedIds}
+          onToggleSelect={toggleSelect}
+          onToggleSelectAll={toggleSelectAll}
           onOpen={(id) => openProduct(id)}
           onSell={(id) => openMovement({ type: "sortie", productId: id, reason: "vente" })}
           onBuy={(id) => openMovement({ type: "entree", productId: id, reason: "achat" })}
@@ -305,6 +380,9 @@ export function ArticlesView() {
               item={item}
               dormantDays={dormantDays}
               hidePurchase={hidePurchase}
+              webSyncEnabled={webSyncEnabled}
+              selected={selectedIds.has(item.id)}
+              onToggleSelect={() => toggleSelect(item.id)}
               onOpen={() => openProduct(item.id)}
               onSell={() => openMovement({ type: "sortie", productId: item.id, reason: "vente" })}
               onBuy={() => openMovement({ type: "entree", productId: item.id, reason: "achat" })}
@@ -321,6 +399,9 @@ export function ArticlesView() {
 function ArticleCard({
   dormantDays,
   hidePurchase,
+  webSyncEnabled,
+  selected,
+  onToggleSelect,
   item,
   onOpen,
   onSell,
@@ -331,6 +412,9 @@ function ArticleCard({
   item: ProductRow;
   dormantDays: number;
   hidePurchase: boolean;
+  webSyncEnabled: boolean;
+  selected: boolean;
+  onToggleSelect: () => void;
   onOpen: () => void;
   onSell: () => void;
   onBuy: () => void;
@@ -360,8 +444,19 @@ function ArticleCard({
       </button>
       <div className="article-body">
         <div className="article-top">
+          {webSyncEnabled ? (
+            <input
+              type="checkbox"
+              aria-label={`Sélectionner ${item.name}`}
+              checked={selected}
+              onChange={onToggleSelect}
+            />
+          ) : null}
           <span className={`pill status-${item.status}`}>{STATUS_LABEL[item.status]}</span>
           {item.consignment ? <span className="pill" title="Article en dépôt-vente">Dépôt</span> : null}
+          {webSyncEnabled && item.webPublished ? (
+            <span className="pill" title="Publié sur le site web">En ligne</span>
+          ) : null}
           <small>{item.reference}</small>
         </div>
         <button type="button" className="article-title" onClick={onOpen}>

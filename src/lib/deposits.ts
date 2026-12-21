@@ -1,5 +1,6 @@
 import { consignmentState } from "@/lib/consignment";
 import { bumpInventory, db } from "@/lib/db";
+import { bumpLanRefresh, isLanClient, lanRpc } from "@/lib/lanClient";
 import { newId, nowIso } from "@/lib/format";
 import { cleanSellerId, partySnapshot, settingsSnapshot, validDate, validPayment } from "@/lib/movements";
 import { nextRegisterNumber } from "@/lib/purchaseRegister";
@@ -55,6 +56,11 @@ function termsOf(line: DepositLineInput): Pick<Consignment, "commissionPercent" 
 
 /** Records the deposit in one transaction and returns its `depositId`. */
 export async function saveDeposit(input: SaveDepositInput): Promise<string> {
+  if (isLanClient()) {
+    const id = await lanRpc<string>("saveDeposit", input);
+    bumpLanRefresh();
+    return id;
+  }
   if (!input.party.trim()) throw new Error("Indiquez le déposant.");
   if (!input.lines.length) throw new Error("Ajoutez au moins une pièce.");
   const terms = input.lines.map((line) => {
@@ -148,6 +154,11 @@ async function consigned(productId: string) {
 
 /** Records that the depositor was paid for a sold piece. */
 export async function recordPayout(productId: string, cents: number, method?: PaymentMethod, now = new Date()) {
+  if (isLanClient()) {
+    await lanRpc("recordPayout", { productId, cents, method });
+    bumpLanRefresh();
+    return;
+  }
   if (!Number.isSafeInteger(cents) || cents < 0) throw new Error("Le montant reversé doit être positif ou nul.");
   await db.transaction("rw", db.products, db.movements, async () => {
     const { product, terms, movements } = await consigned(productId);
@@ -162,6 +173,11 @@ export async function recordPayout(productId: string, cents: number, method?: Pa
 
 /** Undoes a payout typed by mistake (or before cancelling the sale). */
 export async function cancelPayout(productId: string) {
+  if (isLanClient()) {
+    await lanRpc("cancelPayout", { productId });
+    bumpLanRefresh();
+    return;
+  }
   await db.transaction("rw", db.products, db.movements, async () => {
     const { terms } = await consigned(productId);
     const rest = { ...terms };
@@ -175,6 +191,11 @@ export async function cancelPayout(productId: string) {
 
 /** Hands an unsold piece back to its depositor: out of stock, archived. */
 export async function returnToDepositor(productId: string, now = new Date()) {
+  if (isLanClient()) {
+    await lanRpc("returnToDepositor", { productId });
+    bumpLanRefresh();
+    return;
+  }
   await db.transaction("rw", db.products, db.movements, db.settings, db.reservations, async () => {
     const { product, terms, movements } = await consigned(productId);
     const state = consignmentState(product, movements, now);

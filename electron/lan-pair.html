@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/logo.png" />
+    <title>Stockat — Connexion téléphone / tablette</title>
+    <style>
+      :root {
+        --paper: #efe7dc;
+        --surface: #fffaf3;
+        --ink: #2a1d1a;
+        --muted: #6e5f57;
+        --line: #dccdbd;
+        --accent: #7b1e2b;
+        --accent-dark: #5e1520;
+        --alert: #9f2b1a;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      .card {
+        width: min(420px, 100%);
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 28px 24px;
+        box-shadow: 0 18px 40px rgba(36, 28, 22, 0.08);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      .brand img { width: 40px; height: 40px; border-radius: 10px; }
+      h1 { margin: 0; font-size: 22px; }
+      p { margin: 0 0 16px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+      label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+      input {
+        width: 100%;
+        font-size: 18px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: #fff;
+        color: var(--ink);
+        margin-bottom: 14px;
+      }
+      input#pin { letter-spacing: 0.25em; text-align: center; font-weight: 700; }
+      button {
+        width: 100%;
+        border: 0;
+        border-radius: 10px;
+        padding: 13px 16px;
+        font-size: 16px;
+        font-weight: 600;
+        background: var(--accent);
+        color: #fff;
+        cursor: pointer;
+      }
+      button:active { background: var(--accent-dark); }
+      button:disabled { opacity: 0.6; }
+      .error {
+        display: none;
+        margin: 0 0 14px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        background: #f6ddd7;
+        color: var(--alert);
+        font-size: 14px;
+      }
+      .hint { font-size: 12px; color: var(--muted); margin-top: 14px; margin-bottom: 0; }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="brand">
+        <img src="/logo.png" alt="Stockat" />
+        <div>
+          <h1>Stockat</h1>
+          <p style="margin:0;font-size:12px;">Connexion à votre ordinateur</p>
+        </div>
+      </div>
+      <p id="intro">
+        Saisissez le code à 6 chiffres affiché dans Stockat sur l’ordinateur
+        (<em>Réglages → Téléphone et tablette</em>).
+      </p>
+      <div id="error" class="error" role="alert"></div>
+      <form id="pair-form">
+        <label for="device">Nom de cet appareil</label>
+        <input id="device" name="device" type="text" maxlength="60" placeholder="Ex. Tablette boutique" autocomplete="off" />
+        <div id="pin-wrap">
+          <label for="pin">Code d’appairage (6 chiffres)</label>
+          <input id="pin" name="pin" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" autocomplete="one-time-code" />
+        </div>
+        <button id="submit" type="submit">Connecter cet appareil</button>
+      </form>
+      <p class="hint">
+        La session reste active 30 jours sur cet appareil et peut être coupée à tout moment depuis l’ordinateur.
+        À utiliser uniquement sur votre Wi-Fi privé (ou Tailscale).
+      </p>
+    </main>
+    <script>
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        var token = params.get("t") || "";
+        var pinWrap = document.getElementById("pin-wrap");
+        var pinInput = document.getElementById("pin");
+        var deviceInput = document.getElementById("device");
+        var intro = document.getElementById("intro");
+        var errorEl = document.getElementById("error");
+        var submitBtn = document.getElementById("submit");
+        var form = document.getElementById("pair-form");
+
+        function guessDevice() {
+          var ua = navigator.userAgent || "";
+          if (/iPad/i.test(ua)) return "iPad";
+          if (/iPhone/i.test(ua)) return "iPhone";
+          if (/Android/i.test(ua)) return /Mobile/i.test(ua) ? "Téléphone Android" : "Tablette Android";
+          return "Appareil mobile";
+        }
+        deviceInput.value = guessDevice();
+
+        if (token) {
+          pinWrap.style.display = "none";
+          intro.textContent = "QR code détecté. Donnez un nom à cet appareil puis appuyez sur Connecter.";
+          try {
+            window.history.replaceState({}, document.title, "/pair");
+          } catch (e) {}
+        }
+
+        function showError(msg) {
+          errorEl.textContent = msg;
+          errorEl.style.display = "block";
+        }
+
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          errorEl.style.display = "none";
+          submitBtn.disabled = true;
+          var body = { deviceName: deviceInput.value.trim() || guessDevice() };
+          if (token) body.token = token;
+          else body.pin = (pinInput.value || "").trim();
+
+          fetch("/api/lan/pair", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          })
+            .then(function (res) {
+              return res.json().catch(function () { return {}; }).then(function (data) {
+                if (!res.ok || !data.ok) {
+                  throw new Error(data.error || "Connexion refusée.");
+                }
+                window.location.replace("/");
+              });
+            })
+            .catch(function (err) {
+              if (token) {
+                token = "";
+                pinWrap.style.display = "block";
+                intro.textContent = "Ce QR code n’est plus valide. Saisissez le code à 6 chiffres affiché sur l’ordinateur.";
+              }
+              showError(err.message || "Erreur de connexion.");
+              submitBtn.disabled = false;
+            });
+        });
+      })();
+    </script>
+  </body>
+</html>

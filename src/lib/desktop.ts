@@ -52,7 +52,80 @@ type StockatDesktop = {
     handler: (message: { id: string; channel: string; payload: PhotoLanPayload | null }) => Promise<unknown> | unknown,
   ) => () => void;
   onPhotoLanSaved?: (handler: (payload: { reference: string; name: string }) => void) => () => void;
+  webSyncGetConfig?: () => Promise<WebSyncConfig>;
+  webSyncSaveConfig?: (input: WebSyncSaveConfigInput) => Promise<WebSyncConfig>;
+  webSyncClearConfig?: () => Promise<WebSyncConfig>;
+  webSyncTest?: () => Promise<{ ok: boolean; protocolVersion?: number; siteName?: string; error?: string }>;
+  webSyncRequest?: (req: WebSyncIpcRequest) => Promise<{ ok: boolean; status: number; data?: unknown; error?: string }>;
+  webSyncSetPausedAfterRestore?: (paused: boolean) => Promise<WebSyncConfig>;
+  webSyncSaveStatus?: (status: { lastSyncAt?: string; lastSyncError?: string }) => Promise<WebSyncConfig>;
+  lanGetState?: () => Promise<LanAccessState>;
+  lanStart?: () => Promise<LanAccessState>;
+  lanStop?: () => Promise<LanAccessState>;
+  lanSetAutoStart?: (autoStart: boolean) => Promise<LanAccessState>;
+  lanSetPreventSleep?: (preventSleep: boolean) => Promise<LanAccessState>;
+  lanCreatePairing?: () => Promise<LanPairingInfo>;
+  lanRevokeDevice?: (id: string) => Promise<LanAccessState>;
+  lanRevokeAll?: () => Promise<LanAccessState>;
+  lanNotifyChange?: () => Promise<void>;
+  onLanRequest?: (
+    handler: (message: { id: string; channel: string; payload: unknown }) => Promise<unknown> | unknown,
+  ) => () => void;
 };
+
+export type LanDeviceInfo = {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+};
+
+export type LanAccessState = {
+  enabled: boolean;
+  autoStart: boolean;
+  preventSleep?: boolean;
+  running: boolean;
+  port: number;
+  portFallback?: boolean;
+  addresses: string[];
+  urls: string[];
+  devices: LanDeviceInfo[];
+  activeConnections: number;
+};
+
+export type LanPairingInfo = {
+  pin: string;
+  token: string;
+  expiresAt: string;
+  port: number;
+  addresses: string[];
+  urls: string[];
+};
+
+export type WebSyncConfig = {
+  enabled: boolean;
+  baseUrl: string;
+  hasApiKey: boolean;
+  autoSyncMinutes: number;
+  pausedAfterRestore: boolean;
+  lastSyncAt: string | null;
+  lastSyncError: string | null;
+};
+
+export type WebSyncSaveConfigInput = {
+  enabled: boolean;
+  baseUrl: string;
+  apiKey?: string;
+  autoSyncMinutes?: number;
+};
+
+export type WebSyncIpcRequest =
+  | { action: "status" }
+  | { action: "fetchOrders" }
+  | { action: "pushCatalog"; catalog: unknown }
+  | { action: "uploadPhoto"; photoId: string; productId: string; dataUrl: string }
+  | { action: "ackOrder"; externalOrderId: string; body: unknown };
 
 export type PhotoLanSession = {
   port: number;

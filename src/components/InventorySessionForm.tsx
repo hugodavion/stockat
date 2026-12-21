@@ -6,8 +6,7 @@ import { useInventoryContext } from "@/components/InventoryProvider";
 import { Button, Field, Modal } from "@/components/ui";
 import {
   cancelInventorySession,
-  completeInventorySession,
-  recordInventoryCount,
+  completeInventoryWithCounts,
   startInventorySession,
 } from "@/lib/inventorySessions";
 import { qty } from "@/lib/format";
@@ -81,15 +80,15 @@ function InventorySessionInner({
     setBusy(true);
     setError("");
     try {
-      for (const count of counts) {
+      const entries = counts.map((count) => {
         const value = (values[count.productId] ?? "").trim();
         // Reject blank inputs explicitly: Number("") is 0 and would wipe uncounted stock.
         if (!value) throw new Error("Saisissez un comptage entier pour chaque article.");
         const parsed = Number(value);
         if (!Number.isSafeInteger(parsed) || parsed < 0) throw new Error("Saisissez un comptage entier pour chaque article.");
-        await recordInventoryCount(draft.id, count.productId, parsed);
-      }
-      await completeInventorySession(draft.id);
+        return { productId: count.productId, counted: parsed };
+      });
+      await completeInventoryWithCounts(draft.id, entries);
       close();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Impossible de terminer l’inventaire.");

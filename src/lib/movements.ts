@@ -1,5 +1,6 @@
 import { dateForSale } from "@/lib/closures";
 import { bumpInventory, db } from "@/lib/db";
+import { bumpLanRefresh, isLanClient, lanRpc } from "@/lib/lanClient";
 import { newId, nowIso } from "@/lib/format";
 import { nextRegisterNumber } from "@/lib/purchaseRegister";
 import { nextReceiptNumber } from "@/lib/receipts";
@@ -162,6 +163,11 @@ async function refreshStatus(productId: string) {
 }
 
 export async function saveMovement(input: SaveMovementInput): Promise<string> {
+  if (isLanClient()) {
+    const id = await lanRpc<string>("saveMovement", input);
+    bumpLanRefresh();
+    return id;
+  }
   const productId = requiredText(input.productId, "L’article");
   const quantity = validQuantity(input.quantity);
   const unitPrice = validMoney(input.unitPrice);
@@ -290,6 +296,11 @@ export async function saveMovement(input: SaveMovementInput): Promise<string> {
 }
 
 export async function voidMovement(id: string) {
+  if (isLanClient()) {
+    await lanRpc("voidMovement", { id });
+    bumpLanRefresh();
+    return;
+  }
   await db.transaction("rw", db.products, db.movements, async () => {
     const movement = await db.movements.get(id);
     if (!movement) throw new Error("Mouvement introuvable.");
