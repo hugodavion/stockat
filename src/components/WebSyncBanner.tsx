@@ -13,6 +13,29 @@ function orderSummary(order: WebOrder): string {
   return `${order.kind === "reservation" ? "Réservation" : "Vente"} · ${customerName} · ${order.externalOrderId}`;
 }
 
+export function WebSyncSiderButton() {
+  const { config, syncing, conflicts, syncNow } = useWebSync();
+  if (!config?.enabled) return null;
+  const label = syncing
+    ? "Synchro…"
+    : conflicts.length > 0
+      ? `Synchro (${conflicts.length} !)`
+      : config.lastSyncError
+        ? "Synchro (erreur)"
+        : "Synchroniser";
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      disabled={syncing || config.pausedAfterRestore}
+      onClick={() => void syncNow()}
+      title={config.lastSyncError || (config.lastSyncAt ? `Dernière synchro : ${new Date(config.lastSyncAt).toLocaleString("fr-FR")}` : "Synchroniser la boutique en ligne")}
+    >
+      {label}
+    </Button>
+  );
+}
+
 export function WebSyncBanner() {
   const { config, conflicts, syncing, syncNow, retryConflict, dismissConflict, resumeAfterRestore } = useWebSync();
   const [modalOpen, setModalOpen] = useState(false);

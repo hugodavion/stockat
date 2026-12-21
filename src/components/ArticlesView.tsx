@@ -23,7 +23,7 @@ import type { ProductRow, ProductStatus } from "@/lib/types";
 
 /** Filters shown as buttons: the views used every day. The others are in a list. */
 const MAIN_VIEWS = ["tous", "en_stock", "reserve", "vendu"] as const;
-type OtherFilter = "" | "restauration" | "stock-bas" | "dormants" | "archives";
+type OtherFilter = "" | "en-ligne" | "restauration" | "stock-bas" | "dormants" | "archives";
 
 function subscribeDesktop() {
   return () => {};
@@ -52,6 +52,7 @@ export function ArticlesView() {
   const [onlyAlert, setOnlyAlert] = useState(params.get("alerte") === "1");
   const [archivedOnly, setArchivedOnly] = useState(false);
   const [onlyDormant, setOnlyDormant] = useState(params.get("dormants") === "1");
+  const [onlyWebPublished, setOnlyWebPublished] = useState(false);
   const dormantDays = settings?.dormantDays ?? DEFAULT_DORMANT_DAYS;
   // Shop mode: customers may see this screen, so purchase prices and margins can be hidden.
   const hidePurchase = Boolean(settings?.hidePurchasePrices);
@@ -66,23 +67,27 @@ export function ArticlesView() {
   // The list shows the one "other" filter in use, derived from the filter states.
   const otherFilter: OtherFilter = archivedOnly
     ? "archives"
-    : onlyAlert
-      ? "stock-bas"
-      : onlyDormant
-        ? "dormants"
-        : status === "restauration"
-          ? "restauration"
-          : "";
+    : onlyWebPublished
+      ? "en-ligne"
+      : onlyAlert
+        ? "stock-bas"
+        : onlyDormant
+          ? "dormants"
+          : status === "restauration"
+            ? "restauration"
+            : "";
   function clearFilters() {
     setStatus("tous");
     setOnlyAlert(false);
     setOnlyDormant(false);
+    setOnlyWebPublished(false);
     setArchivedOnly(false);
   }
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return sourceRows.filter((item) => {
+      if (onlyWebPublished && !item.webPublished) return false;
       if (onlyAlert && !item.isAlert) return false;
       if (onlyDormant && (daysSince(item.inStockSince) ?? 0) < dormantDays) return false;
       if (category !== "tous" && item.category !== category) return false;
@@ -95,7 +100,7 @@ export function ArticlesView() {
         item.description.toLowerCase().includes(q)
       );
     });
-  }, [sourceRows, search, category, rayon, settings, onlyAlert, onlyDormant, dormantDays, status]);
+  }, [sourceRows, search, category, rayon, settings, onlyWebPublished, onlyAlert, onlyDormant, dormantDays, status]);
 
   const totals = useMemo(
     () =>
@@ -242,6 +247,7 @@ export function ArticlesView() {
             onChange={(e) => {
               const next = e.target.value as OtherFilter;
               clearFilters();
+              if (next === "en-ligne") setOnlyWebPublished(true);
               if (next === "restauration") setStatus("restauration");
               if (next === "stock-bas") setOnlyAlert(true);
               if (next === "dormants") setOnlyDormant(true);
@@ -249,6 +255,9 @@ export function ArticlesView() {
             }}
           >
             <option value="">Aucun</option>
+            {webSyncEnabled ? (
+              <option value="en-ligne">Publiés en ligne · {qty(rows.filter((row) => row.webPublished === true).length)}</option>
+            ) : null}
             <option value="restauration">En restauration · {qty(rows.filter((row) => row.status === "restauration").length)}</option>
             <option value="stock-bas">Stock bas · {qty(stats.alertCount)}</option>
             <option value="dormants">En stock depuis longtemps · {qty(dormantCount)}</option>

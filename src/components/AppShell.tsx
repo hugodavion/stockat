@@ -22,7 +22,7 @@ import { InventorySessionForm } from "@/components/InventorySessionForm";
 import { LabelsPrint } from "@/components/LabelsPrint";
 import { PhotoPhone } from "@/components/PhotoPhone";
 import { UpdateBanner } from "@/components/UpdateBanner";
-import { WebSyncBanner } from "@/components/WebSyncBanner";
+import { WebSyncBanner, WebSyncSiderButton } from "@/components/WebSyncBanner";
 import { WebSyncProvider } from "@/components/WebSyncProvider";
 import { Button } from "@/components/ui";
 import { useInventory } from "@/hooks/useInventory";
@@ -156,6 +156,7 @@ function ShellInner({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="sider-foot">
+          <WebSyncSiderButton />
           <Button variant="exit" onClick={() => openMovement({ type: "sortie", reason: "vente" })}>
             Vendre
           </Button>
